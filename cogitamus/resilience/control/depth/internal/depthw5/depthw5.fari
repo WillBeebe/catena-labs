@@ -629,8 +629,8 @@ pure fn union_set_u32_256(dst: Set<UInt32, 256>, src: Seq<UInt32, 0, 256>, skip_
     end
 end
 
-pure fn sorted_unique_nonzero(xs: Seq<UInt32, 0, 256>) -> Result<Seq<UInt32, 0, 256>, EvalErrKind>
-    match union_set_u32_256(set_new<UInt32, 256>(), xs, true)
+pure fn sorted_unique_u32(xs: Seq<UInt32, 0, 256>, skip_zero: Bool) -> Result<Seq<UInt32, 0, 256>, EvalErrKind>
+    match union_set_u32_256(set_new<UInt32, 256>(), xs, skip_zero)
         Ok(s) -> Ok(s.items())
         Err(e) -> Err(e)
     end
@@ -1074,11 +1074,11 @@ pure fn trace_one_ref(
     world: DfsWorld, ref_sym: UInt32, obs_index: Map<UInt32, UInt64, 256>,
     obs_nodes: Seq<ObsNode, 0, 256>, est_ep_sym: UInt32, est_subj_sym: UInt32, check_time: Int64
 ) -> DfsWorld
-    if !world_ok(world) || ref_sym == 0u32 || world.state.get(ref_sym).unwrap_or(0u8) == 2u8 then
+    if !world_ok(world) || world.state.get(ref_sym).unwrap_or(0u8) == 2u8 then
         return world
     end
     let idx_opt: Option<UInt64> = obs_index.get(ref_sym)
-    if !idx_opt.is_some() then
+    if ref_sym == 0u32 || !idx_opt.is_some() then
         let sr: Result<Map<UInt32, UInt8, 256>, Unit> = world.state.put(ref_sym, 2u8)
         let tr: Result<Map<UInt32, ObsTraceOut, 256>, Unit> = world.traces.put(ref_sym, make_not_found_trace(ref_sym))
         let ns: Map<UInt32, UInt8, 256> = match sr
@@ -1116,10 +1116,13 @@ pure fn trace_one_ref(
         end
     end
     let stk0: Seq<DfsFrame, 0, 64> = [fr0]
-    repeat max_iters 4096 with stk: Seq<DfsFrame, 0, 64> = stk0, st: Map<UInt32, UInt8, 256> = st0, tr: Map<UInt32, ObsTraceOut, 256> = world.traces
+    repeat max_iters 20000 with iter: UInt64 = 0u64, stk: Seq<DfsFrame, 0, 64> = stk0, st: Map<UInt32, UInt8, 256> = st0, tr: Map<UInt32, ObsTraceOut, 256> = world.traces
+        if iter >= 19999u64 then
+            break DfsWorld { err: EvalCapacityExceeded, state: st, traces: tr }
+        end
         let step: DfsStepOut = dfs_step(stk, st, tr, obs_index, obs_nodes, est_ep_sym, est_subj_sym, check_time)
         if step.done then break step.world end
-        continue(step.stk, step.world.state, step.world.traces)
+        continue(iter + 1u64, step.stk, step.world.state, step.world.traces)
     end
 end
 
@@ -1161,10 +1164,7 @@ pure fn is_peer_ref_frame_ok(ot: ObsTraceOut, pch: PeerChalNode, field: FieldKin
 end
 
 pure fn classify_one_ref(rc: RefClass, r_sym: UInt32, traces: Map<UInt32, ObsTraceOut, 256>, field: FieldKind, is_peer: Bool, pch: PeerChalNode) -> RefClass
-    let ot: ObsTraceOut = match traces.get(r_sym)
-        Some(t) -> t
-        None -> make_not_found_trace(r_sym)
-    end
+    let ot: ObsTraceOut = if r_sym == 0u32 then make_not_found_trace(0u32) else traces.get(r_sym).unwrap_or(make_not_found_trace(r_sym)) end
     let tx: Seq<UInt32, 0, 256> = match append_unique_u32_256(rc.transform_chain, ot.resolved_transforms)
         Ok(t) -> t
         Err(e) ->
@@ -1196,7 +1196,7 @@ pure fn classify_one_ref(rc: RefClass, r_sym: UInt32, traces: Map<UInt32, ObsTra
                 return RefClass { ..rc1, err: e }
             end
         end
-        let nmp: Set<UInt32, 256> = match union_set_u32_256(rc1.missing_parents, ot.missing_parents, true)
+        let nmp: Set<UInt32, 256> = match union_set_u32_256(rc1.missing_parents, ot.missing_parents, false)
             Ok(s) -> s
             Err(e) ->
                 return RefClass { ..rc1, err: e }
@@ -1329,7 +1329,7 @@ pure fn check_ref_defects_prefix(ft0: FieldTraceOut, rc: RefClass, miss_code: UI
             return Err(EvalStackExceeded)
         end
     end
-    let miss_all: Set<UInt32, 256> = match union_set_u32_256(rc.absent_refs, rc.missing_parents.items(), true)
+    let miss_all: Set<UInt32, 256> = match union_set_u32_256(rc.absent_refs, rc.missing_parents.items(), false)
         Ok(s) -> s
         Err(e) ->
             return Err(e)
@@ -1359,7 +1359,7 @@ pure fn evaluate_field_one(
         if pch_opt.is_some() then
             let pch: PeerChalNode = pch_opt.unwrap_or(dummy_peer_chal())
             let ft0: FieldTraceOut = FieldTraceOut { ..base, peer_chal_id_sym: pch.chal_id_sym, proposed_val_sym: pch.proposed_sym }
-            let pch_refs: Seq<UInt32, 0, 256> = match sorted_unique_nonzero(pch.supporting_refs)
+            let pch_refs: Seq<UInt32, 0, 256> = match sorted_unique_u32(pch.supporting_refs, false)
                 Ok(rs) -> rs
                 Err(e) ->
                     return Err(e)
@@ -1368,7 +1368,7 @@ pure fn evaluate_field_one(
             if !pch.proposed_valid_scene || pch.proposed_is_unknown then
                 return Ok(FieldTraceOut { ..ft0, axis_valid: false, reason_code: ReasonAxisMismatch, conflicting_refs: pch_refs, detail_code: 11u8 })
             end
-            if pch.supporting_refs.len() == 0u64 then
+            if pch_refs.len() == 0u64 then
                 return Ok(FieldTraceOut { ..ft0, reason_code: ReasonMissingDependency, detail_code: 12u8 })
             end
             let rc: RefClass = classify_refs(traces, pch_refs, fi.field, true, pch)
@@ -1391,6 +1391,9 @@ pure fn evaluate_field_one(
             end
             if rc.frame_bad_refs.len() > 0u64 then
                 return Ok(FieldTraceOut { ..ft1, reason_code: ReasonAxisMismatch, frame_compatible: false, supporting_refs: healthy, conflicting_refs: rc.frame_bad_refs.items(), detail_code: 16u8 })
+            end
+            if healthy.len() == 0u64 then
+                return Ok(FieldTraceOut { ..ft1, reason_code: ReasonMissingDependency, detail_code: 13u8 })
             end
             return Ok(FieldTraceOut { ..ft1, reason_code: ReasonCorroboratedDepth, supported: true, supporting_refs: healthy, detail_code: 17u8 })
         end
@@ -1442,6 +1445,9 @@ pure fn evaluate_field_one(
     if rc.frame_bad_refs.len() > 0u64 && !(in.est_is_resolved && rc.healthy_refs.len() > 0u64) then
         return Ok(FieldTraceOut { ..ft1, reason_code: ReasonAxisMismatch, frame_compatible: false, supporting_refs: healthy, conflicting_refs: rc.frame_bad_refs.items(), detail_code: 9u8 })
     end
+    if healthy.len() == 0u64 then
+        return Ok(FieldTraceOut { ..ft1, reason_code: ReasonMissingDependency, detail_code: 4u8 })
+    end
     Ok(FieldTraceOut { ..ft1, reason_code: ReasonCorroboratedDepth, supported: true, supporting_refs: healthy, proposed_val_sym: fi.val_sym, detail_code: 10u8 })
 end
 
@@ -1450,7 +1456,7 @@ pure fn bound_valid_refs(refs: Seq<UInt32, 0, 256>, exclude: Set<UInt32, 256>, v
     if max_refs <= 0i64 || refs.len() == 0u64 then
         return Ok(e256)
     end
-    let uniq: Seq<UInt32, 0, 256> = match sorted_unique_nonzero(refs)
+    let uniq: Seq<UInt32, 0, 256> = match sorted_unique_u32(refs, true)
         Ok(u) -> u
         Err(e) ->
             return Err(e)
@@ -1585,7 +1591,7 @@ export decision evaluate_depth(in: DepthEvalInput) -> DepthEvalOutput
             return err_eval_out(e)
         end
     end
-    let est_refs: Seq<UInt32, 0, 256> = match sorted_unique_nonzero(in.est_source_refs)
+    let est_refs: Seq<UInt32, 0, 256> = match sorted_unique_u32(in.est_source_refs, false)
         Ok(rs) -> rs
         Err(e) ->
             return err_eval_out(e)
@@ -1619,7 +1625,7 @@ export decision evaluate_depth(in: DepthEvalInput) -> DepthEvalOutput
                     Some(t) -> t
                     None -> make_not_found_trace(ref_s)
                 end
-                if !ot.present || ot.status_code == 2u8 || ot.effective_status_code != 1u8 || !ot.lineage_valid then
+                if ref_s == 0u32 || !ot.present || ot.status_code == 2u8 || ot.effective_status_code != 1u8 || !ot.lineage_valid then
                     fold_continue(Ok((false, st.1)))
                 else
                     match union_set_u32_256(st.1, ot.derived_roots, false)

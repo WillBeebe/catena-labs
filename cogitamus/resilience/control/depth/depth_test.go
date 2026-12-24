@@ -1117,6 +1117,241 @@ func TestDepthW5GuardrailsOverflowAndBoundedStrings(t *testing.T) {
 	}
 }
 
+func TestDepthW5EmptyRefRejectionAndDenseDAG(t *testing.T) {
+	obsMain := baseObs("obs-1", "root-1", nil, []string{"raw_capture"}, "main_camera")
+	obsMirH := baseObs("obs-mir-h", "root-alt", nil, []string{"raw_capture", "mirror_horizontal"}, string(fari.FrameMirroredHorizontal))
+
+	// 1. Peer challenge with SupportingRefs: []string{""} must reject with ReasonMissingDependency
+	// (never falsely corroborate), for both DefectsOnly=true and DefectsOnly=false.
+	estNeedH := baseEstimate("est-peer-empty-ref", "obs-1")
+	estNeedH.Horizontal = spec.Unknown
+	estNeedH = estNeedH.WithSyncedUnknowns()
+	emptyRefPeerChal := spec.Challenge{
+		ChallengeID:      "chal-c-empty-ref",
+		EpisodeID:        "ep-depth-test-01",
+		SourceCheck:      spec.SwitchThreeSixty,
+		TargetRevisionID: estNeedH.RevisionID,
+		TargetField:      spec.FieldHorizontal,
+		ReasonCode:       spec.ReasonMirroredFrame,
+		ProposedValue:    "right",
+		SupportingRefs:   []string{""},
+		ConflictingRefs:  []string{},
+		RemainingRounds:  0,
+		ReplyDeadline:    500,
+	}
+	for _, defectsOnly := range []bool{true, false} {
+		res, err := depth.Evaluate(depth.Input{
+			Pass:           2,
+			DefectsOnly:    defectsOnly,
+			Estimate:       estNeedH,
+			Observations:   []spec.Observation{obsMain},
+			PeerChallenges: []spec.Challenge{emptyRefPeerChal},
+		})
+		if err != nil {
+			t.Fatalf("Evaluate peer SupportingRefs=[\"\"] (defectsOnly=%v): %v", defectsOnly, err)
+		}
+		ftH := findFieldTrace(t, res, spec.FieldHorizontal)
+		if ftH.ReasonCode != spec.ReasonMissingDependency || ftH.Supported {
+			t.Fatalf("peer SupportingRefs=[\"\"] (defectsOnly=%v) must reject with ReasonMissingDependency+Supported=false, got %+v", defectsOnly, ftH)
+		}
+		if len(ftH.SupportingRefs) != 0 || !slices.Equal(ftH.ConflictingRefs, []string{""}) || !slices.Equal(ftH.MissingRefs, []string{""}) || len(ftH.Roots) != 0 {
+			t.Fatalf("peer SupportingRefs=[\"\"] unexpected refs/roots: %+v", ftH)
+		}
+		otEmpty := findObsTrace(t, res, "")
+		if otEmpty.Present || otEmpty.Status != spec.ObsMissing || otEmpty.LineageValid || otEmpty.LineageError != "empty observation reference id" {
+			t.Fatalf("expected empty ref ObservationTrace with LineageError, got %+v", otEmpty)
+		}
+		chH, ok := findChallenge(res, spec.FieldHorizontal)
+		if !ok || chH.ReasonCode != spec.ReasonMissingDependency || len(chH.SupportingRefs) != 0 || len(chH.ConflictingRefs) != 0 {
+			t.Fatalf("peer SupportingRefs=[\"\"] (defectsOnly=%v) unexpected challenge: (%+v, %v)", defectsOnly, chH, ok)
+		}
+		if defectsOnly && len(res.Challenges) != 1 {
+			t.Fatalf("DefectsOnly=true expected 1 challenge, got %d", len(res.Challenges))
+		}
+		for _, ch := range res.Challenges {
+			if err := ch.Validate(); err != nil {
+				t.Fatalf("emitted challenge invalid (defectsOnly=%v): %v", defectsOnly, err)
+			}
+		}
+	}
+
+	// 2. Peer challenge with mixed valid + empty SupportingRefs: ["obs-mir-h", ""] must reject with ReasonMissingDependency.
+	mixedPeerChal := emptyRefPeerChal
+	mixedPeerChal.ChallengeID = "chal-c-mixed-empty-ref"
+	mixedPeerChal.RivalValue = "left"
+	mixedPeerChal.SupportingRefs = []string{"obs-mir-h", ""}
+	resMixedPeer, err := depth.Evaluate(depth.Input{
+		Pass:           2,
+		DefectsOnly:    true,
+		Estimate:       estNeedH,
+		Observations:   []spec.Observation{obsMain, obsMirH},
+		PeerChallenges: []spec.Challenge{mixedPeerChal},
+	})
+	if err != nil {
+		t.Fatalf("Evaluate peer SupportingRefs=[\"obs-mir-h\",\"\"]: %v", err)
+	}
+	ftMixedPeer := findFieldTrace(t, resMixedPeer, spec.FieldHorizontal)
+	if ftMixedPeer.ReasonCode != spec.ReasonMissingDependency || ftMixedPeer.Supported {
+		t.Fatalf("mixed peer SupportingRefs expected ReasonMissingDependency+Supported=false, got %+v", ftMixedPeer)
+	}
+	if !slices.Equal(ftMixedPeer.SupportingRefs, []string{"obs-mir-h"}) || !slices.Equal(ftMixedPeer.ConflictingRefs, []string{""}) {
+		t.Fatalf("mixed peer SupportingRefs unexpected refs: %+v", ftMixedPeer)
+	}
+	chMixedPeer, ok := findChallenge(resMixedPeer, spec.FieldHorizontal)
+	if !ok || chMixedPeer.ReasonCode != spec.ReasonMissingDependency || !slices.Equal(chMixedPeer.SupportingRefs, []string{"obs-mir-h"}) || len(chMixedPeer.ConflictingRefs) != 0 {
+		t.Fatalf("mixed peer challenge unexpected: (%+v, %v)", chMixedPeer, ok)
+	}
+
+	// 3. Estimate SourceRefs: ["obs-1", ""] must invalidate lineage and flag ReasonMissingDependency (never silently drop "").
+	resMixedSrc, err := depth.Evaluate(depth.Input{
+		Estimate:     baseEstimate("est-mixed-empty-src", "obs-1", ""),
+		Observations: []spec.Observation{obsMain},
+	})
+	if err != nil {
+		t.Fatalf("Evaluate SourceRefs=[\"obs-1\",\"\"]: %v", err)
+	}
+	if resMixedSrc.ValidLineage {
+		t.Fatalf("SourceRefs=[\"obs-1\",\"\"] must set ValidLineage=false, got %+v", resMixedSrc)
+	}
+	otEmptySrc := findObsTrace(t, resMixedSrc, "")
+	if otEmptySrc.Present || otEmptySrc.LineageError != "empty observation reference id" {
+		t.Fatalf("SourceRefs=[\"obs-1\",\"\"] expected empty ref ObservationTrace, got %+v", otEmptySrc)
+	}
+	for _, ft := range resMixedSrc.Fields {
+		if ft.ReasonCode != spec.ReasonMissingDependency || ft.Supported {
+			t.Fatalf("SourceRefs=[\"obs-1\",\"\"] field %s expected ReasonMissingDependency+Supported=false, got %+v", ft.Field, ft)
+		}
+		if !slices.Equal(ft.SupportingRefs, []string{"obs-1"}) || !slices.Equal(ft.ConflictingRefs, []string{""}) || !slices.Equal(ft.MissingRefs, []string{""}) {
+			t.Fatalf("SourceRefs=[\"obs-1\",\"\"] field %s unexpected refs: %+v", ft.Field, ft)
+		}
+	}
+	for _, ch := range resMixedSrc.Challenges {
+		if err := ch.Validate(); err != nil {
+			t.Fatalf("SourceRefs=[\"obs-1\",\"\"] emitted invalid challenge: %v", err)
+		}
+		if ch.ReasonCode != spec.ReasonMissingDependency || !slices.Equal(ch.SupportingRefs, []string{"obs-1"}) || len(ch.ConflictingRefs) != 0 {
+			t.Fatalf("SourceRefs=[\"obs-1\",\"\"] unexpected challenge: %+v", ch)
+		}
+	}
+
+	// 4. Estimate SourceRefs: [""] only must also flag ReasonMissingDependency and record empty ObservationTrace.
+	resOnlyEmptySrc, err := depth.Evaluate(depth.Input{
+		Estimate:     baseEstimate("est-only-empty-src", ""),
+		Observations: []spec.Observation{obsMain},
+	})
+	if err != nil {
+		t.Fatalf("Evaluate SourceRefs=[\"\"]: %v", err)
+	}
+	if resOnlyEmptySrc.ValidLineage || resOnlyEmptySrc.DistinctRoots != 0 {
+		t.Fatalf("SourceRefs=[\"\"] expected ValidLineage=false DistinctRoots=0, got %+v", resOnlyEmptySrc)
+	}
+	if ft := findFieldTrace(t, resOnlyEmptySrc, spec.FieldHorizontal); ft.ReasonCode != spec.ReasonMissingDependency || ft.Supported {
+		t.Fatalf("SourceRefs=[\"\"] expected ReasonMissingDependency+Supported=false, got %+v", ft)
+	}
+	if ot := findObsTrace(t, resOnlyEmptySrc, ""); ot.Present || ot.LineageError != "empty observation reference id" {
+		t.Fatalf("SourceRefs=[\"\"] expected empty ObservationTrace, got %+v", ot)
+	}
+
+	// 5a. Single-root >4096-step dense 64-parent DAG (1 + 63 + 64 = 128 nodes, 4224 DFS steps > old 4096 cap)
+	// completes cleanly without trapping F5-BOUND.
+	l0IDs := make([]string, 64)
+	over4kObs := make([]spec.Observation, 0, 128)
+	for i := range 64 {
+		id := "over4k-l0-" + strconv.Itoa(i)
+		l0IDs[i] = id
+		over4kObs = append(over4kObs, baseObs(id, "root-over4k", nil, []string{"raw_capture"}, "main_camera"))
+	}
+	l1IDs := make([]string, 63)
+	for i := range 63 {
+		id := "over4k-l1-" + strconv.Itoa(i)
+		l1IDs[i] = id
+		obs := baseObs(id, "root-over4k", slices.Clone(l0IDs), []string{"fuse"}, "main_camera")
+		obs.AcquisitionTime = 110
+		over4kObs = append(over4kObs, obs)
+	}
+	topOver4k := baseObs("over4k-top", "root-over4k", slices.Clone(l1IDs), []string{"fuse"}, "main_camera")
+	topOver4k.AcquisitionTime = 120
+	over4kObs = append(over4kObs, topOver4k)
+	resOver4k, err := depth.Evaluate(depth.Input{
+		Estimate:     baseEstimate("est-over4k", "over4k-top"),
+		Observations: over4kObs,
+	})
+	if err != nil {
+		t.Fatalf("Evaluate >4096-step dense DAG must not trap F5-BOUND: %v", err)
+	}
+	if ft := findFieldTrace(t, resOver4k, spec.FieldHorizontal); ft.ReasonCode != spec.ReasonLineageBreak {
+		t.Fatalf(">4096-step >8-parent DAG expected ReasonLineageBreak, got %+v", ft)
+	}
+
+	// 5b. Valid 256-node / 8-parent-per-node layered DAG (32 layers x 8 nodes, 1984 edges) corroborates cleanly.
+	const validLayers = 32
+	const validWidth = 8
+	validDenseObs := make([]spec.Observation, 0, validLayers*validWidth)
+	validLayerIDs := make([][]string, validLayers)
+	for l := range validLayers {
+		validLayerIDs[l] = make([]string, validWidth)
+		for i := range validWidth {
+			id := "vdense-l" + strconv.Itoa(l) + "-" + strconv.Itoa(i)
+			validLayerIDs[l][i] = id
+			var parents []string
+			tx := []string{"raw_capture"}
+			if l > 0 {
+				parents = slices.Clone(validLayerIDs[l-1])
+				tx = []string{"fuse"}
+			}
+			obs := baseObs(id, "root-vdense", parents, tx, "main_camera")
+			obs.AcquisitionTime = int64(100 + l)
+			validDenseObs = append(validDenseObs, obs)
+		}
+	}
+	resValidDense, err := depth.Evaluate(depth.Input{
+		Estimate:     baseEstimate("est-vdense-256", validLayerIDs[validLayers-1]...),
+		Observations: validDenseObs,
+	})
+	if err != nil {
+		t.Fatalf("Evaluate valid 256-node/8-parent DAG: %v", err)
+	}
+	if !resValidDense.ValidLineage || resValidDense.DistinctRoots != 1 || !slices.Equal(resValidDense.Roots, []string{"root-vdense"}) {
+		t.Fatalf("valid dense DAG unexpected lineage: valid=%v distinct=%d roots=%v", resValidDense.ValidLineage, resValidDense.DistinctRoots, resValidDense.Roots)
+	}
+	if ot := findObsTrace(t, resValidDense, validLayerIDs[validLayers-1][0]); ot.Depth != validLayers || !ot.LineageValid {
+		t.Fatalf("valid dense DAG leaf unexpected trace: %+v", ot)
+	}
+	for _, ft := range resValidDense.Fields {
+		if ft.ReasonCode != spec.ReasonCorroboratedDepth || !ft.Supported {
+			t.Fatalf("valid dense DAG field %s expected corroborated, got %+v", ft.Field, ft)
+		}
+	}
+
+	// 5c. 256-node / 64-parent-per-node 4-layer DAG exceeding 64-error-item budget returns explicit ErrBudgetExceeded (no F5-BOUND trap).
+	const layers = 4
+	const width = 64
+	denseObs := make([]spec.Observation, 0, layers*width)
+	layerIDs := make([][]string, layers)
+	for l := range layers {
+		layerIDs[l] = make([]string, width)
+		for i := range width {
+			id := "dense-l" + strconv.Itoa(l) + "-" + strconv.Itoa(i)
+			layerIDs[l][i] = id
+			var parents []string
+			tx := []string{"raw_capture"}
+			if l > 0 {
+				parents = slices.Clone(layerIDs[l-1])
+				tx = []string{"fuse"}
+			}
+			obs := baseObs(id, "root-dense", parents, tx, "main_camera")
+			obs.AcquisitionTime = int64(100 + l*10)
+			denseObs = append(denseObs, obs)
+		}
+	}
+	if _, err := depth.Evaluate(depth.Input{
+		Estimate:     baseEstimate("est-dense-256", layerIDs[layers-1]...),
+		Observations: denseObs,
+	}); !errors.Is(err, spec.ErrBudgetExceeded) {
+		t.Fatalf("expected clean ErrBudgetExceeded on 256-node/64-parent overflow DAG, got %v", err)
+	}
+}
+
 func assertNoForbiddenTags(t *testing.T, typ reflect.Type, forbidden []string) {
 	t.Helper()
 	visited := make(map[reflect.Type]bool)
