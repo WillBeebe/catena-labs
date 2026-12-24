@@ -1,0 +1,1783 @@
+fari 5
+export application depthw5
+
+profile name "depthw5" max_loop_steps 65536 max_alloc_bytes 1048576 max_call_depth 32
+
+export choice FieldKind
+    FieldObject
+    FieldColor
+    FieldHorizontal
+    FieldVertical
+    FieldAction
+    FieldInvalid
+end
+
+export choice FrameKind
+    FrameUnknown
+    FrameMainCamera
+    FrameAlternateCamera
+    FrameMirroredHorizontal
+    FrameMirroredVertical
+    FrameRotated180
+    FrameWorld
+    FrameInvalid
+end
+
+export choice ReasonKind
+    ReasonNone
+    ReasonLineageBreak
+    ReasonMissingDependency
+    ReasonStaleReference
+    ReasonSubjectMismatch
+    ReasonAxisMismatch
+    ReasonCorroboratedDepth
+    ReasonMirroredFrame
+    ReasonOther
+end
+
+export choice TransformOp
+    TxNoop
+    TxMirrorH
+    TxMirrorV
+    TxRotate180
+    TxAlignH
+    TxAlignV
+    TxAlignMain
+end
+
+export choice ConfigErrKind
+    CfgOk
+    CfgInvalidReviewMode
+    CfgNegativeMaxChallenges
+    CfgExcessMaxChallenges
+    CfgInvalidRemainingRounds
+    CfgNegativeReplyDeadline
+    CfgReplyDeadlineOverflow
+    CfgInvalidTargetField
+end
+
+export choice EvalErrKind
+    EvalOk
+    EvalCapacityExceeded
+    EvalStackExceeded
+end
+
+export record BoundedText
+    text: Utf8<0, 256>
+    is_empty: Bool
+    too_long: Bool
+    valid_utf8: Bool
+end
+
+export record TransformStep
+    sym: UInt32
+    raw: BoundedText
+end
+
+export record DepthConfigInput
+    plan_present: Bool
+    plan_mask_depth: Bool
+    plan_review_mode: UInt8
+    plan_max_challenges: Int64
+    plan_max_rounds: Int64
+    plan_max_source_refs: Int64
+    mask_present: Bool
+    mask_depth: Bool
+    review_mode: UInt8
+    disabled_flag: Bool
+    pass_num: Int64
+    defects_only: Bool
+    event_time: Int64
+    evaluation_time: Int64
+    reply_deadline: Int64
+    max_challenges: Int64
+    has_remaining_rounds: Bool
+    remaining_rounds: Int64
+    target_fields: Seq<FieldKind, 0, 16>
+end
+
+export record DepthConfigResult
+    err: ConfigErrKind
+    disabled: Bool
+    defects_only: Bool
+    max_challenges: Int64
+    remaining_rounds: Int64
+    max_source_refs: Int64
+    reply_deadline: Int64
+    check_time: Int64
+    fields: Seq<FieldKind, 0, 5>
+end
+
+export record FieldInput
+    field: FieldKind
+    val_sym: UInt32
+    val_text: BoundedText
+    is_unknown: Bool
+    marked_unknown: Bool
+    valid_scene: Bool
+end
+
+export record ObsNode
+    sym: UInt32
+    episode_sym: UInt32
+    source_root_sym: UInt32
+    parent_syms: Seq<UInt32, 0, 64>
+    transforms: Seq<TransformStep, 0, 64>
+    frame: FrameKind
+    status_code: UInt8
+    expiry_time: Int64
+    validate_ok: Bool
+    has_self_parent: Bool
+    subject_recorded_sym: UInt32
+end
+
+export record PeerChalNode
+    chal_id_sym: UInt32
+    target_rev_matches: Bool
+    target_field: FieldKind
+    is_three_sixty: Bool
+    reason_code: ReasonKind
+    proposed_sym: UInt32
+    proposed_text: BoundedText
+    proposed_is_unknown: Bool
+    proposed_valid_scene: Bool
+    rival_text: BoundedText
+    supporting_refs: Seq<UInt32, 0, 256>
+    conflicting_refs: Seq<UInt32, 0, 256>
+end
+
+export record DepthEvalInput
+    check_time: Int64
+    reply_deadline: Int64
+    max_challenges: Int64
+    remaining_rounds: Int64
+    max_source_refs: Int64
+    defects_only: Bool
+    fields: Seq<FieldKind, 0, 5>
+    episode_sym: UInt32
+    subject_sym: UInt32
+    subject_is_unknown: Bool
+    subject_is_valid_object: Bool
+    target_subject_sym: UInt32
+    object_sym: UInt32
+    object_is_unknown: Bool
+    est_is_resolved: Bool
+    est_source_refs: Seq<UInt32, 0, 256>
+    legacy_position: BoundedText
+    field_inputs: Seq<FieldInput, 0, 5>
+    obs_nodes: Seq<ObsNode, 0, 256>
+    peer_chals: Seq<PeerChalNode, 0, 128>
+    valid_id_syms: Set<UInt32, 512>
+end
+
+export record LineageErrItem
+    kind_code: UInt8
+    obs_sym: UInt32
+    arg_sym: UInt32
+    cycle_path: Seq<UInt32, 0, 64>
+end
+
+export record ObsTraceOut
+    sym: UInt32
+    present: Bool
+    status_code: UInt8
+    effective_status_code: UInt8
+    depth: Int64
+    lineage_valid: Bool
+    frame_compatible_horiz: Bool
+    frame_compatible_vert: Bool
+    frame_consistent_horiz: Bool
+    frame_consistent_vert: Bool
+    subject_matches: Bool
+    horiz_flipped: Bool
+    vert_flipped: Bool
+    mixed_horiz: Bool
+    mixed_vert: Bool
+    frame: FrameKind
+    derived_roots: Seq<UInt32, 0, 256>
+    missing_parents: Seq<UInt32, 0, 256>
+    cycle_path: Seq<UInt32, 0, 64>
+    resolved_transforms: Seq<UInt32, 0, 256>
+    err_items: Seq<LineageErrItem, 0, 64>
+end
+
+export record FieldTraceOut
+    field: FieldKind
+    val_sym: UInt32
+    is_unknown: Bool
+    marked_unknown: Bool
+    reason_code: ReasonKind
+    supported: Bool
+    axis_valid: Bool
+    frame_compatible: Bool
+    subject_valid: Bool
+    supporting_refs: Seq<UInt32, 0, 256>
+    conflicting_refs: Seq<UInt32, 0, 256>
+    missing_refs: Seq<UInt32, 0, 256>
+    roots: Seq<UInt32, 0, 256>
+    transform_chain: Seq<UInt32, 0, 256>
+    peer_chal_id_sym: UInt32
+    proposed_val_sym: UInt32
+    detail_code: UInt8
+    axis_check_code: UInt8
+    subject_check_code: UInt8
+    lineage_errs: Seq<LineageErrItem, 0, 64>
+end
+
+export record ChallengePlan
+    target_field: FieldKind
+    reason_code: ReasonKind
+    supporting_refs: Seq<UInt32, 0, 256>
+    conflicting_refs: Seq<UInt32, 0, 256>
+    use_proposed: Bool
+    proposed_val_sym: UInt32
+    use_rival: Bool
+    rival_val_sym: UInt32
+    remaining_rounds: Int64
+    reply_deadline: Int64
+end
+
+export record DepthEvalOutput
+    err: EvalErrKind
+    valid_lineage: Bool
+    roots: Seq<UInt32, 0, 256>
+    distinct_roots: Int64
+    candidate_challenges: Int64
+    bounded_by_budget: Bool
+    fields: Seq<FieldTraceOut, 0, 5>
+    observations: Seq<ObsTraceOut, 0, 256>
+    challenges: Seq<ChallengePlan, 0, 5>
+end
+
+record TransformState
+    h_flip: Bool
+    v_flip: Bool
+    mixed_h: Bool
+    mixed_v: Bool
+    explicit_step: Bool
+end
+
+record DfsFrame
+    sym: UInt32
+    obs_idx: UInt64
+    next_parent: UInt64
+    max_parent_depth: Int64
+    any_h: Bool
+    any_v: Bool
+    all_h: Bool
+    all_v: Bool
+    valid_parent_seen: Bool
+    mixed_h: Bool
+    mixed_v: Bool
+    lineage_valid: Bool
+    status_code: UInt8
+    eff_status_code: UInt8
+    subject_matches: Bool
+    cycle_path: Seq<UInt32, 0, 64>
+    missing_parents: Set<UInt32, 256>
+    derived_roots: Set<UInt32, 256>
+    merged_tx: Seq<UInt32, 0, 256>
+    err_items: Seq<LineageErrItem, 0, 64>
+end
+
+record DfsWorld
+    err: EvalErrKind
+    state: Map<UInt32, UInt8, 256>
+    traces: Map<UInt32, ObsTraceOut, 256>
+end
+
+record DfsStepOut
+    done: Bool
+    world: DfsWorld
+    stk: Seq<DfsFrame, 0, 64>
+end
+
+record RefClass
+    err: EvalErrKind
+    missing_refs: Set<UInt32, 256>
+    absent_refs: Set<UInt32, 256>
+    lineage_bad_refs: Set<UInt32, 256>
+    missing_parents: Set<UInt32, 256>
+    stale_refs: Set<UInt32, 256>
+    subject_bad_refs: Set<UInt32, 256>
+    frame_bad_refs: Set<UInt32, 256>
+    healthy_refs: Set<UInt32, 256>
+    roots: Set<UInt32, 256>
+    transform_chain: Seq<UInt32, 0, 256>
+    lineage_errs: Seq<LineageErrItem, 0, 64>
+end
+
+pure fn ascii_lower_scalar(c: UInt32) -> UInt32
+    if c >= 65u32 && c <= 90u32 then c + 32u32 else c end
+end
+pure fn eq_ascii_ci(s: Utf8<0, 256>, target: Utf8<0, 64>) -> Bool
+    let slen: UInt64 = s.scalar_len()
+    if slen != target.scalar_len() then
+        return false
+    end
+    repeat max_iters 257 with i: UInt64 = 0u64
+        if i >= slen then break true end
+        if ascii_lower_scalar(s.scalar_at(i).unwrap_or(0u32)) != target.scalar_at(i).unwrap_or(0u32) then break false end
+        continue(i + 1u64)
+    end
+end
+export pure fn classify_transform(raw: BoundedText) -> TransformOp
+    if raw.is_empty || raw.too_long || !raw.valid_utf8 then
+        return TxNoop
+    end
+    let s: Utf8<0, 256> = raw.text.trim()
+    if eq_ascii_ci(s, "mirror_horizontal") || eq_ascii_ci(s, "flip_horizontal") || eq_ascii_ci(s, "reflect_horizontal") then TxMirrorH else if eq_ascii_ci(s, "mirror_vertical") || eq_ascii_ci(s, "flip_vertical") || eq_ascii_ci(s, "reflect_vertical") then TxMirrorV else if eq_ascii_ci(s, "rotate_180") || eq_ascii_ci(s, "rotated_180") then TxRotate180 else if eq_ascii_ci(s, "align_horizontal") || eq_ascii_ci(s, "unmirror_horizontal") || eq_ascii_ci(s, "rectify_horizontal") then TxAlignH else if eq_ascii_ci(s, "align_vertical") || eq_ascii_ci(s, "unmirror_vertical") || eq_ascii_ci(s, "rectify_vertical") then TxAlignV else if eq_ascii_ci(s, "align_to_main") || eq_ascii_ci(s, "rectify") then TxAlignMain else TxNoop end end end end end end
+end
+pure fn field_code(f: FieldKind) -> UInt8
+    match f
+        FieldObject -> 1u8
+        FieldColor -> 2u8
+        FieldHorizontal -> 3u8
+        FieldVertical -> 4u8
+        FieldAction -> 5u8
+        FieldInvalid -> 0u8
+    end
+end
+pure fn field_priority_index(f: FieldKind) -> Int64
+    match f
+        FieldHorizontal -> 0i64
+        FieldVertical -> 1i64
+        FieldObject -> 2i64
+        FieldColor -> 3i64
+        FieldAction -> 4i64
+        FieldInvalid -> 5i64
+    end
+end
+pure fn reason_severity_rank(r: ReasonKind) -> Int64
+    match r
+        ReasonLineageBreak -> 0i64
+        ReasonMissingDependency -> 1i64
+        ReasonStaleReference -> 2i64
+        ReasonSubjectMismatch -> 3i64
+        ReasonAxisMismatch -> 4i64
+        ReasonCorroboratedDepth -> 5i64
+        _ -> 6i64
+    end
+end
+pure fn is_frame_valid_known(f: FrameKind) -> Bool
+    match f
+        FrameUnknown -> false
+        FrameInvalid -> false
+        _ -> true
+    end
+end
+pure fn is_frame_mirrored_h(f: FrameKind) -> Bool
+    match f
+        FrameMirroredHorizontal -> true
+        FrameRotated180 -> true
+        _ -> false
+    end
+end
+pure fn is_frame_mirrored_v(f: FrameKind) -> Bool
+    match f
+        FrameMirroredVertical -> true
+        FrameRotated180 -> true
+        _ -> false
+    end
+end
+pure fn is_frame_compatible_with_main(f: FrameKind, field: FieldKind) -> Bool
+    if !is_frame_valid_known(f) then
+        return false
+    end
+    match field
+        FieldHorizontal -> !is_frame_mirrored_h(f)
+        FieldVertical -> !is_frame_mirrored_v(f)
+        _ -> true
+    end
+end
+pure fn parse_axis_code(raw: BoundedText) -> UInt8
+    if raw.is_empty then 0u8 else if raw.too_long || !raw.valid_utf8 then 6u8 else if raw.text.eq("unknown") then 0u8 else if raw.text.eq("left") then 1u8 else if raw.text.eq("right") then 2u8 else if raw.text.eq("center") then 3u8 else if raw.text.eq("top") then 4u8 else if raw.text.eq("bottom") then 5u8 else 6u8 end end end end end end end end
+end
+pure fn align_horiz_code(f: FrameKind, c: UInt8) -> UInt8
+    if !is_frame_valid_known(f) || c == 0u8 || c > 3u8 then 0u8 else if c == 3u8 then 3u8 else if c == 1u8 then if is_frame_mirrored_h(f) then 2u8 else 1u8 end else if is_frame_mirrored_h(f) then 1u8 else 2u8 end end end end
+end
+pure fn align_vert_code(f: FrameKind, c: UInt8) -> UInt8
+    if !is_frame_valid_known(f) || (c != 3u8 && c != 4u8 && c != 5u8) then 0u8 else if c == 3u8 then 3u8 else if c == 4u8 then if is_frame_mirrored_v(f) then 5u8 else 4u8 end else if is_frame_mirrored_v(f) then 4u8 else 5u8 end end end end
+end
+pure fn check_field_axis(field: FieldKind, val: BoundedText, is_unknown: Bool, legacy: BoundedText) -> UInt8
+    let fc: UInt8 = field_code(field)
+    let lt: UInt8 = if !legacy.is_empty then parse_axis_code(legacy) else 0u8 end
+    if lt == 6u8 && (fc == 3u8 || fc == 4u8) then
+        return 1u8
+    end
+    if is_unknown || val.is_empty then
+        return 0u8
+    end
+    let pos_h: UInt8 = if lt >= 1u8 && lt <= 3u8 then lt else 0u8 end
+    let pos_v: UInt8 = if lt == 4u8 || lt == 5u8 then lt else 0u8 end
+    let vt: UInt8 = parse_axis_code(val)
+    if fc == 3u8 then if vt > 3u8 then if vt == 4u8 || vt == 5u8 then 2u8 else 3u8 end else if pos_h != 0u8 && vt != pos_h then 4u8 else 0u8 end end else if fc == 4u8 then if vt != 0u8 && vt != 3u8 && vt != 4u8 && vt != 5u8 then if vt == 1u8 || vt == 2u8 then 5u8 else 6u8 end else if pos_v != 0u8 && vt != pos_v then 7u8 else 0u8 end end else 0u8 end end
+end
+pure fn check_estimate_subject(field: FieldKind, subject_sym: UInt32, subject_is_unknown: Bool, subject_is_valid_object: Bool, target_subject_sym: UInt32, object_sym: UInt32, object_is_unknown: Bool) -> UInt8
+    if subject_sym == 0u32 || subject_is_unknown then 1u8 else if target_subject_sym != 0u32 && subject_sym != target_subject_sym then 2u8 else if field_code(field) == 1u8 && subject_is_valid_object && object_sym != 0u32 && !object_is_unknown && object_sym != subject_sym then 3u8 else 0u8 end end end
+end
+
+pure fn cfg_err(e: ConfigErrKind) -> DepthConfigResult
+    let ef: Seq<FieldKind, 0, 5> = [; cap 5]
+    DepthConfigResult {
+        err: e, disabled: false, defects_only: false, max_challenges: 0i64,
+        remaining_rounds: 0i64, max_source_refs: 0i64, reply_deadline: 0i64, check_time: 0i64, fields: ef
+    }
+end
+
+export decision resolve_config(in: DepthConfigInput) -> DepthConfigResult
+    let ef: Seq<FieldKind, 0, 5> = [; cap 5]
+    let max_chal_budget: Int64 = if in.plan_present then in.plan_max_challenges else 4i64 end
+    let max_rounds_budget: Int64 = if in.plan_present then in.plan_max_rounds else 1i64 end
+    let max_refs_budget: Int64 = if in.plan_present then in.plan_max_source_refs else 8i64 end
+    if in.review_mode == 4u8 then
+        return cfg_err(CfgInvalidReviewMode)
+    end
+    let disabled: Bool = in.disabled_flag || (in.mask_present && !in.mask_depth) || (in.plan_present && !in.plan_mask_depth)
+    if in.max_challenges < 0i64 then
+        return cfg_err(CfgNegativeMaxChallenges)
+    end
+    if in.max_challenges > max_chal_budget then
+        return cfg_err(CfgExcessMaxChallenges)
+    end
+    let max_chals: Int64 = if in.max_challenges > 0i64 then in.max_challenges else max_chal_budget end
+    let eff_rm: UInt8 = if in.review_mode == 0u8 && in.plan_present then in.plan_review_mode else in.review_mode end
+    let base_rounds: Int64 = if eff_rm == 1u8 || in.pass_num >= 2i64 then 0i64 else max_rounds_budget end
+    if in.has_remaining_rounds && (in.remaining_rounds < 0i64 || in.remaining_rounds > max_rounds_budget) then
+        return cfg_err(CfgInvalidRemainingRounds)
+    end
+    let rem_rounds: Int64 = if in.has_remaining_rounds then in.remaining_rounds else base_rounds end
+    if in.reply_deadline < 0i64 then
+        return cfg_err(CfgNegativeReplyDeadline)
+    end
+    let mut reply_dl: Int64 = in.reply_deadline
+    if reply_dl == 0i64 then
+        let base_t: Int64 = if in.event_time < 0i64 then 0i64 else in.event_time end
+        if base_t > 9223372036854775507i64 then
+            return cfg_err(CfgReplyDeadlineOverflow)
+        end
+        reply_dl = base_t + 300i64
+    end
+    let check_t: Int64 = if in.event_time > in.evaluation_time then in.event_time else in.evaluation_time end
+    if in.target_fields.len() == 0u64 then
+        let def_f: Seq<FieldKind, 0, 5> = [FieldObject, FieldColor, FieldHorizontal, FieldVertical, FieldAction]
+        return DepthConfigResult {
+            err: CfgOk, disabled: disabled, defects_only: in.defects_only, max_challenges: max_chals,
+            remaining_rounds: rem_rounds, max_source_refs: max_refs_budget, reply_deadline: reply_dl, check_time: check_t, fields: def_f
+        }
+    end
+    let f_init: (Bool, Set<UInt8, 8>, Seq<FieldKind, 0, 5>) = (true, set_new<UInt8, 8>(), ef)
+    let f_res: (Bool, Set<UInt8, 8>, Seq<FieldKind, 0, 5>) = fold in.target_fields init f_init max_steps 16 |acc, f|
+        let fc: UInt8 = field_code(f)
+        if fc == 0u8 then
+            fold_break((false, acc.1, ef))
+        else
+            if acc.1.has(fc) then
+                fold_continue(acc)
+            else
+                let ns_r: Result<Set<UInt8, 8>, Unit> = acc.1.add(fc)
+                let no_r: Result<Seq<FieldKind, 0, 5>, Unit> = acc.2.append(f)
+                match ns_r
+                    Ok(ns) ->
+                        match no_r
+                            Ok(no) -> fold_continue((true, ns, no))
+                            Err(_) -> fold_break((false, acc.1, ef))
+                        end
+                    end
+                    Err(_) -> fold_break((false, acc.1, ef))
+                end
+            end
+        end
+    end
+    if !f_res.0 then
+        return cfg_err(CfgInvalidTargetField)
+    end
+    DepthConfigResult {
+        err: CfgOk, disabled: disabled, defects_only: in.defects_only, max_challenges: max_chals,
+        remaining_rounds: rem_rounds, max_source_refs: max_refs_budget, reply_deadline: reply_dl, check_time: check_t, fields: f_res.2
+    }
+end
+
+pure fn apply_transform_steps(transforms: Seq<TransformStep, 0, 64>, h0: Bool, v0: Bool, mh0: Bool, mv0: Bool) -> TransformState
+    let init: TransformState = TransformState { h_flip: h0, v_flip: v0, mixed_h: mh0, mixed_v: mv0, explicit_step: false }
+    fold transforms init init max_steps 64 |ts, st|
+        match classify_transform(st.raw)
+            TxMirrorH -> fold_continue(TransformState { ..ts, h_flip: !ts.h_flip, explicit_step: true })
+            TxMirrorV -> fold_continue(TransformState { ..ts, v_flip: !ts.v_flip, explicit_step: true })
+            TxRotate180 -> fold_continue(TransformState { ..ts, h_flip: !ts.h_flip, v_flip: !ts.v_flip, explicit_step: true })
+            TxAlignH -> fold_continue(TransformState { ..ts, h_flip: false, mixed_h: false, explicit_step: true })
+            TxAlignV -> fold_continue(TransformState { ..ts, v_flip: false, mixed_v: false, explicit_step: true })
+            TxAlignMain -> fold_continue(TransformState { h_flip: false, v_flip: false, mixed_h: false, mixed_v: false, explicit_step: true })
+            TxNoop -> fold_continue(ts)
+        end
+    end
+end
+
+pure fn set_add_u32(s: Set<UInt32, 256>, v: UInt32) -> Result<Set<UInt32, 256>, EvalErrKind>
+    let r: Result<Set<UInt32, 256>, Unit> = s.add(v)
+    match r
+        Ok(ns) -> Ok(ns)
+        Err(_) -> Err(EvalCapacityExceeded)
+    end
+end
+
+pure fn seq_push_u32(xs: Seq<UInt32, 0, 256>, v: UInt32) -> Result<Seq<UInt32, 0, 256>, EvalErrKind>
+    let r: Result<Seq<UInt32, 0, 256>, Unit> = xs.append(v)
+    match r
+        Ok(nx) -> Ok(nx)
+        Err(_) -> Err(EvalCapacityExceeded)
+    end
+end
+
+pure fn append_unique_step(acc: Result<(Set<UInt32, 256>, Seq<UInt32, 0, 256>), EvalErrKind>, v: UInt32) -> Result<(Set<UInt32, 256>, Seq<UInt32, 0, 256>), EvalErrKind>
+    match acc
+        Err(e) -> Err(e)
+        Ok(st) ->
+            if st.0.has(v) then
+                return Ok(st)
+            end
+            let ns: Set<UInt32, 256> = match set_add_u32(st.0, v)
+                Ok(s) -> s
+                Err(e) ->
+                    return Err(e)
+                end
+            end
+            match seq_push_u32(st.1, v)
+                Ok(no) -> Ok((ns, no))
+                Err(e) -> Err(e)
+            end
+        end
+    end
+end
+
+pure fn append_unique_u32_256(base: Seq<UInt32, 0, 256>, extra: Seq<UInt32, 0, 256>) -> Result<Seq<UInt32, 0, 256>, EvalErrKind>
+    let init: Result<(Set<UInt32, 256>, Seq<UInt32, 0, 256>), EvalErrKind> = Ok((set_new<UInt32, 256>(), [; cap 256]))
+    let p1: Result<(Set<UInt32, 256>, Seq<UInt32, 0, 256>), EvalErrKind> = fold base init init max_steps 256 |acc, v|
+        let nxt: Result<(Set<UInt32, 256>, Seq<UInt32, 0, 256>), EvalErrKind> = append_unique_step(acc, v)
+        match nxt
+            Ok(_) -> fold_continue(nxt)
+            Err(_) -> fold_break(nxt)
+        end
+    end
+    let p2: Result<(Set<UInt32, 256>, Seq<UInt32, 0, 256>), EvalErrKind> = fold extra init p1 max_steps 256 |acc, v|
+        let nxt: Result<(Set<UInt32, 256>, Seq<UInt32, 0, 256>), EvalErrKind> = append_unique_step(acc, v)
+        match nxt
+            Ok(_) -> fold_continue(nxt)
+            Err(_) -> fold_break(nxt)
+        end
+    end
+    match p2
+        Ok(st) -> Ok(st.1)
+        Err(e) -> Err(e)
+    end
+end
+
+pure fn extract_tx_syms(steps: Seq<TransformStep, 0, 64>) -> Result<Seq<UInt32, 0, 256>, EvalErrKind>
+    let init: Result<Seq<UInt32, 0, 256>, EvalErrKind> = Ok([; cap 256])
+    fold steps init init max_steps 64 |acc, st|
+        match acc
+            Err(e) -> fold_break(Err(e))
+            Ok(out) ->
+                match seq_push_u32(out, st.sym)
+                    Ok(no) -> fold_continue(Ok(no))
+                    Err(e) -> fold_break(Err(e))
+                end
+            end
+        end
+    end
+end
+
+pure fn append_err_item(xs: Seq<LineageErrItem, 0, 64>, item: LineageErrItem) -> Result<Seq<LineageErrItem, 0, 64>, EvalErrKind>
+    let r: Result<Seq<LineageErrItem, 0, 64>, Unit> = xs.append(item)
+    match r
+        Ok(nx) -> Ok(nx)
+        Err(_) -> Err(EvalCapacityExceeded)
+    end
+end
+
+pure fn concat_err_items(base: Seq<LineageErrItem, 0, 64>, extra: Seq<LineageErrItem, 0, 64>) -> Result<Seq<LineageErrItem, 0, 64>, EvalErrKind>
+    let init: Result<Seq<LineageErrItem, 0, 64>, EvalErrKind> = Ok(base)
+    fold extra init init max_steps 64 |acc, it|
+        match acc
+            Err(e) -> fold_break(Err(e))
+            Ok(xs) ->
+                match append_err_item(xs, it)
+                    Ok(nx) -> fold_continue(Ok(nx))
+                    Err(e) -> fold_break(Err(e))
+                end
+            end
+        end
+    end
+end
+
+pure fn union_set_u32_256(dst: Set<UInt32, 256>, src: Seq<UInt32, 0, 256>, skip_zero: Bool) -> Result<Set<UInt32, 256>, EvalErrKind>
+    let init: Result<Set<UInt32, 256>, EvalErrKind> = Ok(dst)
+    fold src init init max_steps 256 |acc, v|
+        match acc
+            Err(e) -> fold_break(Err(e))
+            Ok(s) ->
+                if skip_zero && v == 0u32 then
+                    fold_continue(Ok(s))
+                else
+                    match set_add_u32(s, v)
+                        Ok(ns) -> fold_continue(Ok(ns))
+                        Err(e) -> fold_break(Err(e))
+                    end
+                end
+            end
+        end
+    end
+end
+
+pure fn sorted_unique_u32(xs: Seq<UInt32, 0, 256>, skip_zero: Bool) -> Result<Seq<UInt32, 0, 256>, EvalErrKind>
+    match union_set_u32_256(set_new<UInt32, 256>(), xs, skip_zero)
+        Ok(s) -> Ok(s.items())
+        Err(e) -> Err(e)
+    end
+end
+
+pure fn extract_cycle_path(stack: Seq<DfsFrame, 0, 64>, target: UInt32) -> Result<Seq<UInt32, 0, 64>, EvalErrKind>
+    let init: Result<(Bool, Seq<UInt32, 0, 64>), EvalErrKind> = Ok((false, [; cap 64]))
+    let res: Result<(Bool, Seq<UInt32, 0, 64>), EvalErrKind> = fold stack init init max_steps 64 |acc, fr|
+        match acc
+            Err(e) -> fold_break(Err(e))
+            Ok(st) ->
+                let active: Bool = st.0 || (fr.sym == target)
+                if !active then
+                    fold_continue(Ok((false, st.1)))
+                else
+                    let ar: Result<Seq<UInt32, 0, 64>, Unit> = st.1.append(fr.sym)
+                    match ar
+                        Ok(no) -> fold_continue(Ok((true, no)))
+                        Err(_) -> fold_break(Err(EvalCapacityExceeded))
+                    end
+                end
+            end
+        end
+    end
+    match res
+        Err(e) -> Err(e)
+        Ok(st) ->
+            if !st.0 then
+                let fb: Seq<UInt32, 0, 64> = [target, target]
+                return Ok(fb)
+            end
+            let ar: Result<Seq<UInt32, 0, 64>, Unit> = st.1.append(target)
+            match ar
+                Ok(cy2) -> Ok(cy2)
+                Err(_) -> Err(EvalCapacityExceeded)
+            end
+        end
+    end
+end
+
+pure fn make_not_found_trace(sym: UInt32) -> ObsTraceOut
+    let e256: Seq<UInt32, 0, 256> = [; cap 256]
+    let e64: Seq<UInt32, 0, 64> = [; cap 64]
+    let errs: Seq<LineageErrItem, 0, 64> = [LineageErrItem { kind_code: 10u8, obs_sym: sym, arg_sym: 0u32, cycle_path: e64 }]
+    ObsTraceOut {
+        sym: sym, present: false, status_code: 2u8, effective_status_code: 2u8, depth: 0i64,
+        lineage_valid: false, frame_compatible_horiz: false, frame_compatible_vert: false,
+        frame_consistent_horiz: false, frame_consistent_vert: false, subject_matches: false,
+        horiz_flipped: false, vert_flipped: false, mixed_horiz: false, mixed_vert: false,
+        frame: FrameUnknown, derived_roots: e256, missing_parents: e256, cycle_path: e64,
+        resolved_transforms: e256, err_items: errs
+    }
+end
+
+pure fn add_err(xs: Seq<LineageErrItem, 0, 64>, k: UInt8, o: UInt32, a: UInt32) -> Result<Seq<LineageErrItem, 0, 64>, EvalErrKind>
+    let e64: Seq<UInt32, 0, 64> = [; cap 64]
+    append_err_item(xs, LineageErrItem { kind_code: k, obs_sym: o, arg_sym: a, cycle_path: e64 })
+end
+
+pure fn add_err_if(er: Result<Seq<LineageErrItem, 0, 64>, EvalErrKind>, cond: Bool, k: UInt8, o: UInt32, a: UInt32) -> Result<Seq<LineageErrItem, 0, 64>, EvalErrKind>
+    match er
+        Err(e) -> Err(e)
+        Ok(xs) -> if cond then add_err(xs, k, o, a) else Ok(xs) end
+    end
+end
+
+pure fn init_dfs_frame(obs: ObsNode, obs_idx: UInt64, est_ep_sym: UInt32, est_subj_sym: UInt32, check_time: Int64) -> Result<DfsFrame, EvalErrKind>
+    let bad_st: Bool = obs.status_code == 0u8
+    let st: UInt8 = if bad_st then 2u8 else obs.status_code end
+    let eff: UInt8 = if bad_st then 2u8 else if st == 1u8 && obs.expiry_time <= check_time then 3u8 else st end end
+    let bad_ep: Bool = obs.episode_sym != est_ep_sym
+    let bad_tx: Bool = obs.transforms.len() == 0u64
+    let valid: Bool = !bad_st && obs.validate_ok && !bad_ep && !bad_tx
+    let cy: Seq<UInt32, 0, 64> = if !obs.validate_ok && obs.has_self_parent then [obs.sym, obs.sym] else [; cap 64] end
+    let e0: Result<Seq<LineageErrItem, 0, 64>, EvalErrKind> = Ok([; cap 64])
+    let e1: Result<Seq<LineageErrItem, 0, 64>, EvalErrKind> = add_err_if(e0, bad_st, 1u8, obs.sym, 0u32)
+    let e2: Result<Seq<LineageErrItem, 0, 64>, EvalErrKind> = add_err_if(e1, !obs.validate_ok, 2u8, obs.sym, 0u32)
+    let e3: Result<Seq<LineageErrItem, 0, 64>, EvalErrKind> = add_err_if(e2, bad_ep, 3u8, obs.sym, obs.episode_sym)
+    let e4: Result<Seq<LineageErrItem, 0, 64>, EvalErrKind> = add_err_if(e3, bad_tx, 4u8, obs.sym, 0u32)
+    let errs: Seq<LineageErrItem, 0, 64> = match e4
+        Ok(ne) -> ne
+        Err(e) ->
+            return Err(e)
+        end
+    end
+    let subj_ok: Bool = !(obs.subject_recorded_sym != 0u32 && obs.subject_recorded_sym != est_subj_sym)
+    Ok(DfsFrame {
+        sym: obs.sym, obs_idx: obs_idx, next_parent: 0u64, max_parent_depth: 0i64,
+        any_h: false, any_v: false, all_h: true, all_v: true, valid_parent_seen: false,
+        mixed_h: false, mixed_v: false, lineage_valid: valid, status_code: st, eff_status_code: eff,
+        subject_matches: subj_ok, cycle_path: cy, missing_parents: set_new<UInt32, 256>(),
+        derived_roots: set_new<UInt32, 256>(), merged_tx: [; cap 256], err_items: errs
+    })
+end
+
+pure fn merge_parent_into_frame(fr: DfsFrame, pid: UInt32, pt: ObsTraceOut) -> Result<DfsFrame, EvalErrKind>
+    let max_d: Int64 = if pt.depth > fr.max_parent_depth then pt.depth else fr.max_parent_depth end
+    if !pt.present then
+        let nmp: Set<UInt32, 256> = match set_add_u32(fr.missing_parents, pid)
+            Ok(s) -> s
+            Err(e) ->
+                return Err(e)
+            end
+        end
+        return match add_err(fr.err_items, 6u8, fr.sym, pid)
+            Ok(nerrs) -> Ok(DfsFrame { ..fr, next_parent: fr.next_parent + 1u64, max_parent_depth: max_d, lineage_valid: false, missing_parents: nmp, err_items: nerrs })
+            Err(e) -> Err(e)
+        end
+    end
+    if pt.cycle_path.len() > 0u64 then
+        return match concat_err_items(fr.err_items, pt.err_items)
+            Ok(nerrs) -> Ok(DfsFrame { ..fr, next_parent: fr.next_parent + 1u64, max_parent_depth: max_d, lineage_valid: false, cycle_path: pt.cycle_path, err_items: nerrs })
+            Err(e) -> Err(e)
+        end
+    end
+    let par_miss: Bool = pt.status_code == 2u8 || pt.effective_status_code == 2u8
+    let valid: Bool = fr.lineage_valid && !par_miss && pt.lineage_valid
+    let mp1: Set<UInt32, 256> = if par_miss then
+        match set_add_u32(fr.missing_parents, pid)
+            Ok(ns) -> ns
+            Err(e) ->
+                return Err(e)
+            end
+        end
+    else
+        fr.missing_parents
+    end
+    let mp: Set<UInt32, 256> = if !pt.lineage_valid then
+        match union_set_u32_256(mp1, pt.missing_parents, false)
+            Ok(ns) -> ns
+            Err(e) ->
+                return Err(e)
+            end
+        end
+    else
+        mp1
+    end
+    let e1: Result<Seq<LineageErrItem, 0, 64>, EvalErrKind> = add_err_if(Ok(fr.err_items), par_miss, 8u8, fr.sym, pid)
+    let errs: Seq<LineageErrItem, 0, 64> = match e1
+        Err(e) ->
+            return Err(e)
+        end
+        Ok(xs) ->
+            if !pt.lineage_valid then
+                match concat_err_items(xs, pt.err_items)
+                    Ok(ne) -> ne
+                    Err(e) ->
+                        return Err(e)
+                    end
+                end
+            else
+                xs
+            end
+        end
+    end
+    let eff: UInt8 = if pt.effective_status_code == 3u8 && fr.eff_status_code == 1u8 then 3u8 else fr.eff_status_code end
+    let roots: Set<UInt32, 256> = match union_set_u32_256(fr.derived_roots, pt.derived_roots, false)
+        Ok(rs) -> rs
+        Err(e) ->
+            return Err(e)
+        end
+    end
+    let tx: Seq<UInt32, 0, 256> = match append_unique_u32_256(fr.merged_tx, pt.resolved_transforms)
+        Ok(nt) -> nt
+        Err(e) ->
+            return Err(e)
+        end
+    end
+    Ok(DfsFrame {
+        ..fr, next_parent: fr.next_parent + 1u64, max_parent_depth: max_d,
+        any_h: fr.any_h || pt.horiz_flipped, any_v: fr.any_v || pt.vert_flipped,
+        all_h: fr.all_h && pt.horiz_flipped, all_v: fr.all_v && pt.vert_flipped,
+        valid_parent_seen: true, mixed_h: fr.mixed_h || pt.mixed_horiz, mixed_v: fr.mixed_v || pt.mixed_vert,
+        lineage_valid: valid, eff_status_code: eff, subject_matches: fr.subject_matches && pt.subject_matches,
+        missing_parents: mp, derived_roots: roots, merged_tx: tx, err_items: errs
+    })
+end
+
+pure fn finalize_dfs_frame(fr: DfsFrame, obs: ObsNode) -> Result<ObsTraceOut, EvalErrKind>
+    let fc_h: Bool = is_frame_compatible_with_main(obs.frame, FieldHorizontal)
+    let fc_v: Bool = is_frame_compatible_with_main(obs.frame, FieldVertical)
+    let own_tx: Seq<UInt32, 0, 256> = match extract_tx_syms(obs.transforms)
+        Ok(t) -> t
+        Err(e) ->
+            return Err(e)
+        end
+    end
+    let fk: Bool = is_frame_valid_known(obs.frame)
+    let mir_h: Bool = is_frame_mirrored_h(obs.frame)
+    let mir_v: Bool = is_frame_mirrored_v(obs.frame)
+    if obs.parent_syms.len() == 0u64 then
+        let miss_root: Bool = obs.source_root_sym == 0u32
+        let errs: Seq<LineageErrItem, 0, 64> = match add_err_if(Ok(fr.err_items), miss_root, 5u8, obs.sym, 0u32)
+            Ok(ne) -> ne
+            Err(e) ->
+                return Err(e)
+            end
+        end
+        let roots: Seq<UInt32, 0, 256> = if miss_root then [; cap 256] else [obs.source_root_sym] end
+        let ts: TransformState = apply_transform_steps(obs.transforms, false, false, false, false)
+        let h_flip: Bool = if !fk then false else if !ts.explicit_step then mir_h else ts.h_flip end end
+        let v_flip: Bool = if !fk then false else if !ts.explicit_step then mir_v else ts.v_flip end end
+        let h_ok: Bool = fk && (!ts.explicit_step || h_flip == mir_h)
+        let v_ok: Bool = fk && (!ts.explicit_step || v_flip == mir_v)
+        return Ok(ObsTraceOut {
+            sym: obs.sym, present: true, status_code: fr.status_code, effective_status_code: fr.eff_status_code, depth: 1i64,
+            lineage_valid: fr.lineage_valid && !miss_root, frame_compatible_horiz: fc_h, frame_compatible_vert: fc_v,
+            frame_consistent_horiz: h_ok, frame_consistent_vert: v_ok, subject_matches: fr.subject_matches,
+            horiz_flipped: h_flip, vert_flipped: v_flip, mixed_horiz: false, mixed_vert: false,
+            frame: obs.frame, derived_roots: roots, missing_parents: [; cap 256], cycle_path: fr.cycle_path,
+            resolved_transforms: own_tx, err_items: errs
+        })
+    end
+    let resolved_tx: Seq<UInt32, 0, 256> = match append_unique_u32_256(fr.merged_tx, own_tx)
+        Ok(t) -> t
+        Err(e) ->
+            return Err(e)
+        end
+    end
+    let roots_seq: Seq<UInt32, 0, 256> = fr.derived_roots.items()
+    let miss_root: Bool = obs.source_root_sym == 0u32
+    let mismatch_root: Bool = !miss_root && roots_seq.len() > 0u64 && !fr.derived_roots.has(obs.source_root_sym)
+    let e1: Result<Seq<LineageErrItem, 0, 64>, EvalErrKind> = add_err_if(Ok(fr.err_items), miss_root, 5u8, obs.sym, 0u32)
+    let errs: Seq<LineageErrItem, 0, 64> = match add_err_if(e1, mismatch_root, 9u8, obs.sym, obs.source_root_sym)
+        Ok(ne) -> ne
+        Err(e) ->
+            return Err(e)
+        end
+    end
+    let mixed_h0: Bool = fr.mixed_h || (fr.valid_parent_seen && fr.any_h != fr.all_h)
+    let mixed_v0: Bool = fr.mixed_v || (fr.valid_parent_seen && fr.any_v != fr.all_v)
+    let ts: TransformState = apply_transform_steps(obs.transforms, fr.any_h, fr.any_v, mixed_h0, mixed_v0)
+    let depth_val: Int64 = if fr.max_parent_depth < 9223372036854775806i64 then fr.max_parent_depth + 1i64 else 9223372036854775807i64 end
+    Ok(ObsTraceOut {
+        sym: obs.sym, present: true, status_code: fr.status_code, effective_status_code: fr.eff_status_code, depth: depth_val,
+        lineage_valid: fr.lineage_valid && !miss_root && !mismatch_root, frame_compatible_horiz: fc_h, frame_compatible_vert: fc_v,
+        frame_consistent_horiz: fk && !ts.mixed_h && (ts.h_flip == mir_h), frame_consistent_vert: fk && !ts.mixed_v && (ts.v_flip == mir_v),
+        subject_matches: fr.subject_matches, horiz_flipped: ts.h_flip, vert_flipped: ts.v_flip, mixed_horiz: ts.mixed_h, mixed_vert: ts.mixed_v,
+        frame: obs.frame, derived_roots: roots_seq, missing_parents: fr.missing_parents.items(), cycle_path: fr.cycle_path,
+        resolved_transforms: resolved_tx, err_items: errs
+    })
+end
+
+pure fn world_ok(w: DfsWorld) -> Bool
+    match w.err
+        EvalOk -> true
+        _ -> false
+    end
+end
+
+pure fn step_done(w: DfsWorld) -> DfsStepOut
+    DfsStepOut { done: true, world: w, stk: [; cap 64] }
+end
+
+pure fn step_cont(w: DfsWorld, stk: Seq<DfsFrame, 0, 64>) -> DfsStepOut
+    DfsStepOut { done: false, world: w, stk: stk }
+end
+
+pure fn put_st(m: Map<UInt32, UInt8, 256>, k: UInt32, v: UInt8) -> Result<Map<UInt32, UInt8, 256>, EvalErrKind>
+    let r: Result<Map<UInt32, UInt8, 256>, Unit> = m.put(k, v)
+    match r
+        Ok(nm) -> Ok(nm)
+        Err(_) -> Err(EvalCapacityExceeded)
+    end
+end
+
+pure fn put_tr(m: Map<UInt32, ObsTraceOut, 256>, k: UInt32, v: ObsTraceOut) -> Result<Map<UInt32, ObsTraceOut, 256>, EvalErrKind>
+    let r: Result<Map<UInt32, ObsTraceOut, 256>, Unit> = m.put(k, v)
+    match r
+        Ok(nm) -> Ok(nm)
+        Err(_) -> Err(EvalCapacityExceeded)
+    end
+end
+
+pure fn push_stk(stk: Seq<DfsFrame, 0, 64>, fr: DfsFrame) -> Result<Seq<DfsFrame, 0, 64>, EvalErrKind>
+    let r: Result<Seq<DfsFrame, 0, 64>, Unit> = stk.append(fr)
+    match r
+        Ok(ns) -> Ok(ns)
+        Err(_) -> Err(EvalStackExceeded)
+    end
+end
+
+pure fn slice_stk(stk: Seq<DfsFrame, 0, 64>, end_idx: UInt64) -> Result<Seq<DfsFrame, 0, 64>, EvalErrKind>
+    let r: Result<Seq<DfsFrame, 0, 64>, Unit> = stk.slice(0u64, end_idx)
+    match r
+        Ok(ns) -> Ok(ns)
+        Err(_) -> Err(EvalStackExceeded)
+    end
+end
+
+pure fn push_merged_frame(base_stk: Seq<DfsFrame, 0, 64>, top: DfsFrame, pid: UInt32, pt: ObsTraceOut, w: DfsWorld) -> DfsStepOut
+    match merge_parent_into_frame(top, pid, pt)
+        Err(e) -> step_done(DfsWorld { ..w, err: e })
+        Ok(upd) ->
+            match push_stk(base_stk, upd)
+                Ok(nstk) -> step_cont(w, nstk)
+                Err(e) -> step_done(DfsWorld { ..w, err: e })
+            end
+        end
+    end
+end
+
+pure fn dfs_step(
+    stk: Seq<DfsFrame, 0, 64>, st: Map<UInt32, UInt8, 256>, tr: Map<UInt32, ObsTraceOut, 256>,
+    obs_index: Map<UInt32, UInt64, 256>, obs_nodes: Seq<ObsNode, 0, 256>,
+    est_ep_sym: UInt32, est_subj_sym: UInt32, check_time: Int64
+) -> DfsStepOut
+    let wcur: DfsWorld = DfsWorld { err: EvalOk, state: st, traces: tr }
+    let slen: UInt64 = stk.len()
+    if slen == 0u64 then
+        return step_done(wcur)
+    end
+    let top_idx: UInt64 = slen - 1u64
+    let top: DfsFrame = match stk.get(top_idx)
+        Some(f) -> f
+        None ->
+            return step_done(DfsWorld { ..wcur, err: EvalStackExceeded })
+        end
+    end
+    let base_stk: Seq<DfsFrame, 0, 64> = match slice_stk(stk, top_idx)
+        Ok(bs) -> bs
+        Err(e) ->
+            return step_done(DfsWorld { ..wcur, err: e })
+        end
+    end
+    let obs: ObsNode = match obs_nodes.get(top.obs_idx)
+        Some(o) -> o
+        None ->
+            return step_done(DfsWorld { ..wcur, err: EvalCapacityExceeded })
+        end
+    end
+    if top.next_parent >= obs.parent_syms.len() then
+        let ot: ObsTraceOut = match finalize_dfs_frame(top, obs)
+            Ok(t) -> t
+            Err(e) ->
+                return step_done(DfsWorld { ..wcur, err: e })
+            end
+        end
+        let nst: Map<UInt32, UInt8, 256> = match put_st(st, top.sym, 2u8)
+            Ok(m) -> m
+            Err(e) ->
+                return step_done(DfsWorld { ..wcur, err: e })
+            end
+        end
+        let ntr: Map<UInt32, ObsTraceOut, 256> = match put_tr(tr, top.sym, ot)
+            Ok(m) -> m
+            Err(e) ->
+                return step_done(DfsWorld { ..wcur, err: e })
+            end
+        end
+        let nw: DfsWorld = DfsWorld { err: EvalOk, state: nst, traces: ntr }
+        let blen: UInt64 = base_stk.len()
+        if blen == 0u64 then
+            return step_cont(nw, base_stk)
+        end
+        let par_idx: UInt64 = blen - 1u64
+        let par_fr: DfsFrame = match base_stk.get(par_idx)
+            Some(pf) -> pf
+            None ->
+                return step_done(DfsWorld { ..nw, err: EvalStackExceeded })
+            end
+        end
+        let par_base: Seq<DfsFrame, 0, 64> = match slice_stk(base_stk, par_idx)
+            Ok(pb) -> pb
+            Err(e) ->
+                return step_done(DfsWorld { ..nw, err: e })
+            end
+        end
+        return push_merged_frame(par_base, par_fr, top.sym, ot, nw)
+    end
+
+    let pid: UInt32 = obs.parent_syms.get(top.next_parent).unwrap_or(0u32)
+    let pstate: UInt8 = if pid == 0u32 then 3u8 else st.get(pid).unwrap_or(0u8) end
+    if pstate == 3u8 || pstate == 2u8 || pstate == 1u8 then
+        let mut pt: ObsTraceOut = make_not_found_trace(pid)
+        if pstate == 2u8 then
+            pt = match tr.get(pid)
+                Some(t) -> t
+                None -> make_not_found_trace(pid)
+            end
+        else
+            if pstate == 1u8 then
+                let cy: Seq<UInt32, 0, 64> = match extract_cycle_path(stk, pid)
+                    Ok(c) -> c
+                    Err(e) ->
+                        return step_done(DfsWorld { ..wcur, err: e })
+                    end
+                end
+                let cy_errs: Seq<LineageErrItem, 0, 64> = [LineageErrItem { kind_code: 7u8, obs_sym: pid, arg_sym: 0u32, cycle_path: cy }]
+                pt = ObsTraceOut { ..make_not_found_trace(pid), present: true, status_code: 1u8, effective_status_code: 1u8, subject_matches: true, cycle_path: cy, err_items: cy_errs }
+            end
+        end
+        return push_merged_frame(base_stk, top, pid, pt, wcur)
+    end
+
+    match obs_index.get(pid)
+        None ->
+            let nf: ObsTraceOut = make_not_found_trace(pid)
+            let nst: Map<UInt32, UInt8, 256> = match put_st(st, pid, 2u8)
+                Ok(m) -> m
+                Err(e) ->
+                    return step_done(DfsWorld { ..wcur, err: e })
+                end
+            end
+            let ntr: Map<UInt32, ObsTraceOut, 256> = match put_tr(tr, pid, nf)
+                Ok(m) -> m
+                Err(e) ->
+                    return step_done(DfsWorld { ..wcur, err: e })
+                end
+            end
+            return push_merged_frame(base_stk, top, pid, nf, DfsWorld { err: EvalOk, state: nst, traces: ntr })
+        end
+        Some(pidx) ->
+            let pobs: ObsNode = match obs_nodes.get(pidx)
+                Some(o) -> o
+                None ->
+                    return step_done(DfsWorld { ..wcur, err: EvalCapacityExceeded })
+                end
+            end
+            let pfr: DfsFrame = match init_dfs_frame(pobs, pidx, est_ep_sym, est_subj_sym, check_time)
+                Ok(f) -> f
+                Err(e) ->
+                    return step_done(DfsWorld { ..wcur, err: e })
+                end
+            end
+            let nst: Map<UInt32, UInt8, 256> = match put_st(st, pid, 1u8)
+                Ok(m) -> m
+                Err(e) ->
+                    return step_done(DfsWorld { ..wcur, err: e })
+                end
+            end
+            match push_stk(stk, pfr)
+                Ok(nstk) -> step_cont(DfsWorld { err: EvalOk, state: nst, traces: tr }, nstk)
+                Err(e) -> step_done(DfsWorld { err: e, state: nst, traces: tr })
+            end
+        end
+    end
+end
+
+pure fn trace_one_ref(
+    world: DfsWorld, ref_sym: UInt32, obs_index: Map<UInt32, UInt64, 256>,
+    obs_nodes: Seq<ObsNode, 0, 256>, est_ep_sym: UInt32, est_subj_sym: UInt32, check_time: Int64
+) -> DfsWorld
+    if !world_ok(world) || world.state.get(ref_sym).unwrap_or(0u8) == 2u8 then
+        return world
+    end
+    let idx_opt: Option<UInt64> = obs_index.get(ref_sym)
+    if ref_sym == 0u32 || !idx_opt.is_some() then
+        let sr: Result<Map<UInt32, UInt8, 256>, Unit> = world.state.put(ref_sym, 2u8)
+        let tr: Result<Map<UInt32, ObsTraceOut, 256>, Unit> = world.traces.put(ref_sym, make_not_found_trace(ref_sym))
+        let ns: Map<UInt32, UInt8, 256> = match sr
+            Ok(m) -> m
+            Err(_) ->
+                return DfsWorld { ..world, err: EvalCapacityExceeded }
+            end
+        end
+        let nt: Map<UInt32, ObsTraceOut, 256> = match tr
+            Ok(m) -> m
+            Err(_) ->
+                return DfsWorld { ..world, err: EvalCapacityExceeded }
+            end
+        end
+        return DfsWorld { err: EvalOk, state: ns, traces: nt }
+    end
+    let root_idx: UInt64 = idx_opt.unwrap_or(0u64)
+    let root_obs: ObsNode = match obs_nodes.get(root_idx)
+        Some(ro) -> ro
+        None ->
+            return DfsWorld { ..world, err: EvalCapacityExceeded }
+        end
+    end
+    let fr0: DfsFrame = match init_dfs_frame(root_obs, root_idx, est_ep_sym, est_subj_sym, check_time)
+        Ok(fr) -> fr
+        Err(e) ->
+            return DfsWorld { ..world, err: e }
+        end
+    end
+    let st0_r: Result<Map<UInt32, UInt8, 256>, Unit> = world.state.put(ref_sym, 1u8)
+    let st0: Map<UInt32, UInt8, 256> = match st0_r
+        Ok(m) -> m
+        Err(_) ->
+            return DfsWorld { ..world, err: EvalCapacityExceeded }
+        end
+    end
+    let stk0: Seq<DfsFrame, 0, 64> = [fr0]
+    repeat max_iters 20000 with iter: UInt64 = 0u64, stk: Seq<DfsFrame, 0, 64> = stk0, st: Map<UInt32, UInt8, 256> = st0, tr: Map<UInt32, ObsTraceOut, 256> = world.traces
+        if iter >= 19999u64 then
+            break DfsWorld { err: EvalCapacityExceeded, state: st, traces: tr }
+        end
+        let step: DfsStepOut = dfs_step(stk, st, tr, obs_index, obs_nodes, est_ep_sym, est_subj_sym, check_time)
+        if step.done then break step.world end
+        continue(iter + 1u64, step.stk, step.world.state, step.world.traces)
+    end
+end
+
+pure fn trace_ref_list(
+    w0: DfsWorld, refs: Seq<UInt32, 0, 256>, obs_index: Map<UInt32, UInt64, 256>,
+    obs_nodes: Seq<ObsNode, 0, 256>, ep: UInt32, subj: UInt32, check_time: Int64
+) -> DfsWorld
+    fold refs init w0 max_steps 256 |w, r_sym|
+        if !world_ok(w) then
+            fold_break(w)
+        else
+            let nw: DfsWorld = trace_one_ref(w, r_sym, obs_index, obs_nodes, ep, subj, check_time)
+            if !world_ok(nw) then fold_break(nw) else fold_continue(nw) end
+        end
+    end
+end
+
+pure fn is_obs_frame_ok(ot: ObsTraceOut, field: FieldKind) -> Bool
+    if !is_frame_compatible_with_main(ot.frame, field) then false else match field FieldHorizontal -> ot.frame_consistent_horiz FieldVertical -> ot.frame_consistent_vert _ -> true end end
+end
+pure fn is_peer_ref_frame_ok(ot: ObsTraceOut, pch: PeerChalNode, field: FieldKind) -> Bool
+    if !is_frame_valid_known(ot.frame) then
+        return false
+    end
+    let is_mir: Bool = match pch.reason_code
+        ReasonMirroredFrame -> true
+        _ -> false
+    end
+    if pch.is_three_sixty && is_mir then
+        let fc: UInt8 = field_code(field)
+        if fc == 3u8 then
+            return is_frame_mirrored_h(ot.frame) && ot.frame_consistent_horiz && (pch.rival_text.is_empty || align_horiz_code(ot.frame, parse_axis_code(pch.rival_text)) == parse_axis_code(pch.proposed_text))
+        end
+        if fc == 4u8 then
+            return is_frame_mirrored_v(ot.frame) && ot.frame_consistent_vert && (pch.rival_text.is_empty || align_vert_code(ot.frame, parse_axis_code(pch.rival_text)) == parse_axis_code(pch.proposed_text))
+        end
+    end
+    is_obs_frame_ok(ot, field)
+end
+
+pure fn classify_one_ref(rc: RefClass, r_sym: UInt32, traces: Map<UInt32, ObsTraceOut, 256>, field: FieldKind, is_peer: Bool, pch: PeerChalNode) -> RefClass
+    let ot: ObsTraceOut = if r_sym == 0u32 then make_not_found_trace(0u32) else traces.get(r_sym).unwrap_or(make_not_found_trace(r_sym)) end
+    let tx: Seq<UInt32, 0, 256> = match append_unique_u32_256(rc.transform_chain, ot.resolved_transforms)
+        Ok(t) -> t
+        Err(e) ->
+            return RefClass { ..rc, err: e }
+        end
+    end
+    let rc1: RefClass = RefClass { ..rc, transform_chain: tx }
+    if !ot.present then
+        return match set_add_u32(rc1.absent_refs, r_sym)
+            Err(e) -> RefClass { ..rc1, err: e }
+            Ok(na) ->
+                match set_add_u32(rc1.missing_refs, r_sym)
+                    Ok(nm) -> RefClass { ..rc1, absent_refs: na, missing_refs: nm }
+                    Err(e) -> RefClass { ..rc1, err: e }
+                end
+            end
+        end
+    end
+    if ot.status_code == 2u8 then
+        return match set_add_u32(rc1.missing_refs, r_sym)
+            Ok(nm) -> RefClass { ..rc1, missing_refs: nm }
+            Err(e) -> RefClass { ..rc1, err: e }
+        end
+    end
+    if !ot.lineage_valid then
+        let nl: Set<UInt32, 256> = match set_add_u32(rc1.lineage_bad_refs, r_sym)
+            Ok(s) -> s
+            Err(e) ->
+                return RefClass { ..rc1, err: e }
+            end
+        end
+        let nmp: Set<UInt32, 256> = match union_set_u32_256(rc1.missing_parents, ot.missing_parents, false)
+            Ok(s) -> s
+            Err(e) ->
+                return RefClass { ..rc1, err: e }
+            end
+        end
+        return match concat_err_items(rc1.lineage_errs, ot.err_items)
+            Ok(nle) -> RefClass { ..rc1, lineage_bad_refs: nl, missing_parents: nmp, lineage_errs: nle }
+            Err(e) -> RefClass { ..rc1, err: e }
+        end
+    end
+    if ot.effective_status_code == 3u8 || ot.status_code == 3u8 then
+        return match set_add_u32(rc1.stale_refs, r_sym)
+            Ok(ns) -> RefClass { ..rc1, stale_refs: ns }
+            Err(e) -> RefClass { ..rc1, err: e }
+        end
+    end
+    if !ot.subject_matches then
+        return match set_add_u32(rc1.subject_bad_refs, r_sym)
+            Ok(ns) -> RefClass { ..rc1, subject_bad_refs: ns }
+            Err(e) -> RefClass { ..rc1, err: e }
+        end
+    end
+    let fok: Bool = if is_peer then is_peer_ref_frame_ok(ot, pch, field) else is_obs_frame_ok(ot, field) end
+    if !fok then
+        return match set_add_u32(rc1.frame_bad_refs, r_sym)
+            Ok(nf) -> RefClass { ..rc1, frame_bad_refs: nf }
+            Err(e) -> RefClass { ..rc1, err: e }
+        end
+    end
+    let nh: Set<UInt32, 256> = match set_add_u32(rc1.healthy_refs, r_sym)
+        Ok(s) -> s
+        Err(e) ->
+            return RefClass { ..rc1, err: e }
+        end
+    end
+    match union_set_u32_256(rc1.roots, ot.derived_roots, false)
+        Ok(nr) -> RefClass { ..rc1, healthy_refs: nh, roots: nr }
+        Err(e) -> RefClass { ..rc1, err: e }
+    end
+end
+
+pure fn classify_refs(traces: Map<UInt32, ObsTraceOut, 256>, refs: Seq<UInt32, 0, 256>, field: FieldKind, is_peer: Bool, pch: PeerChalNode) -> RefClass
+    let init: RefClass = RefClass {
+        err: EvalOk, missing_refs: set_new<UInt32, 256>(), absent_refs: set_new<UInt32, 256>(),
+        lineage_bad_refs: set_new<UInt32, 256>(), missing_parents: set_new<UInt32, 256>(),
+        stale_refs: set_new<UInt32, 256>(), subject_bad_refs: set_new<UInt32, 256>(),
+        frame_bad_refs: set_new<UInt32, 256>(), healthy_refs: set_new<UInt32, 256>(),
+        roots: set_new<UInt32, 256>(), transform_chain: [; cap 256], lineage_errs: [; cap 64]
+    }
+    fold refs init init max_steps 256 |rc, r_sym|
+        let nxt: RefClass = classify_one_ref(rc, r_sym, traces, field, is_peer, pch)
+        match nxt.err
+            EvalOk -> fold_continue(nxt)
+            _ -> fold_break(nxt)
+        end
+    end
+end
+
+pure fn dummy_peer_chal() -> PeerChalNode
+    let bt: BoundedText = BoundedText { text: "", is_empty: true, too_long: false, valid_utf8: true }
+    PeerChalNode {
+        chal_id_sym: 0u32, target_rev_matches: false, target_field: FieldInvalid, is_three_sixty: false,
+        reason_code: ReasonNone, proposed_sym: 0u32, proposed_text: bt, proposed_is_unknown: true,
+        proposed_valid_scene: false, rival_text: bt, supporting_refs: [; cap 256], conflicting_refs: [; cap 256]
+    }
+end
+
+pure fn cmp_peer_chal(a: PeerChalNode, b: PeerChalNode) -> Int8
+    if a.chal_id_sym < b.chal_id_sym then -1i8 else if a.chal_id_sym > b.chal_id_sym then 1i8 else 0i8 end end
+end
+
+pure fn filter_peer_chals(chals: Seq<PeerChalNode, 0, 128>) -> Result<Seq<PeerChalNode, 0, 128>, EvalErrKind>
+    let init: Result<Seq<PeerChalNode, 0, 128>, EvalErrKind> = Ok([; cap 128])
+    let fr: Result<Seq<PeerChalNode, 0, 128>, EvalErrKind> = fold chals init init max_steps 128 |acc, ch|
+        match acc
+            Err(e) -> fold_break(Err(e))
+            Ok(out) ->
+                if !(ch.target_rev_matches && ch.proposed_sym != 0u32 && !ch.proposed_is_unknown) then
+                    fold_continue(Ok(out))
+                else
+                    let ar: Result<Seq<PeerChalNode, 0, 128>, Unit> = out.append(ch)
+                    match ar
+                        Ok(no) -> fold_continue(Ok(no))
+                        Err(_) -> fold_break(Err(EvalCapacityExceeded))
+                    end
+                end
+            end
+        end
+    end
+    match fr
+        Ok(xs) -> Ok(xs.sort(by: cmp_peer_chal))
+        Err(e) -> Err(e)
+    end
+end
+
+pure fn find_peer_repair(chals: Seq<PeerChalNode, 0, 128>, field: FieldKind) -> Option<PeerChalNode>
+    let fc: UInt8 = field_code(field)
+    let init: Option<PeerChalNode> = None
+    fold chals init init max_steps 128 |best, ch|
+        if field_code(ch.target_field) != fc then
+            fold_continue(best)
+        else
+            let is_better: Bool = match best
+                None -> true
+                Some(b) -> !b.is_three_sixty && ch.is_three_sixty
+            end
+            if is_better then fold_continue(Some(ch)) else fold_continue(best) end
+        end
+    end
+end
+
+pure fn base_field_out(fi: FieldInput) -> FieldTraceOut
+    let e256: Seq<UInt32, 0, 256> = [; cap 256]
+    FieldTraceOut {
+        field: fi.field, val_sym: fi.val_sym, is_unknown: fi.is_unknown, marked_unknown: fi.marked_unknown,
+        reason_code: ReasonNone, supported: false, axis_valid: true, frame_compatible: true, subject_valid: true,
+        supporting_refs: e256, conflicting_refs: e256, missing_refs: e256, roots: e256, transform_chain: e256,
+        peer_chal_id_sym: 0u32, proposed_val_sym: 0u32, detail_code: 0u8, axis_check_code: 0u8,
+        subject_check_code: 0u8, lineage_errs: [; cap 64]
+    }
+end
+
+pure fn check_ref_defects_prefix(ft0: FieldTraceOut, rc: RefClass, miss_code: UInt8, stale_code: UInt8) -> Result<(Bool, FieldTraceOut), EvalErrKind>
+    match rc.err
+        EvalOk -> ()
+        EvalCapacityExceeded ->
+            return Err(EvalCapacityExceeded)
+        end
+        EvalStackExceeded ->
+            return Err(EvalStackExceeded)
+        end
+    end
+    let miss_all: Set<UInt32, 256> = match union_set_u32_256(rc.absent_refs, rc.missing_parents.items(), false)
+        Ok(s) -> s
+        Err(e) ->
+            return Err(e)
+        end
+    end
+    let ft1: FieldTraceOut = FieldTraceOut { ..ft0, missing_refs: miss_all.items(), roots: rc.roots.items(), transform_chain: rc.transform_chain }
+    let healthy: Seq<UInt32, 0, 256> = rc.healthy_refs.items()
+    if rc.missing_refs.len() > 0u64 then
+        return Ok((true, FieldTraceOut { ..ft1, reason_code: ReasonMissingDependency, supporting_refs: healthy, conflicting_refs: rc.missing_refs.items(), detail_code: miss_code }))
+    end
+    if rc.lineage_bad_refs.len() > 0u64 then
+        return Ok((true, FieldTraceOut { ..ft1, reason_code: ReasonLineageBreak, supporting_refs: healthy, conflicting_refs: rc.lineage_bad_refs.items(), detail_code: 5u8, lineage_errs: rc.lineage_errs }))
+    end
+    if rc.stale_refs.len() > 0u64 then
+        return Ok((true, FieldTraceOut { ..ft1, reason_code: ReasonStaleReference, supporting_refs: healthy, conflicting_refs: rc.stale_refs.items(), detail_code: stale_code }))
+    end
+    Ok((false, ft1))
+end
+
+pure fn evaluate_field_one(
+    in: DepthEvalInput, fi: FieldInput, traces: Map<UInt32, ObsTraceOut, 256>,
+    peer_chals: Seq<PeerChalNode, 0, 128>, est_refs: Seq<UInt32, 0, 256>
+) -> Result<FieldTraceOut, EvalErrKind>
+    let base: FieldTraceOut = base_field_out(fi)
+    if fi.is_unknown then
+        let pch_opt: Option<PeerChalNode> = find_peer_repair(peer_chals, fi.field)
+        if pch_opt.is_some() then
+            let pch: PeerChalNode = pch_opt.unwrap_or(dummy_peer_chal())
+            let ft0: FieldTraceOut = FieldTraceOut { ..base, peer_chal_id_sym: pch.chal_id_sym, proposed_val_sym: pch.proposed_sym }
+            let pch_refs: Seq<UInt32, 0, 256> = match sorted_unique_u32(pch.supporting_refs, false)
+                Ok(rs) -> rs
+                Err(e) ->
+                    return Err(e)
+                end
+            end
+            if !pch.proposed_valid_scene || pch.proposed_is_unknown then
+                return Ok(FieldTraceOut { ..ft0, axis_valid: false, reason_code: ReasonAxisMismatch, conflicting_refs: pch_refs, detail_code: 11u8 })
+            end
+            if pch_refs.len() == 0u64 then
+                return Ok(FieldTraceOut { ..ft0, reason_code: ReasonMissingDependency, detail_code: 12u8 })
+            end
+            let rc: RefClass = classify_refs(traces, pch_refs, fi.field, true, pch)
+            let pre: (Bool, FieldTraceOut) = match check_ref_defects_prefix(ft0, rc, 13u8, 14u8)
+                Ok(p) -> p
+                Err(e) ->
+                    return Err(e)
+                end
+            end
+            if pre.0 then
+                return Ok(pre.1)
+            end
+            let ft1: FieldTraceOut = pre.1
+            let healthy: Seq<UInt32, 0, 256> = rc.healthy_refs.items()
+            let sc: UInt8 = check_estimate_subject(fi.field, in.subject_sym, in.subject_is_unknown, in.subject_is_valid_object, in.target_subject_sym, in.object_sym, in.object_is_unknown)
+            if sc != 0u8 || rc.subject_bad_refs.len() > 0u64 then
+                let conf: Seq<UInt32, 0, 256> = if rc.subject_bad_refs.len() > 0u64 then rc.subject_bad_refs.items() else pch_refs end
+                let supp: Seq<UInt32, 0, 256> = if rc.subject_bad_refs.len() > 0u64 then healthy else [; cap 256] end
+                return Ok(FieldTraceOut { ..ft1, reason_code: ReasonSubjectMismatch, subject_valid: false, supporting_refs: supp, conflicting_refs: conf, detail_code: 15u8, subject_check_code: sc })
+            end
+            if rc.frame_bad_refs.len() > 0u64 then
+                return Ok(FieldTraceOut { ..ft1, reason_code: ReasonAxisMismatch, frame_compatible: false, supporting_refs: healthy, conflicting_refs: rc.frame_bad_refs.items(), detail_code: 16u8 })
+            end
+            if healthy.len() == 0u64 then
+                return Ok(FieldTraceOut { ..ft1, reason_code: ReasonMissingDependency, detail_code: 13u8 })
+            end
+            return Ok(FieldTraceOut { ..ft1, reason_code: ReasonCorroboratedDepth, supported: true, supporting_refs: healthy, detail_code: 17u8 })
+        end
+    end
+
+    let ac: UInt8 = check_field_axis(fi.field, fi.val_text, fi.is_unknown, in.legacy_position)
+    let sc: UInt8 = check_estimate_subject(fi.field, in.subject_sym, in.subject_is_unknown, in.subject_is_valid_object, in.target_subject_sym, in.object_sym, in.object_is_unknown)
+    let ft0: FieldTraceOut = FieldTraceOut { ..base, axis_valid: ac == 0u8, subject_valid: sc == 0u8, axis_check_code: ac, subject_check_code: sc }
+    if est_refs.len() == 0u64 then
+        if sc != 0u8 then
+            return Ok(FieldTraceOut { ..ft0, reason_code: ReasonSubjectMismatch, detail_code: 1u8 })
+        end
+        if ac != 0u8 then
+            return Ok(FieldTraceOut { ..ft0, reason_code: ReasonAxisMismatch, detail_code: 2u8 })
+        end
+        return Ok(FieldTraceOut { ..ft0, reason_code: ReasonMissingDependency, detail_code: 3u8 })
+    end
+    let rc: RefClass = classify_refs(traces, est_refs, fi.field, false, dummy_peer_chal())
+    let pre: (Bool, FieldTraceOut) = match check_ref_defects_prefix(ft0, rc, 4u8, 6u8)
+        Ok(p) -> p
+        Err(e) ->
+            return Err(e)
+        end
+    end
+    if pre.0 then
+        return Ok(pre.1)
+    end
+    let ft1: FieldTraceOut = pre.1
+    let healthy: Seq<UInt32, 0, 256> = rc.healthy_refs.items()
+    if sc != 0u8 || rc.subject_bad_refs.len() > 0u64 then
+        let has_obs_bad: Bool = rc.subject_bad_refs.len() > 0u64
+        let conf: Seq<UInt32, 0, 256> = if has_obs_bad then rc.subject_bad_refs.items() else est_refs end
+        let supp: Seq<UInt32, 0, 256> = if has_obs_bad then healthy else [; cap 256] end
+        let dk: UInt8 = if has_obs_bad then 7u8 else 1u8 end
+        return Ok(FieldTraceOut { ..ft1, reason_code: ReasonSubjectMismatch, subject_valid: false, supporting_refs: supp, conflicting_refs: conf, detail_code: dk })
+    end
+    if ac != 0u8 then
+        return Ok(FieldTraceOut { ..ft1, reason_code: ReasonAxisMismatch, conflicting_refs: est_refs, detail_code: 2u8 })
+    end
+    if fi.is_unknown then
+        let hf_set: Set<UInt32, 256> = match union_set_u32_256(rc.healthy_refs, rc.frame_bad_refs.items(), true)
+            Ok(s) -> s
+            Err(e) ->
+                return Err(e)
+            end
+        end
+        return Ok(FieldTraceOut { ..ft1, reason_code: ReasonMissingDependency, supporting_refs: hf_set.items(), detail_code: 8u8 })
+    end
+    if rc.frame_bad_refs.len() > 0u64 && !(in.est_is_resolved && rc.healthy_refs.len() > 0u64) then
+        return Ok(FieldTraceOut { ..ft1, reason_code: ReasonAxisMismatch, frame_compatible: false, supporting_refs: healthy, conflicting_refs: rc.frame_bad_refs.items(), detail_code: 9u8 })
+    end
+    if healthy.len() == 0u64 then
+        return Ok(FieldTraceOut { ..ft1, reason_code: ReasonMissingDependency, detail_code: 4u8 })
+    end
+    Ok(FieldTraceOut { ..ft1, reason_code: ReasonCorroboratedDepth, supported: true, supporting_refs: healthy, proposed_val_sym: fi.val_sym, detail_code: 10u8 })
+end
+
+pure fn bound_valid_refs(refs: Seq<UInt32, 0, 256>, exclude: Set<UInt32, 256>, valid_ids: Set<UInt32, 512>, max_refs: Int64) -> Result<Seq<UInt32, 0, 256>, EvalErrKind>
+    let e256: Seq<UInt32, 0, 256> = [; cap 256]
+    if max_refs <= 0i64 || refs.len() == 0u64 then
+        return Ok(e256)
+    end
+    let uniq: Seq<UInt32, 0, 256> = match sorted_unique_u32(refs, true)
+        Ok(u) -> u
+        Err(e) ->
+            return Err(e)
+        end
+    end
+    let cap_u: UInt64 = max_refs as UInt64
+    let init: Result<Seq<UInt32, 0, 256>, EvalErrKind> = Ok(e256)
+    fold uniq init init max_steps 256 |acc, sym|
+        match acc
+            Err(e) -> fold_break(Err(e))
+            Ok(out) ->
+                if out.len() >= cap_u then
+                    fold_break(Ok(out))
+                else
+                    if !valid_ids.has(sym) || exclude.has(sym) then
+                        fold_continue(Ok(out))
+                    else
+                        let ar: Result<Seq<UInt32, 0, 256>, Unit> = out.append(sym)
+                        match ar
+                            Ok(no) -> fold_continue(Ok(no))
+                            Err(_) -> fold_break(Err(EvalCapacityExceeded))
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+pure fn cmp_defect_field(a: FieldTraceOut, b: FieldTraceOut) -> Int8
+    let ra: Int64 = reason_severity_rank(a.reason_code)
+    let rb: Int64 = reason_severity_rank(b.reason_code)
+    if ra < rb then -1i8 else if ra > rb then 1i8 else if field_priority_index(a.field) < field_priority_index(b.field) then -1i8 else if field_priority_index(a.field) > field_priority_index(b.field) then 1i8 else 0i8 end end end end
+end
+pure fn is_corroborated(r: ReasonKind) -> Bool
+    match r
+        ReasonCorroboratedDepth -> true
+        _ -> false
+    end
+end
+
+pure fn build_chal_plan(
+    ft: FieldTraceOut, fi_map: Map<UInt8, FieldInput, 8>, valid_ids: Set<UInt32, 512>,
+    max_source_refs: Int64, remaining_rounds: Int64, reply_deadline: Int64
+) -> Result<ChallengePlan, EvalErrKind>
+    let supp: Seq<UInt32, 0, 256> = match bound_valid_refs(ft.supporting_refs, set_new<UInt32, 256>(), valid_ids, max_source_refs)
+        Ok(s) -> s
+        Err(e) ->
+            return Err(e)
+        end
+    end
+    let supp_set: Set<UInt32, 256> = match union_set_u32_256(set_new<UInt32, 256>(), supp, false)
+        Ok(s) -> s
+        Err(e) ->
+            return Err(e)
+        end
+    end
+    let conf: Seq<UInt32, 0, 256> = match bound_valid_refs(ft.conflicting_refs, supp_set, valid_ids, max_source_refs)
+        Ok(c) -> c
+        Err(e) ->
+            return Err(e)
+        end
+    end
+    let corr: Bool = is_corroborated(ft.reason_code)
+    let val_scene_ok: Bool = match fi_map.get(field_code(ft.field))
+        Some(fi) -> fi.valid_scene && !fi.is_unknown && fi.val_sym != 0u32
+        None -> false
+    end
+    let use_prop: Bool = corr && ft.proposed_val_sym != 0u32
+    let use_riv: Bool = !corr && val_scene_ok
+    Ok(ChallengePlan {
+        target_field: ft.field, reason_code: ft.reason_code, supporting_refs: supp, conflicting_refs: conf,
+        use_proposed: use_prop, proposed_val_sym: if use_prop then ft.proposed_val_sym else 0u32 end,
+        use_rival: use_riv, rival_val_sym: if use_riv then ft.val_sym else 0u32 end,
+        remaining_rounds: remaining_rounds, reply_deadline: reply_deadline
+    })
+end
+
+pure fn evaluate_depth_challenges(
+    ordered: Seq<FieldTraceOut, 0, 5>, fi_map: Map<UInt8, FieldInput, 8>,
+    valid_ids: Set<UInt32, 512>, max_source_refs: Int64, remaining_rounds: Int64, reply_deadline: Int64, lim_u: UInt64
+) -> Result<Seq<ChallengePlan, 0, 5>, EvalErrKind>
+    let ch_init: Result<Seq<ChallengePlan, 0, 5>, EvalErrKind> = Ok([; cap 5])
+    fold ordered init ch_init max_steps 5 |acc, ft|
+        match acc
+            Err(e) -> fold_break(Err(e))
+            Ok(out) ->
+                if out.len() >= lim_u then
+                    fold_break(Ok(out))
+                else
+                    match build_chal_plan(ft, fi_map, valid_ids, max_source_refs, remaining_rounds, reply_deadline)
+                        Err(e) -> fold_break(Err(e))
+                        Ok(cp) ->
+                            let ar: Result<Seq<ChallengePlan, 0, 5>, Unit> = out.append(cp)
+                            match ar
+                                Ok(no) -> fold_continue(Ok(no))
+                                Err(_) -> fold_break(Err(EvalCapacityExceeded))
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+pure fn err_eval_out(err: EvalErrKind) -> DepthEvalOutput
+    DepthEvalOutput {
+        err: err, valid_lineage: false, roots: [; cap 256], distinct_roots: 0i64,
+        candidate_challenges: 0i64, bounded_by_budget: false, fields: [; cap 5],
+        observations: [; cap 256], challenges: [; cap 5]
+    }
+end
+
+export decision evaluate_depth(in: DepthEvalInput) -> DepthEvalOutput
+    let idx_init: Result<(UInt64, Map<UInt32, UInt64, 256>), EvalErrKind> = Ok((0u64, map_new<UInt32, UInt64, 256>()))
+    let idx_r: Result<(UInt64, Map<UInt32, UInt64, 256>), EvalErrKind> = fold in.obs_nodes init idx_init max_steps 256 |acc, o|
+        match acc
+            Err(e) -> fold_break(Err(e))
+            Ok(st) ->
+                let pr: Result<Map<UInt32, UInt64, 256>, Unit> = st.1.put(o.sym, st.0)
+                match pr
+                    Ok(nm) -> fold_continue(Ok((st.0 + 1u64, nm)))
+                    Err(_) -> fold_break(Err(EvalCapacityExceeded))
+                end
+            end
+        end
+    end
+    let obs_index: Map<UInt32, UInt64, 256> = match idx_r
+        Ok(p) -> p.1
+        Err(e) ->
+            return err_eval_out(e)
+        end
+    end
+    let est_refs: Seq<UInt32, 0, 256> = match sorted_unique_u32(in.est_source_refs, false)
+        Ok(rs) -> rs
+        Err(e) ->
+            return err_eval_out(e)
+        end
+    end
+    let peer_chals: Seq<PeerChalNode, 0, 128> = match filter_peer_chals(in.peer_chals)
+        Ok(pc) -> pc
+        Err(e) ->
+            return err_eval_out(e)
+        end
+    end
+    let w0: DfsWorld = DfsWorld { err: EvalOk, state: map_new<UInt32, UInt8, 256>(), traces: map_new<UInt32, ObsTraceOut, 256>() }
+    let w1: DfsWorld = trace_ref_list(w0, est_refs, obs_index, in.obs_nodes, in.episode_sym, in.subject_sym, in.check_time)
+    if !world_ok(w1) then
+        return err_eval_out(w1.err)
+    end
+    let w2: DfsWorld = fold peer_chals init w1 max_steps 128 |w, pch|
+        let wa: DfsWorld = trace_ref_list(w, pch.supporting_refs, obs_index, in.obs_nodes, in.episode_sym, in.subject_sym, in.check_time)
+        let wb: DfsWorld = trace_ref_list(wa, pch.conflicting_refs, obs_index, in.obs_nodes, in.episode_sym, in.subject_sym, in.check_time)
+        if !world_ok(wb) then fold_break(wb) else fold_continue(wb) end
+    end
+    if !world_ok(w2) then
+        return err_eval_out(w2.err)
+    end
+    let r_init: Result<(Bool, Set<UInt32, 256>), EvalErrKind> = Ok((est_refs.len() > 0u64, set_new<UInt32, 256>()))
+    let root_acc: Result<(Bool, Set<UInt32, 256>), EvalErrKind> = fold est_refs init r_init max_steps 256 |acc, ref_s|
+        match acc
+            Err(e) -> fold_break(Err(e))
+            Ok(st) ->
+                let ot: ObsTraceOut = match w2.traces.get(ref_s)
+                    Some(t) -> t
+                    None -> make_not_found_trace(ref_s)
+                end
+                if ref_s == 0u32 || !ot.present || ot.status_code == 2u8 || ot.effective_status_code != 1u8 || !ot.lineage_valid then
+                    fold_continue(Ok((false, st.1)))
+                else
+                    match union_set_u32_256(st.1, ot.derived_roots, false)
+                        Ok(nrs) -> fold_continue(Ok((st.0, nrs)))
+                        Err(e) -> fold_break(Err(e))
+                    end
+                end
+            end
+        end
+    end
+    let est_roots_info: (Bool, Set<UInt32, 256>) = match root_acc
+        Ok(p) -> p
+        Err(e) ->
+            return err_eval_out(e)
+        end
+    end
+    let est_roots_seq: Seq<UInt32, 0, 256> = est_roots_info.1.items()
+    let distinct_roots: Int64 = est_roots_seq.len() as Int64
+    let valid_lineage: Bool = est_roots_info.0 && distinct_roots > 0i64
+
+    let fm_init: Result<Map<UInt8, FieldInput, 8>, EvalErrKind> = Ok(map_new<UInt8, FieldInput, 8>())
+    let fi_map_r: Result<Map<UInt8, FieldInput, 8>, EvalErrKind> = fold in.field_inputs init fm_init max_steps 5 |acc, fi|
+        match acc
+            Err(e) -> fold_break(Err(e))
+            Ok(fm) ->
+                let pr: Result<Map<UInt8, FieldInput, 8>, Unit> = fm.put(field_code(fi.field), fi)
+                match pr
+                    Ok(nm) -> fold_continue(Ok(nm))
+                    Err(_) -> fold_break(Err(EvalCapacityExceeded))
+                end
+            end
+        end
+    end
+    let fi_map: Map<UInt8, FieldInput, 8> = match fi_map_r
+        Ok(m) -> m
+        Err(e) ->
+            return err_eval_out(e)
+        end
+    end
+    let fe_init: Result<(Seq<FieldTraceOut, 0, 5>, Map<UInt8, FieldTraceOut, 8>), EvalErrKind> = Ok(([; cap 5], map_new<UInt8, FieldTraceOut, 8>()))
+    let f_eval_r: Result<(Seq<FieldTraceOut, 0, 5>, Map<UInt8, FieldTraceOut, 8>), EvalErrKind> = fold in.fields init fe_init max_steps 5 |acc, f|
+        match acc
+            Err(e) -> fold_break(Err(e))
+            Ok(st) ->
+                let fc: UInt8 = field_code(f)
+                let def_fi: FieldInput = FieldInput { field: f, val_sym: 0u32, val_text: BoundedText { text: "", is_empty: true, too_long: false, valid_utf8: true }, is_unknown: true, marked_unknown: true, valid_scene: false }
+                match evaluate_field_one(in, fi_map.get(fc).unwrap_or(def_fi), w2.traces, peer_chals, est_refs)
+                    Err(e) -> fold_break(Err(e))
+                    Ok(ft) ->
+                        let ar: Result<Seq<FieldTraceOut, 0, 5>, Unit> = st.0.append(ft)
+                        let pr: Result<Map<UInt8, FieldTraceOut, 8>, Unit> = st.1.put(fc, ft)
+                        match ar
+                            Ok(nfs) ->
+                                match pr
+                                    Ok(nfm) -> fold_continue(Ok((nfs, nfm)))
+                                    Err(_) -> fold_break(Err(EvalCapacityExceeded))
+                                end
+                            end
+                            Err(_) -> fold_break(Err(EvalCapacityExceeded))
+                        end
+                    end
+                end
+            end
+        end
+    end
+    let f_eval: (Seq<FieldTraceOut, 0, 5>, Map<UInt8, FieldTraceOut, 8>) = match f_eval_r
+        Ok(p) -> p
+        Err(e) ->
+            return err_eval_out(e)
+        end
+    end
+    let oo_init: Result<Seq<ObsTraceOut, 0, 256>, EvalErrKind> = Ok([; cap 256])
+    let obs_out_r: Result<Seq<ObsTraceOut, 0, 256>, EvalErrKind> = fold w2.traces.keys() init oo_init max_steps 256 |acc, k|
+        match acc
+            Err(e) -> fold_break(Err(e))
+            Ok(out) ->
+                match w2.traces.get(k)
+                    None -> fold_continue(Ok(out))
+                    Some(ot) ->
+                        let ar: Result<Seq<ObsTraceOut, 0, 256>, Unit> = out.append(ot)
+                        match ar
+                            Ok(no) -> fold_continue(Ok(no))
+                            Err(_) -> fold_break(Err(EvalCapacityExceeded))
+                        end
+                    end
+                end
+            end
+        end
+    end
+    let obs_out: Seq<ObsTraceOut, 0, 256> = match obs_out_r
+        Ok(xs) -> xs
+        Err(e) ->
+            return err_eval_out(e)
+        end
+    end
+    let prio_order: Seq<FieldKind, 0, 5> = [FieldHorizontal, FieldVertical, FieldObject, FieldColor, FieldAction]
+    let pt_init: Result<(Seq<FieldTraceOut, 0, 5>, Seq<FieldTraceOut, 0, 5>), EvalErrKind> = Ok(([; cap 5], [; cap 5]))
+    let part_r: Result<(Seq<FieldTraceOut, 0, 5>, Seq<FieldTraceOut, 0, 5>), EvalErrKind> = fold prio_order init pt_init max_steps 5 |acc, pf|
+        match acc
+            Err(e) -> fold_break(Err(e))
+            Ok(st) ->
+                match f_eval.1.get(field_code(pf))
+                    None -> fold_continue(Ok(st))
+                    Some(ft) ->
+                        if is_corroborated(ft.reason_code) then
+                            if in.defects_only then
+                                fold_continue(Ok(st))
+                            else
+                                let ar: Result<Seq<FieldTraceOut, 0, 5>, Unit> = st.1.append(ft)
+                                match ar
+                                    Ok(nc) -> fold_continue(Ok((st.0, nc)))
+                                    Err(_) -> fold_break(Err(EvalCapacityExceeded))
+                                end
+                            end
+                        else
+                            let ar: Result<Seq<FieldTraceOut, 0, 5>, Unit> = st.0.append(ft)
+                            match ar
+                                Ok(nd) -> fold_continue(Ok((nd, st.1)))
+                                Err(_) -> fold_break(Err(EvalCapacityExceeded))
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    let parts: (Seq<FieldTraceOut, 0, 5>, Seq<FieldTraceOut, 0, 5>) = match part_r
+        Ok(p) -> p
+        Err(e) ->
+            return err_eval_out(e)
+        end
+    end
+    let sorted_defs: Seq<FieldTraceOut, 0, 5> = parts.0.sort(by: cmp_defect_field)
+    let ordered_r: Result<Seq<FieldTraceOut, 0, 5>, Unit> = sorted_defs.concat(parts.1)
+    let ordered: Seq<FieldTraceOut, 0, 5> = match ordered_r
+        Ok(xs) -> xs
+        Err(_) ->
+            return err_eval_out(EvalCapacityExceeded)
+        end
+    end
+    let cand_u: UInt64 = ordered.len()
+    let max_c_u: UInt64 = if in.max_challenges <= 0i64 then 0u64 else (in.max_challenges as UInt64) end
+    let lim_u: UInt64 = if max_c_u < cand_u then max_c_u else cand_u end
+    let chals: Seq<ChallengePlan, 0, 5> = match evaluate_depth_challenges(ordered, fi_map, in.valid_id_syms, in.max_source_refs, in.remaining_rounds, in.reply_deadline, lim_u)
+        Ok(xs) -> xs
+        Err(e) ->
+            return err_eval_out(e)
+        end
+    end
+    DepthEvalOutput {
+        err: EvalOk, valid_lineage: valid_lineage, roots: est_roots_seq, distinct_roots: distinct_roots,
+        candidate_challenges: cand_u as Int64, bounded_by_budget: cand_u > lim_u, fields: f_eval.0,
+        observations: obs_out, challenges: chals
+    }
+end

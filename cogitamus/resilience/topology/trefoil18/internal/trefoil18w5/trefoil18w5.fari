@@ -1,0 +1,969 @@
+fari 5
+export application trefoil18w5
+profile allow_float64 true
+
+# Pure 18-slot Trefoil topology graph algorithms for cogitamus/resilience/topology/trefoil18.
+# Replaces handwritten BFS/DFS/Union-Find cross-validation, triangle counting,
+# all-pairs shortest-path stats, Brandes betweenness, iterative Tarjan bridges &
+# articulation points, and Menger vertex-splitting exact vertex connectivity.
+
+export record Vec18Int
+    v0: Int64
+    v1: Int64
+    v2: Int64
+    v3: Int64
+    v4: Int64
+    v5: Int64
+    v6: Int64
+    v7: Int64
+    v8: Int64
+    v9: Int64
+    v10: Int64
+    v11: Int64
+    v12: Int64
+    v13: Int64
+    v14: Int64
+    v15: Int64
+    v16: Int64
+    v17: Int64
+end
+
+export record Vec18Float
+    v0: Float64
+    v1: Float64
+    v2: Float64
+    v3: Float64
+    v4: Float64
+    v5: Float64
+    v6: Float64
+    v7: Float64
+    v8: Float64
+    v9: Float64
+    v10: Float64
+    v11: Float64
+    v12: Float64
+    v13: Float64
+    v14: Float64
+    v15: Float64
+    v16: Float64
+    v17: Float64
+end
+
+export record TraversalCore
+    surviving_count: Int64
+    connected: Bool
+    comp_count: Int64
+    comp_sizes: Vec18Int
+    comp_of: Vec18Int
+end
+
+export record CompareResult
+    equal: Bool
+    mismatch_kind: Int64
+    pair_i: Int64
+    pair_j: Int64
+end
+
+export record CrossValidateResult
+    agreed: Bool
+    mismatch_algo: Int64
+    mismatch_kind: Int64
+    pair_i: Int64
+    pair_j: Int64
+    bfs: TraversalCore
+    other: TraversalCore
+end
+
+export record ShortestPathStatsResult
+    diameter: Int64
+    radius: Int64
+    eccentricities: Vec18Int
+    reachable_pairs: Int64
+    avg_path_len: Float64
+    dist_hist: Vec18Int
+end
+
+export record BridgeArtResult
+    bridges: Int64
+    articulations: Int64
+end
+
+export record ExactKappaResult
+    kappa: Int64
+    cut_mask: UInt64
+end
+
+fn zero18i(val: Int64) -> Vec18Int
+    Vec18Int{
+        v0: val, v1: val, v2: val, v3: val, v4: val, v5: val,
+        v6: val, v7: val, v8: val, v9: val, v10: val, v11: val,
+        v12: val, v13: val, v14: val, v15: val, v16: val, v17: val
+    }
+end
+
+fn zero18f() -> Vec18Float
+    Vec18Float{
+        v0: 0.0, v1: 0.0, v2: 0.0, v3: 0.0, v4: 0.0, v5: 0.0,
+        v6: 0.0, v7: 0.0, v8: 0.0, v9: 0.0, v10: 0.0, v11: 0.0,
+        v12: 0.0, v13: 0.0, v14: 0.0, v15: 0.0, v16: 0.0, v17: 0.0
+    }
+end
+
+fn get18i(v: Vec18Int, idx: Int64) -> Int64
+    match idx
+        0 -> v.v0
+        1 -> v.v1
+        2 -> v.v2
+        3 -> v.v3
+        4 -> v.v4
+        5 -> v.v5
+        6 -> v.v6
+        7 -> v.v7
+        8 -> v.v8
+        9 -> v.v9
+        10 -> v.v10
+        11 -> v.v11
+        12 -> v.v12
+        13 -> v.v13
+        14 -> v.v14
+        15 -> v.v15
+        16 -> v.v16
+        17 -> v.v17
+        _ -> 0
+    end
+end
+
+fn set18i(v: Vec18Int, idx: Int64, val: Int64) -> Vec18Int
+    match idx
+        0 -> Vec18Int{v0: val, v1: v.v1, v2: v.v2, v3: v.v3, v4: v.v4, v5: v.v5, v6: v.v6, v7: v.v7, v8: v.v8, v9: v.v9, v10: v.v10, v11: v.v11, v12: v.v12, v13: v.v13, v14: v.v14, v15: v.v15, v16: v.v16, v17: v.v17}
+        1 -> Vec18Int{v0: v.v0, v1: val, v2: v.v2, v3: v.v3, v4: v.v4, v5: v.v5, v6: v.v6, v7: v.v7, v8: v.v8, v9: v.v9, v10: v.v10, v11: v.v11, v12: v.v12, v13: v.v13, v14: v.v14, v15: v.v15, v16: v.v16, v17: v.v17}
+        2 -> Vec18Int{v0: v.v0, v1: v.v1, v2: val, v3: v.v3, v4: v.v4, v5: v.v5, v6: v.v6, v7: v.v7, v8: v.v8, v9: v.v9, v10: v.v10, v11: v.v11, v12: v.v12, v13: v.v13, v14: v.v14, v15: v.v15, v16: v.v16, v17: v.v17}
+        3 -> Vec18Int{v0: v.v0, v1: v.v1, v2: v.v2, v3: val, v4: v.v4, v5: v.v5, v6: v.v6, v7: v.v7, v8: v.v8, v9: v.v9, v10: v.v10, v11: v.v11, v12: v.v12, v13: v.v13, v14: v.v14, v15: v.v15, v16: v.v16, v17: v.v17}
+        4 -> Vec18Int{v0: v.v0, v1: v.v1, v2: v.v2, v3: v.v3, v4: val, v5: v.v5, v6: v.v6, v7: v.v7, v8: v.v8, v9: v.v9, v10: v.v10, v11: v.v11, v12: v.v12, v13: v.v13, v14: v.v14, v15: v.v15, v16: v.v16, v17: v.v17}
+        5 -> Vec18Int{v0: v.v0, v1: v.v1, v2: v.v2, v3: v.v3, v4: v.v4, v5: val, v6: v.v6, v7: v.v7, v8: v.v8, v9: v.v9, v10: v.v10, v11: v.v11, v12: v.v12, v13: v.v13, v14: v.v14, v15: v.v15, v16: v.v16, v17: v.v17}
+        6 -> Vec18Int{v0: v.v0, v1: v.v1, v2: v.v2, v3: v.v3, v4: v.v4, v5: v.v5, v6: val, v7: v.v7, v8: v.v8, v9: v.v9, v10: v.v10, v11: v.v11, v12: v.v12, v13: v.v13, v14: v.v14, v15: v.v15, v16: v.v16, v17: v.v17}
+        7 -> Vec18Int{v0: v.v0, v1: v.v1, v2: v.v2, v3: v.v3, v4: v.v4, v5: v.v5, v6: v.v6, v7: val, v8: v.v8, v9: v.v9, v10: v.v10, v11: v.v11, v12: v.v12, v13: v.v13, v14: v.v14, v15: v.v15, v16: v.v16, v17: v.v17}
+        8 -> Vec18Int{v0: v.v0, v1: v.v1, v2: v.v2, v3: v.v3, v4: v.v4, v5: v.v5, v6: v.v6, v7: v.v7, v8: val, v9: v.v9, v10: v.v10, v11: v.v11, v12: v.v12, v13: v.v13, v14: v.v14, v15: v.v15, v16: v.v16, v17: v.v17}
+        9 -> Vec18Int{v0: v.v0, v1: v.v1, v2: v.v2, v3: v.v3, v4: v.v4, v5: v.v5, v6: v.v6, v7: v.v7, v8: v.v8, v9: val, v10: v.v10, v11: v.v11, v12: v.v12, v13: v.v13, v14: v.v14, v15: v.v15, v16: v.v16, v17: v.v17}
+        10 -> Vec18Int{v0: v.v0, v1: v.v1, v2: v.v2, v3: v.v3, v4: v.v4, v5: v.v5, v6: v.v6, v7: v.v7, v8: v.v8, v9: v.v9, v10: val, v11: v.v11, v12: v.v12, v13: v.v13, v14: v.v14, v15: v.v15, v16: v.v16, v17: v.v17}
+        11 -> Vec18Int{v0: v.v0, v1: v.v1, v2: v.v2, v3: v.v3, v4: v.v4, v5: v.v5, v6: v.v6, v7: v.v7, v8: v.v8, v9: v.v9, v10: v.v10, v11: val, v12: v.v12, v13: v.v13, v14: v.v14, v15: v.v15, v16: v.v16, v17: v.v17}
+        12 -> Vec18Int{v0: v.v0, v1: v.v1, v2: v.v2, v3: v.v3, v4: v.v4, v5: v.v5, v6: v.v6, v7: v.v7, v8: v.v8, v9: v.v9, v10: v.v10, v11: v.v11, v12: val, v13: v.v13, v14: v.v14, v15: v.v15, v16: v.v16, v17: v.v17}
+        13 -> Vec18Int{v0: v.v0, v1: v.v1, v2: v.v2, v3: v.v3, v4: v.v4, v5: v.v5, v6: v.v6, v7: v.v7, v8: v.v8, v9: v.v9, v10: v.v10, v11: v.v11, v12: v.v12, v13: val, v14: v.v14, v15: v.v15, v16: v.v16, v17: v.v17}
+        14 -> Vec18Int{v0: v.v0, v1: v.v1, v2: v.v2, v3: v.v3, v4: v.v4, v5: v.v5, v6: v.v6, v7: v.v7, v8: v.v8, v9: v.v9, v10: v.v10, v11: v.v11, v12: v.v12, v13: v.v13, v14: val, v15: v.v15, v16: v.v16, v17: v.v17}
+        15 -> Vec18Int{v0: v.v0, v1: v.v1, v2: v.v2, v3: v.v3, v4: v.v4, v5: v.v5, v6: v.v6, v7: v.v7, v8: v.v8, v9: v.v9, v10: v.v10, v11: v.v11, v12: v.v12, v13: v.v13, v14: v.v14, v15: val, v16: v.v16, v17: v.v17}
+        16 -> Vec18Int{v0: v.v0, v1: v.v1, v2: v.v2, v3: v.v3, v4: v.v4, v5: v.v5, v6: v.v6, v7: v.v7, v8: v.v8, v9: v.v9, v10: v.v10, v11: v.v11, v12: v.v12, v13: v.v13, v14: v.v14, v15: v.v15, v16: val, v17: v.v17}
+        17 -> Vec18Int{v0: v.v0, v1: v.v1, v2: v.v2, v3: v.v3, v4: v.v4, v5: v.v5, v6: v.v6, v7: v.v7, v8: v.v8, v9: v.v9, v10: v.v10, v11: v.v11, v12: v.v12, v13: v.v13, v14: v.v14, v15: v.v15, v16: v.v16, v17: val}
+        _ -> v
+    end
+end
+
+fn get18f(v: Vec18Float, idx: Int64) -> Float64
+    match idx
+        0 -> v.v0
+        1 -> v.v1
+        2 -> v.v2
+        3 -> v.v3
+        4 -> v.v4
+        5 -> v.v5
+        6 -> v.v6
+        7 -> v.v7
+        8 -> v.v8
+        9 -> v.v9
+        10 -> v.v10
+        11 -> v.v11
+        12 -> v.v12
+        13 -> v.v13
+        14 -> v.v14
+        15 -> v.v15
+        16 -> v.v16
+        17 -> v.v17
+        _ -> 0.0
+    end
+end
+
+fn set18f(v: Vec18Float, idx: Int64, val: Float64) -> Vec18Float
+    match idx
+        0 -> Vec18Float{v0: val, v1: v.v1, v2: v.v2, v3: v.v3, v4: v.v4, v5: v.v5, v6: v.v6, v7: v.v7, v8: v.v8, v9: v.v9, v10: v.v10, v11: v.v11, v12: v.v12, v13: v.v13, v14: v.v14, v15: v.v15, v16: v.v16, v17: v.v17}
+        1 -> Vec18Float{v0: v.v0, v1: val, v2: v.v2, v3: v.v3, v4: v.v4, v5: v.v5, v6: v.v6, v7: v.v7, v8: v.v8, v9: v.v9, v10: v.v10, v11: v.v11, v12: v.v12, v13: v.v13, v14: v.v14, v15: v.v15, v16: v.v16, v17: v.v17}
+        2 -> Vec18Float{v0: v.v0, v1: v.v1, v2: val, v3: v.v3, v4: v.v4, v5: v.v5, v6: v.v6, v7: v.v7, v8: v.v8, v9: v.v9, v10: v.v10, v11: v.v11, v12: v.v12, v13: v.v13, v14: v.v14, v15: v.v15, v16: v.v16, v17: v.v17}
+        3 -> Vec18Float{v0: v.v0, v1: v.v1, v2: v.v2, v3: val, v4: v.v4, v5: v.v5, v6: v.v6, v7: v.v7, v8: v.v8, v9: v.v9, v10: v.v10, v11: v.v11, v12: v.v12, v13: v.v13, v14: v.v14, v15: v.v15, v16: v.v16, v17: v.v17}
+        4 -> Vec18Float{v0: v.v0, v1: v.v1, v2: v.v2, v3: v.v3, v4: val, v5: v.v5, v6: v.v6, v7: v.v7, v8: v.v8, v9: v.v9, v10: v.v10, v11: v.v11, v12: v.v12, v13: v.v13, v14: v.v14, v15: v.v15, v16: v.v16, v17: v.v17}
+        5 -> Vec18Float{v0: v.v0, v1: v.v1, v2: v.v2, v3: v.v3, v4: v.v4, v5: val, v6: v.v6, v7: v.v7, v8: v.v8, v9: v.v9, v10: v.v10, v11: v.v11, v12: v.v12, v13: v.v13, v14: v.v14, v15: v.v15, v16: v.v16, v17: v.v17}
+        6 -> Vec18Float{v0: v.v0, v1: v.v1, v2: v.v2, v3: v.v3, v4: v.v4, v5: v.v5, v6: val, v7: v.v7, v8: v.v8, v9: v.v9, v10: v.v10, v11: v.v11, v12: v.v12, v13: v.v13, v14: v.v14, v15: v.v15, v16: v.v16, v17: v.v17}
+        7 -> Vec18Float{v0: v.v0, v1: v.v1, v2: v.v2, v3: v.v3, v4: v.v4, v5: v.v5, v6: v.v6, v7: val, v8: v.v8, v9: v.v9, v10: v.v10, v11: v.v11, v12: v.v12, v13: v.v13, v14: v.v14, v15: v.v15, v16: v.v16, v17: v.v17}
+        8 -> Vec18Float{v0: v.v0, v1: v.v1, v2: v.v2, v3: v.v3, v4: v.v4, v5: v.v5, v6: v.v6, v7: v.v7, v8: val, v9: v.v9, v10: v.v10, v11: v.v11, v12: v.v12, v13: v.v13, v14: v.v14, v15: v.v15, v16: v.v16, v17: v.v17}
+        9 -> Vec18Float{v0: v.v0, v1: v.v1, v2: v.v2, v3: v.v3, v4: v.v4, v5: v.v5, v6: v.v6, v7: v.v7, v8: v.v8, v9: val, v10: v.v10, v11: v.v11, v12: v.v12, v13: v.v13, v14: v.v14, v15: v.v15, v16: v.v16, v17: v.v17}
+        10 -> Vec18Float{v0: v.v0, v1: v.v1, v2: v.v2, v3: v.v3, v4: v.v4, v5: v.v5, v6: v.v6, v7: v.v7, v8: v.v8, v9: v.v9, v10: val, v11: v.v11, v12: v.v12, v13: v.v13, v14: v.v14, v15: v.v15, v16: v.v16, v17: v.v17}
+        11 -> Vec18Float{v0: v.v0, v1: v.v1, v2: v.v2, v3: v.v3, v4: v.v4, v5: v.v5, v6: v.v6, v7: v.v7, v8: v.v8, v9: v.v9, v10: v.v10, v11: val, v12: v.v12, v13: v.v13, v14: v.v14, v15: v.v15, v16: v.v16, v17: v.v17}
+        12 -> Vec18Float{v0: v.v0, v1: v.v1, v2: v.v2, v3: v.v3, v4: v.v4, v5: v.v5, v6: v.v6, v7: v.v7, v8: v.v8, v9: v.v9, v10: v.v10, v11: v.v11, v12: val, v13: v.v13, v14: v.v14, v15: v.v15, v16: v.v16, v17: v.v17}
+        13 -> Vec18Float{v0: v.v0, v1: v.v1, v2: v.v2, v3: v.v3, v4: v.v4, v5: v.v5, v6: v.v6, v7: v.v7, v8: v.v8, v9: v.v9, v10: v.v10, v11: v.v11, v12: v.v12, v13: val, v14: v.v14, v15: v.v15, v16: v.v16, v17: v.v17}
+        14 -> Vec18Float{v0: v.v0, v1: v.v1, v2: v.v2, v3: v.v3, v4: v.v4, v5: v.v5, v6: v.v6, v7: v.v7, v8: v.v8, v9: v.v9, v10: v.v10, v11: v.v11, v12: v.v12, v13: v.v13, v14: val, v15: v.v15, v16: v.v16, v17: v.v17}
+        15 -> Vec18Float{v0: v.v0, v1: v.v1, v2: v.v2, v3: v.v3, v4: v.v4, v5: v.v5, v6: v.v6, v7: v.v7, v8: v.v8, v9: v.v9, v10: v.v10, v11: v.v11, v12: v.v12, v13: v.v13, v14: v.v14, v15: val, v16: v.v16, v17: v.v17}
+        16 -> Vec18Float{v0: v.v0, v1: v.v1, v2: v.v2, v3: v.v3, v4: v.v4, v5: v.v5, v6: v.v6, v7: v.v7, v8: v.v8, v9: v.v9, v10: v.v10, v11: v.v11, v12: v.v12, v13: v.v13, v14: v.v14, v15: v.v15, v16: val, v17: v.v17}
+        17 -> Vec18Float{v0: v.v0, v1: v.v1, v2: v.v2, v3: v.v3, v4: v.v4, v5: v.v5, v6: v.v6, v7: v.v7, v8: v.v8, v9: v.v9, v10: v.v10, v11: v.v11, v12: v.v12, v13: v.v13, v14: v.v14, v15: v.v15, v16: v.v16, v17: val}
+        _ -> v
+    end
+end
+
+fn bit18(i: Int64) -> UInt64
+    (1 as UInt64) << (i as UInt64)
+end
+
+fn has_bit18(mask: UInt64, i: Int64) -> Bool
+    i >= 0 and i < 18 and (mask & bit18(i)) != 0
+end
+
+fn get_adj(adj: Seq<UInt64, 18>, u: Int64) -> UInt64
+    if u < 0 or u >= 18 then
+        return 0
+    end
+    match seq_get(adj, u as UInt64)
+        Some(m) -> m
+        None -> 0
+    end
+end
+
+fn has_edge18(adj: Seq<UInt64, 18>, u: Int64, v: Int64) -> Bool
+    has_bit18(get_adj(adj, u), v)
+end
+
+fn popcount18(mask: UInt64) -> Int64
+    let mut c: Int64 = 0
+    let mut i: Int64 = 0
+    repeat max_iters 19
+        if i >= 18 then
+            break
+        end
+        if has_bit18(mask, i) then
+            c = c + 1
+        end
+        i = i + 1
+    end
+    c
+end
+
+fn sort18_prefix(arr_in: Vec18Int, n: Int64) -> Vec18Int
+    let mut arr: Vec18Int = arr_in
+    let mut i: Int64 = 1
+    repeat max_iters 19
+        if i >= n then
+            break
+        end
+        let key: Int64 = get18i(arr, i)
+        let mut j: Int64 = i - 1
+        repeat max_iters 19
+            if j < 0 then
+                break
+            end
+            let cur: Int64 = get18i(arr, j)
+            if cur <= key then
+                break
+            end
+            arr = set18i(arr, j + 1, cur)
+            j = j - 1
+        end
+        arr = set18i(arr, j + 1, key)
+        i = i + 1
+    end
+    arr
+end
+
+fn sget153(xs: Seq<Int64, 153>, idx: UInt64) -> Int64
+    match seq_get(xs, idx)
+        Some(val) -> val
+        None -> -1
+    end
+end
+
+export fn count_triangles(adj: Seq<UInt64, 18>) -> Int64
+    let mut triangles: Int64 = 0
+    let mut u: Int64 = 0
+    repeat max_iters 19
+        if u >= 18 then
+            break
+        end
+        let au: UInt64 = get_adj(adj, u)
+        let mut v: Int64 = u + 1
+        repeat max_iters 19
+            if v >= 18 then
+                break
+            end
+            if has_bit18(au, v) then
+                let higher_mask: UInt64 = (262143 as UInt64) ^ (((1 as UInt64) << ((v + 1) as UInt64)) - 1)
+                triangles = triangles + popcount18(au & get_adj(adj, v) & higher_mask)
+            end
+            v = v + 1
+        end
+        u = u + 1
+    end
+    triangles
+end
+
+export fn traverse_bfs(adj: Seq<UInt64, 18>, alive_mask: UInt64) -> TraversalCore
+    let mut comp_of: Vec18Int = zero18i(-1)
+    let surviving: Int64 = popcount18(alive_mask)
+    let mut sizes: Vec18Int = zero18i(0)
+    let mut q: Vec18Int = zero18i(0)
+    let mut comp_id: Int64 = 0
+    let mut start: Int64 = 0
+    repeat max_iters 19
+        if start >= 18 then
+            break
+        end
+        if has_bit18(alive_mask, start) and get18i(comp_of, start) == -1 then
+            let mut head: Int64 = 0
+            let mut tail: Int64 = 1
+            q = set18i(q, 0, start)
+            comp_of = set18i(comp_of, start, comp_id)
+            let mut count: Int64 = 0
+            repeat max_iters 19
+                if head >= tail then
+                    break
+                end
+                let u: Int64 = get18i(q, head)
+                head = head + 1
+                count = count + 1
+                let au: UInt64 = get_adj(adj, u)
+                let mut w: Int64 = 0
+                repeat max_iters 19
+                    if w >= 18 then
+                        break
+                    end
+                    if has_bit18(au, w) and has_bit18(alive_mask, w) and get18i(comp_of, w) == -1 then
+                        comp_of = set18i(comp_of, w, comp_id)
+                        q = set18i(q, tail, w)
+                        tail = tail + 1
+                    end
+                    w = w + 1
+                end
+            end
+            sizes = set18i(sizes, comp_id, count)
+            comp_id = comp_id + 1
+        end
+        start = start + 1
+    end
+    TraversalCore{
+        surviving_count: surviving, connected: surviving > 0 and comp_id == 1,
+        comp_count: comp_id, comp_sizes: sort18_prefix(sizes, comp_id), comp_of: comp_of
+    }
+end
+
+fn traverse_dfs(adj: Seq<UInt64, 18>, alive_mask: UInt64) -> TraversalCore
+    let mut comp_of: Vec18Int = zero18i(-1)
+    let surviving: Int64 = popcount18(alive_mask)
+    let mut sizes: Vec18Int = zero18i(0)
+    let mut st: Vec18Int = zero18i(0)
+    let mut comp_id: Int64 = 0
+    let mut start: Int64 = 0
+    repeat max_iters 19
+        if start >= 18 then
+            break
+        end
+        if has_bit18(alive_mask, start) and get18i(comp_of, start) == -1 then
+            let mut sp: Int64 = 1
+            st = set18i(st, 0, start)
+            comp_of = set18i(comp_of, start, comp_id)
+            let mut count: Int64 = 0
+            repeat max_iters 19
+                if sp <= 0 then
+                    break
+                end
+                sp = sp - 1
+                let u: Int64 = get18i(st, sp)
+                count = count + 1
+                let au: UInt64 = get_adj(adj, u)
+                let mut w: Int64 = 0
+                repeat max_iters 19
+                    if w >= 18 then
+                        break
+                    end
+                    if has_bit18(au, w) and has_bit18(alive_mask, w) and get18i(comp_of, w) == -1 then
+                        comp_of = set18i(comp_of, w, comp_id)
+                        st = set18i(st, sp, w)
+                        sp = sp + 1
+                    end
+                    w = w + 1
+                end
+            end
+            sizes = set18i(sizes, comp_id, count)
+            comp_id = comp_id + 1
+        end
+        start = start + 1
+    end
+    TraversalCore{
+        surviving_count: surviving, connected: surviving > 0 and comp_id == 1,
+        comp_count: comp_id, comp_sizes: sort18_prefix(sizes, comp_id), comp_of: comp_of
+    }
+end
+
+fn uf_find18(parent: Vec18Int, x_in: Int64) -> Int64
+    let mut x: Int64 = x_in
+    repeat max_iters 19
+        let p: Int64 = get18i(parent, x)
+        if p == x then
+            break
+        end
+        x = p
+    end
+    x
+end
+
+fn traverse_union_find(edge_u: Seq<Int64, 153>, edge_v: Seq<Int64, 153>, alive_mask: UInt64) -> Result<TraversalCore, Utf8<64>>
+    let n_edges: UInt64 = seq_len(edge_u)
+    if n_edges != seq_len(edge_v) then
+        return Err("edge_u/edge_v length mismatch")
+    end
+    let mut parent: Vec18Int = Vec18Int{
+        v0: 0, v1: 1, v2: 2, v3: 3, v4: 4, v5: 5, v6: 6, v7: 7, v8: 8,
+        v9: 9, v10: 10, v11: 11, v12: 12, v13: 13, v14: 14, v15: 15, v16: 16, v17: 17
+    }
+    let mut rank: Vec18Int = zero18i(0)
+    let mut ei: UInt64 = 0
+    repeat max_iters 154
+        if ei >= n_edges then
+            break
+        end
+        let u: Int64 = sget153(edge_u, ei)
+        let v: Int64 = sget153(edge_v, ei)
+        if u < 0 or u >= 18 or v < 0 or v >= 18 then
+            return Err("edge vertex out of range")
+        end
+        if has_bit18(alive_mask, u) and has_bit18(alive_mask, v) then
+            let mut ra: Int64 = uf_find18(parent, u)
+            let mut rb: Int64 = uf_find18(parent, v)
+            if ra != rb then
+                if get18i(rank, ra) < get18i(rank, rb) then
+                    let tmp: Int64 = ra
+                    ra = rb
+                    rb = tmp
+                end
+                parent = set18i(parent, rb, ra)
+                if get18i(rank, ra) == get18i(rank, rb) then
+                    rank = set18i(rank, ra, get18i(rank, ra) + 1)
+                end
+            end
+        end
+        ei = ei + 1
+    end
+    let mut comp_of: Vec18Int = zero18i(-1)
+    let mut root_to_id: Vec18Int = zero18i(-1)
+    let mut sizes: Vec18Int = zero18i(0)
+    let mut comp_count: Int64 = 0
+    let mut i: Int64 = 0
+    repeat max_iters 19
+        if i >= 18 then
+            break
+        end
+        if has_bit18(alive_mask, i) then
+            let r: Int64 = uf_find18(parent, i)
+            let mut id: Int64 = get18i(root_to_id, r)
+            if id == -1 then
+                id = comp_count
+                root_to_id = set18i(root_to_id, r, id)
+                comp_count = comp_count + 1
+            end
+            comp_of = set18i(comp_of, i, id)
+            sizes = set18i(sizes, id, get18i(sizes, id) + 1)
+        end
+        i = i + 1
+    end
+    let surviving: Int64 = popcount18(alive_mask)
+    Ok(TraversalCore{
+        surviving_count: surviving, connected: surviving > 0 and comp_count == 1,
+        comp_count: comp_count, comp_sizes: sort18_prefix(sizes, comp_count), comp_of: comp_of
+    })
+end
+
+export fn compare_traversals(a: TraversalCore, b: TraversalCore, alive_mask: UInt64) -> CompareResult
+    if a.surviving_count != b.surviving_count or a.connected != b.connected or a.comp_count != b.comp_count then
+        return CompareResult{equal: false, mismatch_kind: 1, pair_i: -1, pair_j: -1}
+    end
+    let mut k: Int64 = 0
+    repeat max_iters 19
+        if k >= a.comp_count then
+            break
+        end
+        if get18i(a.comp_sizes, k) != get18i(b.comp_sizes, k) then
+            return CompareResult{equal: false, mismatch_kind: 1, pair_i: -1, pair_j: -1}
+        end
+        k = k + 1
+    end
+    let mut i: Int64 = 0
+    repeat max_iters 19
+        if i >= 18 then
+            break
+        end
+        if has_bit18(alive_mask, i) then
+            let mut j: Int64 = i + 1
+            repeat max_iters 19
+                if j >= 18 then
+                    break
+                end
+                if has_bit18(alive_mask, j) then
+                    let same_a: Bool = get18i(a.comp_of, i) == get18i(a.comp_of, j)
+                    let same_b: Bool = get18i(b.comp_of, i) == get18i(b.comp_of, j)
+                    if same_a != same_b then
+                        return CompareResult{equal: false, mismatch_kind: 2, pair_i: i, pair_j: j}
+                    end
+                end
+                j = j + 1
+            end
+        end
+        i = i + 1
+    end
+    CompareResult{equal: true, mismatch_kind: 0, pair_i: -1, pair_j: -1}
+end
+
+export fn cross_validate_traversals(
+    adj: Seq<UInt64, 18>,
+    edge_u: Seq<Int64, 153>,
+    edge_v: Seq<Int64, 153>,
+    alive_mask: UInt64
+) -> Result<CrossValidateResult, Utf8<64>>
+    let bfs: TraversalCore = traverse_bfs(adj, alive_mask)
+    let dfs: TraversalCore = traverse_dfs(adj, alive_mask)
+    let c1: CompareResult = compare_traversals(bfs, dfs, alive_mask)
+    if not c1.equal then
+        return Ok(CrossValidateResult{
+            agreed: false, mismatch_algo: 1, mismatch_kind: c1.mismatch_kind,
+            pair_i: c1.pair_i, pair_j: c1.pair_j, bfs: bfs, other: dfs
+        })
+    end
+    let mut uf: TraversalCore = bfs
+    match traverse_union_find(edge_u, edge_v, alive_mask)
+        Ok(val) -> do
+            uf = val
+        end
+        Err(msg) -> do
+            return Err(msg)
+        end
+    end
+    let c2: CompareResult = compare_traversals(bfs, uf, alive_mask)
+    if not c2.equal then
+        return Ok(CrossValidateResult{
+            agreed: false, mismatch_algo: 2, mismatch_kind: c2.mismatch_kind,
+            pair_i: c2.pair_i, pair_j: c2.pair_j, bfs: bfs, other: uf
+        })
+    end
+    Ok(CrossValidateResult{
+        agreed: true, mismatch_algo: 0, mismatch_kind: 0,
+        pair_i: -1, pair_j: -1, bfs: bfs, other: uf
+    })
+end
+
+export fn compute_shortest_path_stats(adj: Seq<UInt64, 18>, alive_mask: UInt64) -> ShortestPathStatsResult
+    let mut ecc: Vec18Int = zero18i(-1)
+    let mut dist_hist: Vec18Int = zero18i(0)
+    let mut total_dist: Int64 = 0
+    let mut reachable_pairs: Int64 = 0
+    let mut surviving: Int64 = 0
+    let mut all_connected: Bool = true
+    let mut s: Int64 = 0
+    repeat max_iters 19
+        if s >= 18 then
+            break
+        end
+        if has_bit18(alive_mask, s) then
+            surviving = surviving + 1
+            let mut dist: Vec18Int = set18i(zero18i(-1), s, 0)
+            let mut q: Vec18Int = set18i(zero18i(0), 0, s)
+            let mut head: Int64 = 0
+            let mut tail: Int64 = 1
+            let mut max_d: Int64 = 0
+            repeat max_iters 19
+                if head >= tail then
+                    break
+                end
+                let u: Int64 = get18i(q, head)
+                head = head + 1
+                let du: Int64 = get18i(dist, u)
+                if du > max_d then
+                    max_d = du
+                end
+                let au: UInt64 = get_adj(adj, u)
+                let mut w: Int64 = 0
+                repeat max_iters 19
+                    if w >= 18 then
+                        break
+                    end
+                    if has_bit18(au, w) and has_bit18(alive_mask, w) and get18i(dist, w) == -1 then
+                        dist = set18i(dist, w, du + 1)
+                        q = set18i(q, tail, w)
+                        tail = tail + 1
+                    end
+                    w = w + 1
+                end
+            end
+            ecc = set18i(ecc, s, max_d)
+            let mut t: Int64 = s + 1
+            repeat max_iters 19
+                if t >= 18 then
+                    break
+                end
+                if has_bit18(alive_mask, t) then
+                    let dt: Int64 = get18i(dist, t)
+                    if dt > 0 then
+                        reachable_pairs = reachable_pairs + 1
+                        total_dist = total_dist + dt
+                        dist_hist = set18i(dist_hist, dt, get18i(dist_hist, dt) + 1)
+                    else
+                        all_connected = false
+                    end
+                end
+                t = t + 1
+            end
+        end
+        s = s + 1
+    end
+    let mut diameter: Int64 = -1
+    let mut radius: Int64 = -1
+    if surviving > 0 and all_connected then
+        diameter = 0
+        let mut has_rad: Bool = false
+        let mut i: Int64 = 0
+        repeat max_iters 19
+            if i >= 18 then
+                break
+            end
+            if has_bit18(alive_mask, i) then
+                let ei: Int64 = get18i(ecc, i)
+                if ei > diameter then
+                    diameter = ei
+                end
+                if not has_rad or ei < radius then
+                    radius = ei
+                    has_rad = true
+                end
+            end
+            i = i + 1
+        end
+    end
+    let mut avg: Float64 = 0.0
+    if reachable_pairs > 0 then
+        avg = (total_dist as Float64) / (reachable_pairs as Float64)
+    end
+    ShortestPathStatsResult{
+        diameter: diameter, radius: radius, eccentricities: ecc,
+        reachable_pairs: reachable_pairs, avg_path_len: avg, dist_hist: dist_hist
+    }
+end
+
+export fn compute_brandes_betweenness(adj: Seq<UInt64, 18>, alive_mask: UInt64) -> Vec18Float
+    let mut cb: Vec18Float = zero18f()
+    let mut s: Int64 = 0
+    repeat max_iters 19
+        if s >= 18 then
+            break
+        end
+        if has_bit18(alive_mask, s) then
+            let mut dist: Vec18Int = set18i(zero18i(-1), s, 0)
+            let mut sigma: Vec18Float = set18f(zero18f(), s, 1.0)
+            let mut q: Vec18Int = set18i(zero18i(0), 0, s)
+            let mut stack: Vec18Int = zero18i(0)
+            let mut stack_len: Int64 = 0
+            let mut head: Int64 = 0
+            let mut tail: Int64 = 1
+            repeat max_iters 19
+                if head >= tail then
+                    break
+                end
+                let v: Int64 = get18i(q, head)
+                head = head + 1
+                stack = set18i(stack, stack_len, v)
+                stack_len = stack_len + 1
+                let dv: Int64 = get18i(dist, v)
+                let sv: Float64 = get18f(sigma, v)
+                let av: UInt64 = get_adj(adj, v)
+                let mut w: Int64 = 0
+                repeat max_iters 19
+                    if w >= 18 then
+                        break
+                    end
+                    if has_bit18(av, w) and has_bit18(alive_mask, w) then
+                        let mut dw: Int64 = get18i(dist, w)
+                        if dw < 0 then
+                            dw = dv + 1
+                            dist = set18i(dist, w, dw)
+                            q = set18i(q, tail, w)
+                            tail = tail + 1
+                        end
+                        if dw == dv + 1 then
+                            sigma = set18f(sigma, w, get18f(sigma, w) + sv)
+                        end
+                    end
+                    w = w + 1
+                end
+            end
+            let mut delta: Vec18Float = zero18f()
+            let mut si: Int64 = stack_len - 1
+            repeat max_iters 19
+                if si < 0 then
+                    break
+                end
+                let w: Int64 = get18i(stack, si)
+                let dw: Int64 = get18i(dist, w)
+                let sw: Float64 = get18f(sigma, w)
+                let delw: Float64 = get18f(delta, w)
+                if not is_nan(sw) and sw > 0.0 then
+                    let aw: UInt64 = get_adj(adj, w)
+                    let mut pi: Int64 = 0
+                    repeat max_iters 19
+                        if pi >= stack_len then
+                            break
+                        end
+                        let v: Int64 = get18i(stack, pi)
+                        if has_bit18(aw, v) and get18i(dist, v) + 1 == dw then
+                            delta = set18f(delta, v, get18f(delta, v) + (get18f(sigma, v) / sw) * (1.0 + delw))
+                        end
+                        pi = pi + 1
+                    end
+                end
+                if w != s then
+                    cb = set18f(cb, w, get18f(cb, w) + delw)
+                end
+                si = si - 1
+            end
+        end
+        s = s + 1
+    end
+    let mut i: Int64 = 0
+    repeat max_iters 19
+        if i >= 18 then
+            break
+        end
+        cb = set18f(cb, i, get18f(cb, i) * 0.5)
+        i = i + 1
+    end
+    cb
+end
+
+export fn compute_bridges_and_articulation(adj: Seq<UInt64, 18>, alive_mask: UInt64) -> BridgeArtResult
+    let mut disc: Vec18Int = zero18i(0)
+    let mut low: Vec18Int = zero18i(0)
+    let mut is_art: UInt64 = 0
+    let mut timer: Int64 = 0
+    let mut bridges: Int64 = 0
+    let mut root: Int64 = 0
+    repeat max_iters 19
+        if root >= 18 then
+            break
+        end
+        if has_bit18(alive_mask, root) and get18i(disc, root) == 0 then
+            let mut st_u: Vec18Int = zero18i(0)
+            let mut st_par: Vec18Int = zero18i(-1)
+            let mut st_nxt: Vec18Int = zero18i(0)
+            let mut st_ch: Vec18Int = zero18i(0)
+            timer = timer + 1
+            disc = set18i(disc, root, timer)
+            low = set18i(low, root, timer)
+            st_u = set18i(st_u, 0, root)
+            st_par = set18i(st_par, 0, -1)
+            let mut sp: Int64 = 1
+            repeat max_iters 400
+                if sp <= 0 then
+                    break
+                end
+                let top: Int64 = sp - 1
+                let u: Int64 = get18i(st_u, top)
+                let par: Int64 = get18i(st_par, top)
+                let au: UInt64 = get_adj(adj, u)
+                let mut v: Int64 = get18i(st_nxt, top)
+                repeat max_iters 19
+                    if v >= 18 then
+                        break
+                    end
+                    if has_bit18(au, v) and has_bit18(alive_mask, v) and v != par then
+                        break
+                    end
+                    v = v + 1
+                end
+                if v >= 18 then
+                    sp = sp - 1
+                    if par == -1 and get18i(st_ch, top) > 1 then
+                        is_art = is_art | bit18(u)
+                    end
+                    if sp > 0 then
+                        let ptop: Int64 = sp - 1
+                        let p: Int64 = get18i(st_u, ptop)
+                        let ppar: Int64 = get18i(st_par, ptop)
+                        let lu: Int64 = get18i(low, u)
+                        if lu < get18i(low, p) then
+                            low = set18i(low, p, lu)
+                        end
+                        let dp: Int64 = get18i(disc, p)
+                        if lu > dp then
+                            bridges = bridges + 1
+                        end
+                        if ppar != -1 and lu >= dp then
+                            is_art = is_art | bit18(p)
+                        end
+                    end
+                else
+                    st_nxt = set18i(st_nxt, top, v + 1)
+                    let dv: Int64 = get18i(disc, v)
+                    if dv == 0 then
+                        st_ch = set18i(st_ch, top, get18i(st_ch, top) + 1)
+                        timer = timer + 1
+                        disc = set18i(disc, v, timer)
+                        low = set18i(low, v, timer)
+                        st_u = set18i(st_u, sp, v)
+                        st_par = set18i(st_par, sp, u)
+                        st_nxt = set18i(st_nxt, sp, 0)
+                        st_ch = set18i(st_ch, sp, 0)
+                        sp = sp + 1
+                    else
+                        if dv < get18i(low, u) then
+                            low = set18i(low, u, dv)
+                        end
+                    end
+                end
+            end
+        end
+        root = root + 1
+    end
+    BridgeArtResult{bridges: bridges, articulations: popcount18(is_art)}
+end
+
+export fn compute_exact_vertex_connectivity(adj: Seq<UInt64, 18>) -> ExactKappaResult
+    let bfs: TraversalCore = traverse_bfs(adj, 262143)
+    if not bfs.connected then
+        return ExactKappaResult{kappa: 0, cut_mask: 0}
+    end
+    let mut best_kappa: Int64 = 17
+    let mut best_cut: UInt64 = 0
+    let mut s: Int64 = 0
+    repeat max_iters 19
+        if s >= 18 then
+            break
+        end
+        let mut t: Int64 = s + 1
+        repeat max_iters 19
+            if t >= 18 then
+                break
+            end
+            if not has_edge18(adj, s, t) then
+                let source: Int64 = 2 * s + 1
+                let sink: Int64 = 2 * t
+                let mut used_v: UInt64 = 0
+                let mut rev_in: Vec18Int = zero18i(0)
+                let mut last_par_even: Vec18Int = zero18i(-1)
+                let mut last_par_odd: Vec18Int = zero18i(-1)
+                let mut flow: Int64 = 0
+                repeat max_iters 20
+                    let mut par_even: Vec18Int = zero18i(-1)
+                    let mut par_odd: Vec18Int = set18i(zero18i(-1), s, source)
+                    let mut q0: Vec18Int = set18i(zero18i(0), 0, source)
+                    let mut q1: Vec18Int = zero18i(0)
+                    let mut head: Int64 = 0
+                    let mut tail: Int64 = 1
+                    let mut found: Bool = false
+                    repeat max_iters 37
+                        if head >= tail or found then
+                            break
+                        end
+                        let u: Int64 = if head < 18 then get18i(q0, head) else get18i(q1, head - 18) end
+                        head = head + 1
+                        let ux: Int64 = u / 2
+                        if (u % 2) == 1 then
+                            let aux: UInt64 = get_adj(adj, ux)
+                            let mut v: Int64 = 0
+                            repeat max_iters 19
+                                if v >= 18 then
+                                    break
+                                end
+                                let open_edge: Bool = has_bit18(aux, v) or (v == ux and ux != s and ux != t and has_bit18(used_v, ux))
+                                if open_edge and get18i(par_even, v) == -1 then
+                                    par_even = set18i(par_even, v, u)
+                                    let nxt: Int64 = 2 * v
+                                    if nxt == sink then
+                                        found = true
+                                        break
+                                    end
+                                    if tail < 18 then
+                                        q0 = set18i(q0, tail, nxt)
+                                    else
+                                        q1 = set18i(q1, tail - 18, nxt)
+                                    end
+                                    tail = tail + 1
+                                end
+                                v = v + 1
+                            end
+                        else
+                            let rmask: UInt64 = get18i(rev_in, ux) as UInt64
+                            let mut v: Int64 = 0
+                            repeat max_iters 19
+                                if v >= 18 then
+                                    break
+                                end
+                                let open_edge: Bool = (v == ux and (ux == s or ux == t or not has_bit18(used_v, ux))) or has_bit18(rmask, v)
+                                if open_edge and get18i(par_odd, v) == -1 then
+                                    par_odd = set18i(par_odd, v, u)
+                                    let nxt: Int64 = 2 * v + 1
+                                    if tail < 18 then
+                                        q0 = set18i(q0, tail, nxt)
+                                    else
+                                        q1 = set18i(q1, tail - 18, nxt)
+                                    end
+                                    tail = tail + 1
+                                end
+                                v = v + 1
+                            end
+                        end
+                    end
+                    if not found then
+                        last_par_even = par_even
+                        last_par_odd = par_odd
+                        break
+                    end
+                    let mut cur: Int64 = sink
+                    repeat max_iters 37
+                        if cur == source then
+                            break
+                        end
+                        let prev: Int64 = if (cur % 2) == 0 then get18i(par_even, cur / 2) else get18i(par_odd, cur / 2) end
+                        let px: Int64 = prev / 2
+                        let cx: Int64 = cur / 2
+                        if (prev % 2) == 1 then
+                            if px == cx then
+                                used_v = used_v & ((262143 as UInt64) ^ bit18(px))
+                            else
+                                let cur_r: UInt64 = get18i(rev_in, cx) as UInt64
+                                rev_in = set18i(rev_in, cx, (cur_r | bit18(px)) as Int64)
+                            end
+                        else
+                            if px == cx then
+                                used_v = used_v | bit18(px)
+                            else
+                                let cur_r: UInt64 = get18i(rev_in, px) as UInt64
+                                rev_in = set18i(rev_in, px, (cur_r & ((262143 as UInt64) ^ bit18(cx))) as Int64)
+                            end
+                        end
+                        cur = prev
+                    end
+                    flow = flow + 1
+                    if flow >= best_kappa then
+                        break
+                    end
+                end
+                if flow < best_kappa then
+                    let mut cut_mask: UInt64 = 0
+                    let mut cv: Int64 = 0
+                    repeat max_iters 19
+                        if cv >= 18 then
+                            break
+                        end
+                        if cv != s and cv != t and get18i(last_par_even, cv) != -1 and get18i(last_par_odd, cv) == -1 then
+                            cut_mask = cut_mask | bit18(cv)
+                        end
+                        cv = cv + 1
+                    end
+                    best_kappa = flow
+                    best_cut = cut_mask
+                end
+            end
+            t = t + 1
+        end
+        s = s + 1
+    end
+    ExactKappaResult{kappa: best_kappa, cut_mask: best_cut}
+end

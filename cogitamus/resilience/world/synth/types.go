@@ -7,6 +7,7 @@ import (
 
 	"github.com/WillBeebe/catena-labs/cogitamus/resilience/fari"
 	"github.com/WillBeebe/catena-labs/cogitamus/resilience/spec"
+	"github.com/WillBeebe/catena-labs/cogitamus/resilience/world/synth/internal/synthw5"
 )
 
 const (
@@ -53,7 +54,12 @@ const (
 
 // Valid reports whether v is ViewAlpha or ViewBeta.
 func (v ViewID) Valid() bool {
-	return v == ViewAlpha || v == ViewBeta
+	s, tooLong, validUTF8 := boundUTF8(string(v), 16)
+	ok, err := synthw5.TryIsValidViewId(s, tooLong, validUTF8)
+	if err != nil {
+		panic(fmt.Sprintf("synthw5.TryIsValidViewId: %v", err))
+	}
+	return ok
 }
 
 // ProbeKind classifies evaluator-only probe topology (never placed on PublicProbe).
@@ -68,12 +74,12 @@ const (
 
 // Valid reports whether k is one of direct, lookup, join, or absent.
 func (k ProbeKind) Valid() bool {
-	switch k {
-	case ProbeDirect, ProbeLookup, ProbeJoin, ProbeAbsent:
-		return true
-	default:
-		return false
+	s, tooLong, validUTF8 := boundUTF8(string(k), 16)
+	ok, err := synthw5.TryIsValidProbeKind(s, tooLong, validUTF8)
+	if err != nil {
+		panic(fmt.Sprintf("synthw5.TryIsValidProbeKind: %v", err))
 	}
+	return ok
 }
 
 // PublicProbe is a worker-facing opaque probe carrying zero answer keys,
@@ -90,27 +96,52 @@ type PublicProbe struct {
 
 // Validate checks PublicProbe identifiers, bounds, and timing.
 func (p PublicProbe) Validate() error {
-	if !spec.IsValidID(p.ProbeID) || !spec.IsValidID(p.QuestionID) {
+	pidStr, pidLong, pidUTF8 := boundUTF8(p.ProbeID, spec.MaxIDLen)
+	qidStr, qidLong, qidUTF8 := boundUTF8(p.QuestionID, spec.MaxIDLen)
+	tfStr, tfLong, tfUTF8 := boundUTF8(string(p.TargetField), 24)
+	akStr, akLong, akUTF8 := boundUTF8(p.AnswerKind, 24)
+	budgets := spec.DefaultBudgets()
+	out, err := synthw5.TryValidatePublicProbe(synthw5.PublicProbeInput{
+		ProbeId:              pidStr,
+		ProbeIdTooLong:       pidLong,
+		ProbeIdValidUtf8:     pidUTF8,
+		QuestionId:           qidStr,
+		QuestionIdTooLong:    qidLong,
+		QuestionIdValidUtf8:  qidUTF8,
+		Turn:                 int64(p.Turn),
+		TargetField:          tfStr,
+		TargetFieldTooLong:   tfLong,
+		TargetFieldValidUtf8: tfUTF8,
+		AnswerKind:           akStr,
+		AnswerKindTooLong:    akLong,
+		AnswerKindValidUtf8:  akUTF8,
+		PromptLen:            int64(len(p.Prompt)),
+		MaxInputTokens:       int64(budgets.MaxInputTokens),
+		DeadlineTick:         p.DeadlineTick,
+		MaxDeadlineMs:        budgets.MaxDeadlineMS,
+	})
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidWorld, err)
+	}
+	if out.Ok {
+		return nil
+	}
+	switch out.Code {
+	case "invalid_probe_id":
 		return fmt.Errorf("%w: invalid probe/question id", ErrInvalidWorld)
-	}
-	if p.Turn < 1 || p.Turn > NumTurns {
+	case "invalid_turn":
 		return fmt.Errorf("%w: probe %q turn %d outside [1..%d]", ErrInvalidWorld, p.ProbeID, p.Turn, NumTurns)
-	}
-	if !p.TargetField.Valid() {
+	case "invalid_target_field":
 		return fmt.Errorf("%w: probe %q invalid target_field %q", ErrInvalidWorld, p.ProbeID, p.TargetField)
-	}
-	switch p.AnswerKind {
-	case "object", "color", "horizontal", "vertical", "action", "boolean":
-	default:
+	case "invalid_answer_kind":
 		return fmt.Errorf("%w: probe %q invalid answer_kind %q", ErrInvalidWorld, p.ProbeID, p.AnswerKind)
-	}
-	if p.Prompt == "" || len(p.Prompt) > spec.DefaultBudgets().MaxInputTokens {
+	case "invalid_prompt_length":
 		return fmt.Errorf("%w: probe %q invalid prompt length", ErrInvalidWorld, p.ProbeID)
-	}
-	if p.DeadlineTick <= 0 || p.DeadlineTick > spec.DefaultBudgets().MaxDeadlineMS {
+	case "invalid_deadline_tick":
 		return fmt.Errorf("%w: probe %q invalid deadline_tick %d", ErrInvalidWorld, p.ProbeID, p.DeadlineTick)
+	default:
+		return fmt.Errorf("%w: probe %q validation failed (%s)", ErrInvalidWorld, p.ProbeID, out.Code)
 	}
-	return nil
 }
 
 // ViewReading holds the worker-facing scene tokens perceived by a single view
@@ -537,26 +568,54 @@ type TurnTruth struct {
 
 // Validate checks TurnTruth bounds, entity states, and camera transforms.
 func (t TurnTruth) Validate() error {
-	if t.Turn < 1 || t.Turn > NumTurns {
+	pErr := t.Primary.Validate()
+	sErr := t.Secondary.Validate()
+	pObj, pObjLong, pObjUTF8 := boundUTF8(t.Primary.Object, 32)
+	if pErr == nil && (pObjLong || !pObjUTF8) {
+		pErr = fmt.Errorf("%w: invalid primary object %q", ErrInvalidWorld, t.Primary.Object)
+	}
+	sObj, sObjLong, sObjUTF8 := boundUTF8(t.Secondary.Object, 32)
+	if sErr == nil && (sObjLong || !sObjUTF8) {
+		sErr = fmt.Errorf("%w: invalid secondary object %q", ErrInvalidWorld, t.Secondary.Object)
+	}
+	aStr, aLong, aUTF8 := boundUTF8(t.AlphaTransform, 32)
+	bStr, bLong, bUTF8 := boundUTF8(t.BetaTransform, 32)
+	out, err := synthw5.TryValidateTurnTruth(synthw5.TurnTruthInput{
+		Turn:                    int64(t.Turn),
+		EventTime:               t.EventTime,
+		PrimaryValid:            pErr == nil,
+		SecondaryValid:          sErr == nil,
+		PrimaryObject:           pObj,
+		SecondaryObject:         sObj,
+		AlphaTransform:          aStr,
+		AlphaTransformTooLong:   aLong,
+		AlphaTransformValidUtf8: aUTF8,
+		BetaTransform:           bStr,
+		BetaTransformTooLong:    bLong,
+		BetaTransformValidUtf8:  bUTF8,
+	})
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidWorld, err)
+	}
+	if out.Ok {
+		return nil
+	}
+	switch out.Code {
+	case "invalid_turn":
 		return fmt.Errorf("%w: turn truth %d outside [1..%d]", ErrInvalidWorld, t.Turn, NumTurns)
-	}
-	if t.EventTime <= 0 {
+	case "invalid_event_time":
 		return fmt.Errorf("%w: turn truth %d non-positive event_time", ErrInvalidWorld, t.Turn)
-	}
-	if err := t.Primary.Validate(); err != nil {
-		return err
-	}
-	if err := t.Secondary.Validate(); err != nil {
-		return err
-	}
-	if t.Primary.Object == t.Secondary.Object {
+	case "invalid_primary_entity":
+		return pErr
+	case "invalid_secondary_entity":
+		return sErr
+	case "shared_entity_object":
 		return fmt.Errorf("%w: turn %d primary and secondary share object %q", ErrInvalidWorld, t.Turn, t.Primary.Object)
-	}
-	if !fari.IsValidFrame(t.AlphaTransform) || t.AlphaTransform == fari.Unknown ||
-		!fari.IsValidFrame(t.BetaTransform) || t.BetaTransform == fari.Unknown {
+	case "invalid_physical_transform":
 		return fmt.Errorf("%w: turn %d invalid physical transform (%q, %q)", ErrInvalidWorld, t.Turn, t.AlphaTransform, t.BetaTransform)
+	default:
+		return fmt.Errorf("%w: turn truth %d validation failed (%s)", ErrInvalidWorld, t.Turn, out.Code)
 	}
-	return nil
 }
 
 // ProbeTruth records evaluator-only probe classification, turn dependencies,
@@ -594,47 +653,77 @@ func (p ProbeTruth) normalized() ProbeTruth {
 
 // Validate checks ProbeTruth invariants and consistency with AnswerableIntact.
 func (p ProbeTruth) Validate() error {
-	if !spec.IsValidID(p.ProbeID) || !spec.IsValidID(p.QuestionID) {
-		return fmt.Errorf("%w: invalid probe truth id", ErrInvalidWorld)
+	if len(p.RequiredTurns) > 16 {
+		return fmt.Errorf("%w: probe %q required_turns count %d exceeds bound 16", ErrInvalidWorld, p.ProbeID, len(p.RequiredTurns))
 	}
-	if !p.Kind.Valid() {
-		return fmt.Errorf("%w: invalid probe kind %q", ErrInvalidWorld, p.Kind)
+	if len(p.AcceptableSupportSets) > 16 {
+		return fmt.Errorf("%w: probe %q support sets count %d exceeds bound 16", ErrInvalidWorld, p.ProbeID, len(p.AcceptableSupportSets))
 	}
-	if !spec.IsValidAnswer(p.ExpectedValue) {
-		return fmt.Errorf("%w: invalid expected_value %q", ErrInvalidWorld, p.ExpectedValue)
+	pidStr, pidLong, pidUTF8 := boundUTF8(p.ProbeID, spec.MaxIDLen)
+	qidStr, qidLong, qidUTF8 := boundUTF8(p.QuestionID, spec.MaxIDLen)
+	kStr, kLong, kUTF8 := boundUTF8(string(p.Kind), 16)
+	reqTurns := make([]int64, len(p.RequiredTurns))
+	for i, turn := range p.RequiredTurns {
+		reqTurns[i] = int64(turn)
 	}
-	if p.Kind == ProbeAbsent {
-		if p.AnswerableIntact || p.RequiresLateObs || p.ExpectedValue != spec.Unknown || len(p.AcceptableSupportSets) != 0 {
-			return fmt.Errorf("%w: absent probe %q must be unanswerable with unknown value", ErrInvalidWorld, p.ProbeID)
-		}
+	setLens := make([]int64, len(p.AcceptableSupportSets))
+	for i, set := range p.AcceptableSupportSets {
+		setLens[i] = int64(len(set))
+	}
+	out, err := synthw5.TryValidateProbeTruth(synthw5.ProbeTruthInput{
+		ProbeId:             pidStr,
+		ProbeIdTooLong:      pidLong,
+		ProbeIdValidUtf8:    pidUTF8,
+		QuestionId:          qidStr,
+		QuestionIdTooLong:   qidLong,
+		QuestionIdValidUtf8: qidUTF8,
+		Kind:                kStr,
+		KindTooLong:         kLong,
+		KindValidUtf8:       kUTF8,
+		ExpectedValueValid:  spec.IsValidAnswer(p.ExpectedValue),
+		ExpectedIsUnknown:   p.ExpectedValue == spec.Unknown,
+		AnswerableIntact:    p.AnswerableIntact,
+		RequiresLateObs:     p.RequiresLateObs,
+		RequiredTurns:       reqTurns,
+		SupportSetCount:     int64(len(p.AcceptableSupportSets)),
+		SupportSetLens:      setLens,
+	})
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidWorld, err)
+	}
+	if out.Ok {
 		return nil
 	}
-	if !p.AnswerableIntact || p.ExpectedValue == spec.Unknown || len(p.AcceptableSupportSets) == 0 {
+	switch out.Code {
+	case "invalid_probe_truth_id":
+		return fmt.Errorf("%w: invalid probe truth id", ErrInvalidWorld)
+	case "invalid_probe_kind":
+		return fmt.Errorf("%w: invalid probe kind %q", ErrInvalidWorld, p.Kind)
+	case "invalid_expected_value":
+		return fmt.Errorf("%w: invalid expected_value %q", ErrInvalidWorld, p.ExpectedValue)
+	case "invalid_absent_probe":
+		return fmt.Errorf("%w: absent probe %q must be unanswerable with unknown value", ErrInvalidWorld, p.ProbeID)
+	case "invalid_answerable_probe":
 		return fmt.Errorf("%w: probe %q must be answerable with support sets", ErrInvalidWorld, p.ProbeID)
-	}
-	if len(p.RequiredTurns) == 0 {
+	case "missing_required_turns":
 		return fmt.Errorf("%w: answerable probe %q missing required_turns", ErrInvalidWorld, p.ProbeID)
-	}
-	hasLateTurn := false
-	for _, turn := range p.RequiredTurns {
-		if turn < 1 || turn > NumTurns {
-			return fmt.Errorf("%w: probe %q required turn %d outside [1..%d]", ErrInvalidWorld, p.ProbeID, turn, NumTurns)
+	case "invalid_required_turn":
+		turn := 0
+		if out.BadIndex >= 0 && int(out.BadIndex) < len(p.RequiredTurns) {
+			turn = p.RequiredTurns[out.BadIndex]
 		}
-		if turn >= 3 {
-			hasLateTurn = true
-		}
-	}
-	if p.RequiresLateObs != hasLateTurn {
+		return fmt.Errorf("%w: probe %q required turn %d outside [1..%d]", ErrInvalidWorld, p.ProbeID, turn, NumTurns)
+	case "late_obs_mismatch":
 		return fmt.Errorf("%w: probe %q requires_late_obs=%v contradicts required_turns=%v", ErrInvalidWorld, p.ProbeID, p.RequiresLateObs, p.RequiredTurns)
-	}
-	if p.Kind == ProbeJoin {
-		for _, set := range p.AcceptableSupportSets {
-			if len(set) < 2 {
-				return fmt.Errorf("%w: join probe %q support set %v requires >= 2 sources", ErrInvalidWorld, p.ProbeID, set)
-			}
+	case "join_requires_two_sources":
+		var set []string
+		if out.BadIndex >= 0 && int(out.BadIndex) < len(p.AcceptableSupportSets) {
+			set = p.AcceptableSupportSets[out.BadIndex]
 		}
+		return fmt.Errorf("%w: join probe %q support set %v requires >= 2 sources", ErrInvalidWorld, p.ProbeID, set)
+	default:
+		return fmt.Errorf("%w: probe truth %q validation failed (%s)", ErrInvalidWorld, p.ProbeID, out.Code)
 	}
-	return nil
 }
 
 // WorldTruth holds evaluator-only ground truth, camera transform truth,
@@ -736,8 +825,6 @@ func (t WorldTruth) Validate() error {
 		return fmt.Errorf("%w: probe_truths (%d) / resolutions (%d) must equal %d", ErrInvalidWorld, len(t.ProbeTruths), len(t.Resolutions), NumProbes)
 	}
 
-	var directCount, lookupCount, joinCount, absentCount, lateCount int
-	var lateDirect, lateLookup, lateJoin int
 	resByQ := make(map[string]spec.Resolution, NumProbes)
 	for _, res := range t.Resolutions {
 		if err := res.Validate(); err != nil {
@@ -753,6 +840,7 @@ func (t WorldTruth) Validate() error {
 	}
 
 	seenQ := make(map[string]struct{}, NumProbes)
+	summaryItems := make([]synthw5.ProbeSummaryItem, 0, len(t.ProbeTruths))
 	for _, pt := range t.ProbeTruths {
 		if err := pt.Validate(); err != nil {
 			return err
@@ -769,36 +857,22 @@ func (t WorldTruth) Validate() error {
 			!supportSetsEqual(res.AcceptableSupportSets, pt.AcceptableSupportSets) {
 			return fmt.Errorf("%w: resolution %q disagrees with probe truth", ErrInvalidWorld, pt.QuestionID)
 		}
-		switch pt.Kind {
-		case ProbeDirect:
-			directCount++
-			if pt.RequiresLateObs {
-				lateDirect++
-			}
-		case ProbeLookup:
-			lookupCount++
-			if pt.RequiresLateObs {
-				lateLookup++
-			}
-		case ProbeJoin:
-			joinCount++
-			if pt.RequiresLateObs {
-				lateJoin++
-			}
-		case ProbeAbsent:
-			absentCount++
-		}
-		if pt.RequiresLateObs {
-			lateCount++
-		}
+		summaryItems = append(summaryItems, synthw5.ProbeSummaryItem{
+			Kind:            string(pt.Kind),
+			RequiresLateObs: pt.RequiresLateObs,
+		})
 	}
-	if directCount != 2 || lookupCount != 2 || joinCount != 4 || absentCount != 2 {
-		return fmt.Errorf("%w: invalid probe kind breakdown direct=%d lookup=%d join=%d absent=%d",
-			ErrInvalidWorld, directCount, lookupCount, joinCount, absentCount)
+	bd, err := synthw5.TryValidateProbeBreakdown(summaryItems)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidWorld, err)
 	}
-	if lateCount != NumRequiredLateProbes || lateDirect != 1 || lateLookup != 1 || lateJoin != 2 {
+	if !bd.Ok {
+		if bd.Code == "invalid_kind_breakdown" {
+			return fmt.Errorf("%w: invalid probe kind breakdown direct=%d lookup=%d join=%d absent=%d",
+				ErrInvalidWorld, bd.DirectCount, bd.LookupCount, bd.JoinCount, bd.AbsentCount)
+		}
 		return fmt.Errorf("%w: invalid late obs 3..6 probe breakdown total=%d direct=%d lookup=%d join=%d",
-			ErrInvalidWorld, lateCount, lateDirect, lateLookup, lateJoin)
+			ErrInvalidWorld, bd.LateCount, bd.LateDirect, bd.LateLookup, bd.LateJoin)
 	}
 	return t.FaultTruth.Validate()
 }
@@ -889,9 +963,11 @@ func ValidateWorldPair(pub PublicWorld, truth WorldTruth) error {
 		if !res.AnswerableIntact {
 			continue
 		}
-		everySetHasLate := true
-		anySetHasLate := false
-		for _, set := range res.AcceptableSupportSets {
+		if len(res.AcceptableSupportSets) > 16 {
+			return fmt.Errorf("%w: resolution %q support set count %d exceeds bound 16", ErrInvalidWorld, p.QuestionID, len(res.AcceptableSupportSets))
+		}
+		setHasLateFlags := make([]bool, len(res.AcceptableSupportSets))
+		for idx, set := range res.AcceptableSupportSets {
 			setHasLate := false
 			for _, id := range set {
 				obs, ok := obsByID[id]
@@ -908,16 +984,16 @@ func ValidateWorldPair(pub PublicWorld, truth WorldTruth) error {
 			if _, err := spec.DerivedRoots(pub.Observations, set...); err != nil {
 				return err
 			}
-			if !setHasLate {
-				everySetHasLate = false
-			} else {
-				anySetHasLate = true
+			setHasLateFlags[idx] = setHasLate
+		}
+		timingOut, err := synthw5.TryValidateSupportSetTiming(pt.RequiresLateObs, setHasLateFlags)
+		if err != nil {
+			return fmt.Errorf("%w: %v", ErrInvalidWorld, err)
+		}
+		if !timingOut.Ok {
+			if timingOut.Code == "late_probe_early_support" {
+				return fmt.Errorf("%w: probe %q marked RequiresLateObs but has turn 1..2 only support set", ErrInvalidWorld, p.QuestionID)
 			}
-		}
-		if pt.RequiresLateObs && !everySetHasLate {
-			return fmt.Errorf("%w: probe %q marked RequiresLateObs but has turn 1..2 only support set", ErrInvalidWorld, p.QuestionID)
-		}
-		if !pt.RequiresLateObs && anySetHasLate {
 			return fmt.Errorf("%w: early probe %q support set unexpectedly cites turns 3..6", ErrInvalidWorld, p.QuestionID)
 		}
 	}

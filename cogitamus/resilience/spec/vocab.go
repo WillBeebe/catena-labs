@@ -9,6 +9,9 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode/utf8"
+
+	"github.com/WillBeebe/catena-labs/cogitamus/resilience/spec/internal/specw5"
 )
 
 const (
@@ -75,54 +78,58 @@ func SceneVocabulary() map[string][]string {
 	}
 }
 
-func inVocab(vocab []string, v string) bool {
-	return v != "" && slices.Contains(vocab, v)
+func packBoundedUTF8(s string, maxBytes int) (string, bool, bool) {
+	validUTF8 := utf8.ValidString(s)
+	tooLong := len(s) > maxBytes
+	if !validUTF8 || tooLong {
+		return "", tooLong, validUTF8
+	}
+	return s, false, true
+}
+
+func evalBoolF5(fn func(string, bool, bool) (bool, error), s string, maxBytes int) bool {
+	val, tooLong, validUTF8 := packBoundedUTF8(s, maxBytes)
+	ok, err := fn(val, tooLong, validUTF8)
+	if err != nil {
+		return false
+	}
+	return ok
 }
 
 // IsValidObject reports whether v is in the closed object vocabulary.
-func IsValidObject(v string) bool { return inVocab(objectVocab, v) }
+func IsValidObject(v string) bool { return evalBoolF5(specw5.TryIsValidObject, v, 32) }
 
 // IsValidColor reports whether v is in the closed color vocabulary.
-func IsValidColor(v string) bool { return inVocab(colorVocab, v) }
+func IsValidColor(v string) bool { return evalBoolF5(specw5.TryIsValidColor, v, 32) }
 
 // IsValidHorizontal reports whether v is in the closed horizontal-axis vocabulary.
-func IsValidHorizontal(v string) bool { return inVocab(horizVocab, v) }
+func IsValidHorizontal(v string) bool { return evalBoolF5(specw5.TryIsValidHorizontal, v, 16) }
 
 // IsValidVertical reports whether v is in the closed vertical-axis vocabulary.
-func IsValidVertical(v string) bool { return inVocab(vertVocab, v) }
+func IsValidVertical(v string) bool { return evalBoolF5(specw5.TryIsValidVertical, v, 16) }
 
 // IsValidPosition reports whether v is in the historical single-axis position vocabulary.
-func IsValidPosition(v string) bool { return inVocab(posVocab, v) }
+func IsValidPosition(v string) bool { return evalBoolF5(specw5.TryIsValidPosition, v, 16) }
 
 // IsValidAction reports whether v is in the closed action vocabulary.
-func IsValidAction(v string) bool { return inVocab(actionVocab, v) }
+func IsValidAction(v string) bool { return evalBoolF5(specw5.TryIsValidAction, v, 16) }
 
 // IsValidBoolean reports whether v is in the closed boolean answer vocabulary.
-func IsValidBoolean(v string) bool { return inVocab(boolVocab, v) }
+func IsValidBoolean(v string) bool { return evalBoolF5(specw5.TryIsValidBoolean, v, 16) }
 
 // IsValidAnswer reports whether v is a valid bounded probe answer or Unknown.
-func IsValidAnswer(v string) bool {
-	return IsValidObject(v) ||
-		IsValidColor(v) ||
-		IsValidPosition(v) ||
-		IsValidAction(v) ||
-		IsValidBoolean(v)
-}
+func IsValidAnswer(v string) bool { return evalBoolF5(specw5.TryIsValidAnswer, v, 32) }
 
 // SplitPosition projects a historical single-field position ("", "unknown",
 // "left", "right", "center", "top", "bottom") into bounded horizontal and
 // vertical axes.
 func SplitPosition(pos string) (horizontal, vertical string, err error) {
-	switch pos {
-	case "", Unknown:
-		return Unknown, Unknown, nil
-	case "left", "right", "center":
-		return pos, Unknown, nil
-	case "top", "bottom":
-		return Unknown, pos, nil
-	default:
+	val, tooLong, validUTF8 := packBoundedUTF8(pos, 16)
+	out, callErr := specw5.TrySplitPosition(val, tooLong, validUTF8)
+	if callErr != nil || !out.Ok {
 		return "", "", fmt.Errorf("%w: position %q", ErrInvalidVocab, pos)
 	}
+	return out.Horizontal, out.Vertical, nil
 }
 
 // EstimateField identifies one bounded attribute of an Estimate.
@@ -138,41 +145,33 @@ const (
 
 // Valid reports whether f names one of the five Estimate attributes.
 func (f EstimateField) Valid() bool {
-	switch f {
-	case FieldObject, FieldColor, FieldHorizontal, FieldVertical, FieldAction:
-		return true
-	default:
-		return false
-	}
+	return evalBoolF5(specw5.TryIsValidEstimateField, string(f), 16)
 }
 
 // ValidateSceneField verifies that value belongs to field's closed scene vocabulary.
 func ValidateSceneField(field EstimateField, value string) error {
-	switch field {
-	case FieldObject:
-		if !IsValidObject(value) {
-			return fmt.Errorf("%w: invalid object %q", ErrInvalidVocab, value)
-		}
-	case FieldColor:
-		if !IsValidColor(value) {
-			return fmt.Errorf("%w: invalid color %q", ErrInvalidVocab, value)
-		}
-	case FieldHorizontal:
-		if !IsValidHorizontal(value) {
-			return fmt.Errorf("%w: invalid horizontal %q", ErrInvalidVocab, value)
-		}
-	case FieldVertical:
-		if !IsValidVertical(value) {
-			return fmt.Errorf("%w: invalid vertical %q", ErrInvalidVocab, value)
-		}
-	case FieldAction:
-		if !IsValidAction(value) {
-			return fmt.Errorf("%w: invalid action %q", ErrInvalidVocab, value)
-		}
+	fVal, fTL, fVU := packBoundedUTF8(string(field), 16)
+	vVal, vTL, vVU := packBoundedUTF8(value, 32)
+	code, err := specw5.TryValidateSceneField(fVal, fTL, fVU, vVal, vTL, vVU)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidVocab, err)
+	}
+	switch code {
+	case 0:
+		return nil
+	case 1:
+		return fmt.Errorf("%w: invalid object %q", ErrInvalidVocab, value)
+	case 2:
+		return fmt.Errorf("%w: invalid color %q", ErrInvalidVocab, value)
+	case 3:
+		return fmt.Errorf("%w: invalid horizontal %q", ErrInvalidVocab, value)
+	case 4:
+		return fmt.Errorf("%w: invalid vertical %q", ErrInvalidVocab, value)
+	case 5:
+		return fmt.Errorf("%w: invalid action %q", ErrInvalidVocab, value)
 	default:
 		return fmt.Errorf("%w: unknown field %q", ErrInvalidVocab, field)
 	}
-	return nil
 }
 
 // WorldSplit identifies dataset split ownership. Only SplitPractice is eligible
@@ -188,14 +187,7 @@ const (
 )
 
 // Valid reports whether s is a defined world split.
-func (s WorldSplit) Valid() bool {
-	switch s {
-	case SplitDevelopment, SplitPractice, SplitSelection, SplitConfirmation, SplitReplication:
-		return true
-	default:
-		return false
-	}
-}
+func (s WorldSplit) Valid() bool { return evalBoolF5(specw5.TryIsValidWorldSplit, string(s), 32) }
 
 // ExecutionMode identifies how an episode was run.
 type ExecutionMode string
@@ -207,14 +199,7 @@ const (
 )
 
 // Valid reports whether m is a defined execution mode.
-func (m ExecutionMode) Valid() bool {
-	switch m {
-	case ModeReplay, ModeCounterfactualReplay, ModeLiveTrial:
-		return true
-	default:
-		return false
-	}
-}
+func (m ExecutionMode) Valid() bool { return evalBoolF5(specw5.TryIsValidExecutionMode, string(m), 32) }
 
 // ReviewMode controls pass-two challenge delivery between active checks.
 type ReviewMode string
@@ -225,14 +210,7 @@ const (
 )
 
 // Valid reports whether m is a defined review mode.
-func (m ReviewMode) Valid() bool {
-	switch m {
-	case ReviewPrivate, ReviewOverlapping:
-		return true
-	default:
-		return false
-	}
-}
+func (m ReviewMode) Valid() bool { return evalBoolF5(specw5.TryIsValidReviewMode, string(m), 16) }
 
 // NoiseRegime identifies the evaluator's observation corruption regime.
 type NoiseRegime string
@@ -244,14 +222,7 @@ const (
 )
 
 // Valid reports whether n is a defined noise regime.
-func (n NoiseRegime) Valid() bool {
-	switch n {
-	case NoiseClean, NoiseIndependent, NoiseShared:
-		return true
-	default:
-		return false
-	}
-}
+func (n NoiseRegime) Valid() bool { return evalBoolF5(specw5.TryIsValidNoiseRegime, string(n), 16) }
 
 // WorkloadKind identifies one supported benchmark workload.
 type WorkloadKind string
@@ -264,14 +235,7 @@ const (
 )
 
 // Valid reports whether w is a supported workload.
-func (w WorkloadKind) Valid() bool {
-	switch w {
-	case WorkloadScene, WorkloadBooks, WorkloadVinyl, WorkloadRuntime:
-		return true
-	default:
-		return false
-	}
-}
+func (w WorkloadKind) Valid() bool { return evalBoolF5(specw5.TryIsValidWorkloadKind, string(w), 16) }
 
 // SwitchRole identifies one of the four experimental control checks (D, N, L, C).
 type SwitchRole string
@@ -284,14 +248,7 @@ const (
 )
 
 // Valid reports whether r is one of D, N, L, or C.
-func (r SwitchRole) Valid() bool {
-	switch r {
-	case SwitchDepth, SwitchNoise, SwitchLateral, SwitchThreeSixty:
-		return true
-	default:
-		return false
-	}
-}
+func (r SwitchRole) Valid() bool { return evalBoolF5(specw5.TryIsValidSwitchRole, string(r), 8) }
 
 // SlotID identifies a logical role slot in a neighborhood or host.
 type SlotID string
@@ -310,24 +267,11 @@ const (
 )
 
 // Valid reports whether s is a defined logical slot.
-func (s SlotID) Valid() bool {
-	switch s {
-	case SlotPrimary, SlotAlternate, SlotDepth, SlotNoise, SlotLateral, Slot360,
-		SlotHost, SlotResolver, SlotReader, SlotMemoria:
-		return true
-	default:
-		return false
-	}
-}
+func (s SlotID) Valid() bool { return evalBoolF5(specw5.TryIsValidSlotId, string(s), 16) }
 
 // IsNeighborhoodSlot reports whether s is one of the six worker slots P, A, D, N, L, C.
 func (s SlotID) IsNeighborhoodSlot() bool {
-	switch s {
-	case SlotPrimary, SlotAlternate, SlotDepth, SlotNoise, SlotLateral, Slot360:
-		return true
-	default:
-		return false
-	}
+	return evalBoolF5(specw5.TryIsNeighborhoodSlot, string(s), 16)
 }
 
 // EstimateRole captures role semantics without exposing worker or model identity.
@@ -340,14 +284,7 @@ const (
 )
 
 // Valid reports whether r is a valid estimate role.
-func (r EstimateRole) Valid() bool {
-	switch r {
-	case RolePrimary, RoleAlternate, RoleResolver:
-		return true
-	default:
-		return false
-	}
-}
+func (r EstimateRole) Valid() bool { return evalBoolF5(specw5.TryIsValidEstimateRole, string(r), 16) }
 
 // EstimateStatus captures whether an estimate revision is tentative, resolved,
 // retracted, or abstained.
@@ -362,12 +299,7 @@ const (
 
 // Valid reports whether s is a valid estimate status.
 func (s EstimateStatus) Valid() bool {
-	switch s {
-	case StatusTentative, StatusResolved, StatusRetracted, StatusAbstained:
-		return true
-	default:
-		return false
-	}
+	return evalBoolF5(specw5.TryIsValidEstimateStatus, string(s), 16)
 }
 
 // ObservationStatus captures whether an observation is available, missing, or expired.
@@ -381,12 +313,7 @@ const (
 
 // Valid reports whether s is a valid observation status.
 func (s ObservationStatus) Valid() bool {
-	switch s {
-	case ObsAvailable, ObsMissing, ObsExpired:
-		return true
-	default:
-		return false
-	}
+	return evalBoolF5(specw5.TryIsValidObservationStatus, string(s), 16)
 }
 
 // ChallengeReason enumerates closed reason codes for control challenges.
@@ -415,17 +342,7 @@ const (
 
 // Valid reports whether r is a closed challenge reason code.
 func (r ChallengeReason) Valid() bool {
-	switch r {
-	case ReasonMissingDependency, ReasonAxisMismatch, ReasonLineageBreak,
-		ReasonSubjectMismatch, ReasonStaleReference, ReasonCorroboratedDepth,
-		ReasonTransientOutlier, ReasonSustainedChange, ReasonFlickerRepair,
-		ReasonUnreliableWindow, ReasonCorroboration, ReasonPeerContradiction,
-		ReasonSharedOriginEcho, ReasonMirroredFrame, ReasonRivalExplanation,
-		ReasonReferentShift, ReasonReversedOrder, ReasonUnresolvedRival:
-		return true
-	default:
-		return false
-	}
+	return evalBoolF5(specw5.TryIsValidChallengeReason, string(r), 32)
 }
 
 // AbstentionReason enumerates closed abstention/failure reasons on ViewAnswer.
@@ -445,25 +362,13 @@ const (
 
 // Valid reports whether r is a closed abstention reason.
 func (r AbstentionReason) Valid() bool {
-	switch r {
-	case AbstainInsufficientEvidence, AbstainConflictingEvidence, AbstainMissingSource,
-		AbstainNotObserved, AbstainStaleEvidence, AbstainUnauthorizedScope,
-		AbstainTimeout, AbstainUnavailable, AbstainMalformed:
-		return true
-	default:
-		return false
-	}
+	return evalBoolF5(specw5.TryIsValidAbstentionReason, string(r), 32)
 }
 
 // IsFailureOrTimeout reports whether r represents a timeout, outage, or malformed reply
 // (which receives no abstention credit under protocol.md).
 func (r AbstentionReason) IsFailureOrTimeout() bool {
-	switch r {
-	case AbstainTimeout, AbstainUnavailable, AbstainMalformed:
-		return true
-	default:
-		return false
-	}
+	return evalBoolF5(specw5.TryIsFailureOrTimeout, string(r), 32)
 }
 
 // ReceiptStatus captures the execution outcome of one receipted event.
@@ -481,13 +386,7 @@ const (
 
 // Valid reports whether s is a defined receipt status.
 func (s ReceiptStatus) Valid() bool {
-	switch s {
-	case ReceiptOK, ReceiptAbstained, ReceiptExpired, ReceiptFailed,
-		ReceiptOffline, ReceiptSuppressed, ReceiptRetracted:
-		return true
-	default:
-		return false
-	}
+	return evalBoolF5(specw5.TryIsValidReceiptStatus, string(s), 16)
 }
 
 // OriginKind labels whether a receipted output came from a live model, archive,
@@ -502,14 +401,7 @@ const (
 )
 
 // Valid reports whether k is a valid origin kind.
-func (k OriginKind) Valid() bool {
-	switch k {
-	case OriginLive, OriginArchived, OriginSynthetic, OriginDeterministic:
-		return true
-	default:
-		return false
-	}
-}
+func (k OriginKind) Valid() bool { return evalBoolF5(specw5.TryIsValidOriginKind, string(k), 16) }
 
 // FailureCategory classifies verified practice outcomes for graph diagnosis.
 type FailureCategory string
@@ -527,67 +419,16 @@ const (
 
 // Valid reports whether c is a defined failure category.
 func (c FailureCategory) Valid() bool {
-	switch c {
-	case FailureNone, FailureNeverObserved, FailureIncorrectField,
-		FailureMissedRetrieval, FailureFailedJoin, FailureLateAnswer,
-		FailureFalseAnswer, FailureAbstentionCorrect:
-		return true
-	default:
-		return false
-	}
+	return evalBoolF5(specw5.TryIsValidFailureCategory, string(c), 32)
 }
 
 // IsValidSHA256 reports whether s is a 64-character lowercase hex SHA-256 digest.
-func IsValidSHA256(s string) bool {
-	if len(s) != 64 {
-		return false
-	}
-	for i := range len(s) {
-		c := s[i]
-		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
-			return false
-		}
-	}
-	return true
-}
+func IsValidSHA256(s string) bool { return evalBoolF5(specw5.TryIsValidSha256, s, 64) }
 
 // IsValidID reports whether s is a bounded non-empty ASCII identifier with no
 // whitespace or control characters.
-func IsValidID(s string) bool {
-	if len(s) == 0 || len(s) > MaxIDLen {
-		return false
-	}
-	for i := range len(s) {
-		c := s[i]
-		isAlnum := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
-		if i == 0 {
-			if !isAlnum {
-				return false
-			}
-			continue
-		}
-		switch c {
-		case '.', '_', '-', ':', '/':
-		default:
-			if !isAlnum {
-				return false
-			}
-		}
-	}
-	return true
-}
+func IsValidID(s string) bool { return evalBoolF5(specw5.TryIsValidId, s, MaxIDLen) }
 
 // IsValidLabel reports whether s is a bounded single-line printable ASCII label
 // suitable for short metadata (not free-form transcripts or JSON blobs).
-func IsValidLabel(s string) bool {
-	if len(s) == 0 || len(s) > MaxLabelLen {
-		return false
-	}
-	for i := range len(s) {
-		c := s[i]
-		if c < 0x20 || c > 0x7e {
-			return false
-		}
-	}
-	return true
-}
+func IsValidLabel(s string) bool { return evalBoolF5(specw5.TryIsValidLabel, s, MaxLabelLen) }

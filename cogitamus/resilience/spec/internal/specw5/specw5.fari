@@ -1,0 +1,920 @@
+fari 5
+export application specw5
+
+profile
+  name "catena_resilience_specw5"
+  max_loop_steps 4194304
+  max_alloc_bytes 67108864
+  max_call_depth 64
+  allow_float64 false
+end
+
+export record SplitPosOut
+  ok: Bool
+  horizontal: Utf8<0, 16>
+  vertical: Utf8<0, 16>
+end
+
+export record BudgetsF5
+  max_observations: Int64
+  max_frames_per_observation: Int64
+  max_probes: Int64
+  max_slots: Int64
+  max_challenge_rounds: Int64
+  max_challenges_per_check: Int64
+  max_source_refs: Int64
+  max_evidence_ids: Int64
+  max_citations: Int64
+  max_support_sets: Int64
+  max_calls: Int64
+  max_input_tokens: Int64
+  max_output_tokens: Int64
+  max_peer_bytes: Int64
+  max_retries: Int64
+  max_deadline_ms: Int64
+  max_memory_slots: Int64
+end
+
+export record EdgeF5
+  from: Utf8<0, 8>
+  from_too_long: Bool
+  from_valid_utf8: Bool
+  to: Utf8<0, 8>
+  to_too_long: Bool
+  to_valid_utf8: Bool
+end
+
+export record EdgeCheckOut
+  ok: Bool
+  err_code: Int64
+  bad_index: Int64
+end
+
+export record UnknownsF5
+  object: Bool
+  color: Bool
+  horizontal: Bool
+  vertical: Bool
+  action: Bool
+end
+
+export record ObsNodeF5
+  root_id: Int64
+  parent_indices: Seq<Int64, 0, 8>
+  obs_valid: Bool
+end
+
+export record DerivedRootsOut
+  ok: Bool
+  err_code: Int64
+  err_node_idx: Int64
+  err_ref_pos: Int64
+  root_mask: UInt64
+end
+
+record DfsFrame
+  node_idx: Int64
+  next_parent: Int64
+  acc_mask: UInt64
+end
+
+export pure fn is_valid_object(v: Utf8<0, 32>, too_long: Bool, valid_utf8: Bool) -> Bool
+  if !valid_utf8 || too_long || v.byte_len() == 0u64 then
+    return false
+  end
+  if v == "unknown" || v == "person" || v == "hand" || v == "face" || v == "shirt" || v == "hat" || v == "glasses" || v == "watch" || v == "ring" || v == "shoe" then
+    return true
+  end
+  if v == "bag" || v == "backpack" || v == "wallet" || v == "phone" || v == "tablet" || v == "laptop" || v == "monitor" || v == "keyboard" || v == "mouse" || v == "headphones" then
+    return true
+  end
+  if v == "microphone" || v == "speaker" || v == "remote" || v == "camera" || v == "cable" || v == "charger" || v == "controller" || v == "cup" || v == "mug" || v == "glass" then
+    return true
+  end
+  if v == "bottle" || v == "can" || v == "bowl" || v == "plate" || v == "spoon" || v == "fork" || v == "knife" || v == "apple" || v == "banana" || v == "orange" then
+    return true
+  end
+  if v == "fruit" || v == "food" || v == "box" || v == "book" || v == "notebook" || v == "paper" || v == "pen" || v == "pencil" || v == "card" || v == "keys" then
+    return true
+  end
+  if v == "plant" || v == "flower" || v == "chair" || v == "desk" || v == "table" || v == "couch" || v == "door" || v == "window" || v == "lamp" || v == "clock" then
+    return true
+  end
+  if v == "screen" || v == "toy" || v == "ball" || v == "tool" || v == "guitar" || v == "dog" || v == "cat" || v == "animal" || v == "car" || v == "bicycle" then
+    return true
+  end
+  v == "wall" || v == "floor" || v == "ceiling" || v == "room" || v == "background"
+end
+
+export pure fn is_valid_color(v: Utf8<0, 32>, too_long: Bool, valid_utf8: Bool) -> Bool
+  if !valid_utf8 || too_long || v.byte_len() == 0u64 then
+    return false
+  end
+  if v == "unknown" || v == "black" || v == "white" || v == "gray" || v == "red" || v == "orange" || v == "yellow" || v == "green" || v == "blue" then
+    return true
+  end
+  v == "purple" || v == "pink" || v == "brown" || v == "beige" || v == "teal" || v == "silver" || v == "gold" || v == "transparent" || v == "multicolor"
+end
+
+export pure fn is_valid_horizontal(v: Utf8<0, 16>, too_long: Bool, valid_utf8: Bool) -> Bool
+  !too_long && valid_utf8 && (v == "unknown" || v == "left" || v == "center" || v == "right")
+end
+
+export pure fn is_valid_vertical(v: Utf8<0, 16>, too_long: Bool, valid_utf8: Bool) -> Bool
+  !too_long && valid_utf8 && (v == "unknown" || v == "top" || v == "center" || v == "bottom")
+end
+
+export pure fn is_valid_position(v: Utf8<0, 16>, too_long: Bool, valid_utf8: Bool) -> Bool
+  !too_long && valid_utf8 && (v == "unknown" || v == "left" || v == "right" || v == "center" || v == "top" || v == "bottom")
+end
+
+export pure fn is_valid_action(v: Utf8<0, 16>, too_long: Bool, valid_utf8: Bool) -> Bool
+  !too_long && valid_utf8 && (v == "unknown" || v == "still" || v == "held" || v == "moving" || v == "raised" || v == "lowered" || v == "open" || v == "closed")
+end
+
+export pure fn is_valid_boolean(v: Utf8<0, 16>, too_long: Bool, valid_utf8: Bool) -> Bool
+  !too_long && valid_utf8 && (v == "unknown" || v == "yes" || v == "no")
+end
+
+pure fn is_pos_u32(v: Utf8<0, 32>) -> Bool
+  v == "unknown" || v == "left" || v == "right" || v == "center" || v == "top" || v == "bottom"
+end
+
+pure fn is_act_u32(v: Utf8<0, 32>) -> Bool
+  v == "unknown" || v == "still" || v == "held" || v == "moving" || v == "raised" || v == "lowered" || v == "open" || v == "closed"
+end
+
+pure fn is_bool_u32(v: Utf8<0, 32>) -> Bool
+  v == "unknown" || v == "yes" || v == "no"
+end
+
+export pure fn is_valid_answer(v: Utf8<0, 32>, too_long: Bool, valid_utf8: Bool) -> Bool
+  if !valid_utf8 || too_long || v.byte_len() == 0u64 then
+    return false
+  end
+  is_valid_object(v, false, true) || is_valid_color(v, false, true) || is_pos_u32(v) || is_act_u32(v) || is_bool_u32(v)
+end
+
+export pure fn split_position(pos: Utf8<0, 16>, too_long: Bool, valid_utf8: Bool) -> SplitPosOut
+  if !valid_utf8 || too_long then
+    return SplitPosOut { ok: false, horizontal: "", vertical: "" }
+  end
+  if pos == "" || pos == "unknown" then
+    return SplitPosOut { ok: true, horizontal: "unknown", vertical: "unknown" }
+  end
+  if pos == "left" || pos == "right" || pos == "center" then
+    return SplitPosOut { ok: true, horizontal: pos, vertical: "unknown" }
+  end
+  if pos == "top" || pos == "bottom" then
+    return SplitPosOut { ok: true, horizontal: "unknown", vertical: pos }
+  end
+  SplitPosOut { ok: false, horizontal: "", vertical: "" }
+end
+
+export pure fn is_valid_estimate_field(v: Utf8<0, 16>, too_long: Bool, valid_utf8: Bool) -> Bool
+  !too_long && valid_utf8 && (v == "object" || v == "color" || v == "horizontal" || v == "vertical" || v == "action")
+end
+
+export pure fn validate_scene_field(
+  field: Utf8<0, 16>, field_tl: Bool, field_vu: Bool,
+  val: Utf8<0, 32>, val_tl: Bool, val_vu: Bool
+) -> Int64
+  if !field_vu || field_tl then
+    return 6i64
+  end
+  if field == "object" then
+    return if is_valid_object(val, val_tl, val_vu) then 0i64 else 1i64 end
+  end
+  if field == "color" then
+    return if is_valid_color(val, val_tl, val_vu) then 0i64 else 2i64 end
+  end
+  if field == "horizontal" then
+    return if !val_tl && val_vu && (val == "unknown" || val == "left" || val == "center" || val == "right") then 0i64 else 3i64 end
+  end
+  if field == "vertical" then
+    return if !val_tl && val_vu && (val == "unknown" || val == "top" || val == "center" || val == "bottom") then 0i64 else 4i64 end
+  end
+  if field == "action" then
+    return if !val_tl && val_vu && is_act_u32(val) then 0i64 else 5i64 end
+  end
+  6i64
+end
+
+export pure fn is_valid_world_split(v: Utf8<0, 32>, too_long: Bool, valid_utf8: Bool) -> Bool
+  !too_long && valid_utf8 && (v == "development" || v == "practice" || v == "selection" || v == "confirmation" || v == "replication")
+end
+
+export pure fn is_valid_execution_mode(v: Utf8<0, 32>, too_long: Bool, valid_utf8: Bool) -> Bool
+  !too_long && valid_utf8 && (v == "replay" || v == "counterfactual_replay" || v == "live_trial")
+end
+
+export pure fn is_valid_review_mode(v: Utf8<0, 16>, too_long: Bool, valid_utf8: Bool) -> Bool
+  !too_long && valid_utf8 && (v == "private" || v == "overlapping")
+end
+
+export pure fn is_valid_noise_regime(v: Utf8<0, 16>, too_long: Bool, valid_utf8: Bool) -> Bool
+  !too_long && valid_utf8 && (v == "clean" || v == "independent" || v == "shared")
+end
+
+export pure fn is_valid_workload_kind(v: Utf8<0, 16>, too_long: Bool, valid_utf8: Bool) -> Bool
+  !too_long && valid_utf8 && (v == "scene" || v == "books" || v == "vinyl" || v == "runtime")
+end
+
+export pure fn is_valid_switch_role(v: Utf8<0, 8>, too_long: Bool, valid_utf8: Bool) -> Bool
+  !too_long && valid_utf8 && (v == "D" || v == "N" || v == "L" || v == "C")
+end
+
+export pure fn is_neighborhood_slot(v: Utf8<0, 16>, too_long: Bool, valid_utf8: Bool) -> Bool
+  !too_long && valid_utf8 && (v == "P" || v == "A" || v == "D" || v == "N" || v == "L" || v == "C")
+end
+
+export pure fn is_valid_slot_id(v: Utf8<0, 16>, too_long: Bool, valid_utf8: Bool) -> Bool
+  if is_neighborhood_slot(v, too_long, valid_utf8) then
+    return true
+  end
+  !too_long && valid_utf8 && (v == "host" || v == "resolver" || v == "reader" || v == "memoria")
+end
+
+export pure fn is_valid_estimate_role(v: Utf8<0, 16>, too_long: Bool, valid_utf8: Bool) -> Bool
+  !too_long && valid_utf8 && (v == "primary" || v == "alternate" || v == "resolver")
+end
+
+export pure fn is_valid_estimate_status(v: Utf8<0, 16>, too_long: Bool, valid_utf8: Bool) -> Bool
+  !too_long && valid_utf8 && (v == "tentative" || v == "resolved" || v == "retracted" || v == "abstained")
+end
+
+export pure fn is_valid_observation_status(v: Utf8<0, 16>, too_long: Bool, valid_utf8: Bool) -> Bool
+  !too_long && valid_utf8 && (v == "available" || v == "missing" || v == "expired")
+end
+
+export pure fn is_valid_challenge_reason(v: Utf8<0, 32>, too_long: Bool, valid_utf8: Bool) -> Bool
+  if !valid_utf8 || too_long then
+    return false
+  end
+  if v == "missing_dependency" || v == "axis_mismatch" || v == "lineage_break" || v == "subject_mismatch" || v == "stale_reference" || v == "corroborated_depth" then
+    return true
+  end
+  if v == "transient_outlier" || v == "sustained_change" || v == "flicker_repair" || v == "unreliable_window" || v == "corroboration" || v == "peer_contradiction" then
+    return true
+  end
+  v == "shared_origin_echo" || v == "mirrored_frame" || v == "rival_explanation" || v == "referent_shift" || v == "reversed_order" || v == "unresolved_rival"
+end
+
+export pure fn is_failure_or_timeout(v: Utf8<0, 32>, too_long: Bool, valid_utf8: Bool) -> Bool
+  !too_long && valid_utf8 && (v == "timeout" || v == "unavailable" || v == "malformed")
+end
+
+export pure fn is_valid_abstention_reason(v: Utf8<0, 32>, too_long: Bool, valid_utf8: Bool) -> Bool
+  if is_failure_or_timeout(v, too_long, valid_utf8) then
+    return true
+  end
+  !too_long && valid_utf8 && (v == "insufficient_evidence" || v == "conflicting_evidence" || v == "missing_source" || v == "not_observed" || v == "stale_evidence" || v == "unauthorized_scope")
+end
+
+export pure fn is_valid_receipt_status(v: Utf8<0, 16>, too_long: Bool, valid_utf8: Bool) -> Bool
+  !too_long && valid_utf8 && (v == "ok" || v == "abstained" || v == "expired" || v == "failed" || v == "offline" || v == "suppressed" || v == "retracted")
+end
+
+export pure fn is_valid_origin_kind(v: Utf8<0, 16>, too_long: Bool, valid_utf8: Bool) -> Bool
+  !too_long && valid_utf8 && (v == "live" || v == "archived" || v == "synthetic" || v == "deterministic")
+end
+
+export pure fn is_valid_failure_category(v: Utf8<0, 32>, too_long: Bool, valid_utf8: Bool) -> Bool
+  !too_long && valid_utf8 && (v == "none" || v == "never_observed" || v == "incorrect_field" || v == "missed_retrieval" || v == "failed_join" || v == "late_answer" || v == "false_answer" || v == "abstention_correct")
+end
+
+export pure fn is_valid_sha256(s: Utf8<0, 64>, too_long: Bool, valid_utf8: Bool) -> Bool
+  if !valid_utf8 || too_long || s.byte_len() != 64u64 || s.scalar_len() != 64u64 then
+    return false
+  end
+  repeat max_iters 65 with i: UInt64 = 0u64
+    if i >= 64u64 then
+      break true
+    end
+    let c: UInt32 = s.scalar_at(i).unwrap_or(0u32)
+    if !((c >= 0x30u32 && c <= 0x39u32) || (c >= 0x61u32 && c <= 0x66u32)) then
+      break false
+    end
+    continue(i + 1u64)
+  end
+end
+
+pure fn is_ascii_alnum(c: UInt32) -> Bool
+  (c >= 0x61u32 && c <= 0x7Au32) || (c >= 0x41u32 && c <= 0x5Au32) || (c >= 0x30u32 && c <= 0x39u32)
+end
+
+export pure fn is_valid_id(s: Utf8<0, 128>, too_long: Bool, valid_utf8: Bool) -> Bool
+  if !valid_utf8 || too_long then
+    return false
+  end
+  let blen: UInt64 = s.byte_len()
+  let slen: UInt64 = s.scalar_len()
+  if blen == 0u64 || blen > 128u64 || blen != slen then
+    return false
+  end
+  repeat max_iters 129 with i: UInt64 = 0u64
+    if i >= slen then
+      break true
+    end
+    let c: UInt32 = s.scalar_at(i).unwrap_or(0u32)
+    let alnum: Bool = is_ascii_alnum(c)
+    if i == 0u64 && !alnum then
+      break false
+    end
+    if i > 0u64 && !alnum && c != 0x2Eu32 && c != 0x5Fu32 && c != 0x2Du32 && c != 0x3Au32 && c != 0x2Fu32 then
+      break false
+    end
+    continue(i + 1u64)
+  end
+end
+
+export pure fn is_valid_label(s: Utf8<0, 160>, too_long: Bool, valid_utf8: Bool) -> Bool
+  if !valid_utf8 || too_long then
+    return false
+  end
+  let blen: UInt64 = s.byte_len()
+  let slen: UInt64 = s.scalar_len()
+  if blen == 0u64 || blen > 160u64 || blen != slen then
+    return false
+  end
+  repeat max_iters 161 with i: UInt64 = 0u64
+    if i >= slen then
+      break true
+    end
+    let c: UInt32 = s.scalar_at(i).unwrap_or(0u32)
+    if c < 0x20u32 || c > 0x7Eu32 then
+      break false
+    end
+    continue(i + 1u64)
+  end
+end
+
+pure fn lower_marker_scalar(c: UInt32) -> UInt32
+  if c >= 0x41u32 && c <= 0x5Au32 then
+    return c + 32u32
+  end
+  if c == 0x212Au32 then
+    return 0x6Bu32
+  end
+  c
+end
+
+pure fn match_lit_at(s: Utf8<0, 256>, start: UInt64, slen: UInt64, lit: Utf8<0, 16>) -> Bool
+  let mlen: UInt64 = lit.scalar_len()
+  if start + mlen > slen then
+    return false
+  end
+  repeat max_iters 17 with j: UInt64 = 0u64
+    if j >= mlen then
+      break true
+    end
+    let a: UInt32 = lower_marker_scalar(s.scalar_at(start + j).unwrap_or(0u32))
+    let b: UInt32 = lit.scalar_at(j).unwrap_or(0u32)
+    if a != b then
+      break false
+    end
+    continue(j + 1u64)
+  end
+end
+
+export pure fn contains_hidden_marker_chunk(s: Utf8<0, 256>) -> Bool
+  let slen: UInt64 = s.scalar_len()
+  if slen < 10u64 then
+    return false
+  end
+  repeat max_iters 257 with i: UInt64 = 0u64
+    if i + 10u64 > slen then
+      break false
+    end
+    if match_lit_at(s, i, slen, "hidden_cause") || match_lit_at(s, i, slen, "common_cause") || match_lit_at(s, i, slen, "fault_truth") || match_lit_at(s, i, slen, "answer_key") || match_lit_at(s, i, slen, "ground_truth") || match_lit_at(s, i, slen, "sealed_key") then
+      break true
+    end
+    continue(i + 1u64)
+  end
+end
+
+export pure fn validate_budgets(b: BudgetsF5) -> Result<Unit, Int64>
+  if b.max_observations <= 0i64 || b.max_frames_per_observation <= 0i64 || b.max_probes <= 0i64 || b.max_slots <= 0i64 || b.max_challenge_rounds <= 0i64 || b.max_challenges_per_check <= 0i64 || b.max_source_refs <= 0i64 || b.max_evidence_ids <= 0i64 || b.max_citations <= 0i64 || b.max_support_sets <= 0i64 || b.max_calls <= 0i64 || b.max_input_tokens <= 0i64 || b.max_output_tokens <= 0i64 || b.max_peer_bytes <= 0i64 || b.max_retries < 0i64 || b.max_deadline_ms <= 0i64 || b.max_memory_slots <= 0i64 then
+    return Err(1i64)
+  end
+  Ok(())
+end
+
+export pure fn budgets_within(b: BudgetsF5, cap: BudgetsF5) -> Result<Unit, Int64>
+  validate_budgets(b)?
+  if b.max_observations > cap.max_observations || b.max_frames_per_observation > cap.max_frames_per_observation || b.max_probes > cap.max_probes || b.max_slots > cap.max_slots || b.max_challenge_rounds > cap.max_challenge_rounds || b.max_challenges_per_check > cap.max_challenges_per_check || b.max_source_refs > cap.max_source_refs || b.max_evidence_ids > cap.max_evidence_ids || b.max_citations > cap.max_citations || b.max_support_sets > cap.max_support_sets || b.max_calls > cap.max_calls || b.max_input_tokens > cap.max_input_tokens || b.max_output_tokens > cap.max_output_tokens || b.max_peer_bytes > cap.max_peer_bytes || b.max_retries > cap.max_retries || b.max_deadline_ms > cap.max_deadline_ms || b.max_memory_slots > cap.max_memory_slots then
+    return Err(2i64)
+  end
+  Ok(())
+end
+
+export pure fn control_mask_has(depth: Bool, noise: Bool, lateral: Bool, three_sixty: Bool, role: Utf8<0, 8>, too_long: Bool, valid_utf8: Bool) -> Bool
+  if !valid_utf8 || too_long then
+    return false
+  end
+  if role == "D" then
+    return depth
+  end
+  if role == "N" then
+    return noise
+  end
+  if role == "L" then
+    return lateral
+  end
+  if role == "C" then
+    return three_sixty
+  end
+  false
+end
+
+export pure fn control_mask_code(depth: Bool, noise: Bool, lateral: Bool, three_sixty: Bool) -> Utf8<0, 8>
+  let bits: Int64 = (if depth then 8i64 else 0i64 end) + (if noise then 4i64 else 0i64 end) + (if lateral then 2i64 else 0i64 end) + (if three_sixty then 1i64 else 0i64 end)
+  match bits
+    0i64 -> "none"
+    1i64 -> "C"
+    2i64 -> "L"
+    3i64 -> "LC"
+    4i64 -> "N"
+    5i64 -> "NC"
+    6i64 -> "NL"
+    7i64 -> "NLC"
+    8i64 -> "D"
+    9i64 -> "DC"
+    10i64 -> "DL"
+    11i64 -> "DLC"
+    12i64 -> "DN"
+    13i64 -> "DNC"
+    14i64 -> "DNL"
+    _ -> "DNLC"
+  end
+end
+
+export pure fn validate_challenge_edge(from: Utf8<0, 8>, from_tl: Bool, from_vu: Bool, to: Utf8<0, 8>, to_tl: Bool, to_vu: Bool) -> Bool
+  is_valid_switch_role(from, from_tl, from_vu) && is_valid_switch_role(to, to_tl, to_vu) && from != to
+end
+
+pure fn role_bit(r: Utf8<0, 8>) -> UInt64
+  if r == "D" then
+    return 0u64
+  end
+  if r == "N" then
+    return 1u64
+  end
+  if r == "L" then
+    return 2u64
+  end
+  3u64
+end
+
+export pure fn validate_challenge_edges(
+  edges: Seq<EdgeF5, 0, 12>,
+  edge_count: Int64,
+  depth: Bool, noise: Bool, lateral: Bool, three_sixty: Bool,
+  mode: Utf8<0, 16>, mode_tl: Bool, mode_vu: Bool
+) -> EdgeCheckOut
+  if !mode_tl && mode_vu && mode == "private" && edge_count > 0i64 then
+    return EdgeCheckOut { ok: false, err_code: 1i64, bad_index: -1i64 }
+  end
+  if edge_count > 12i64 then
+    return EdgeCheckOut { ok: false, err_code: 2i64, bad_index: -1i64 }
+  end
+  let n: UInt64 = edges.len()
+  let zero_edge: EdgeF5 = EdgeF5 { from: "", from_too_long: false, from_valid_utf8: true, to: "", to_too_long: false, to_valid_utf8: true }
+  repeat max_iters 13 with i: UInt64 = 0u64, seen_mask: UInt64 = 0u64
+    if i >= n then
+      break EdgeCheckOut { ok: true, err_code: 0i64, bad_index: -1i64 }
+    end
+    let e: EdgeF5 = edges.get(i).unwrap_or(zero_edge)
+    if !validate_challenge_edge(e.from, e.from_too_long, e.from_valid_utf8, e.to, e.to_too_long, e.to_valid_utf8) then
+      break EdgeCheckOut { ok: false, err_code: 3i64, bad_index: i as Int64 }
+    end
+    if !control_mask_has(depth, noise, lateral, three_sixty, e.from, e.from_too_long, e.from_valid_utf8) || !control_mask_has(depth, noise, lateral, three_sixty, e.to, e.to_too_long, e.to_valid_utf8) then
+      break EdgeCheckOut { ok: false, err_code: 4i64, bad_index: i as Int64 }
+    end
+    let bit: UInt64 = (role_bit(e.from) * 4u64) + role_bit(e.to)
+    let mask_bit: UInt64 = 1u64 << bit
+    if (seen_mask & mask_bit) != 0u64 then
+      break EdgeCheckOut { ok: false, err_code: 5i64, bad_index: i as Int64 }
+    end
+    continue(i + 1u64, seen_mask | mask_bit)
+  end
+end
+
+export pure fn validate_cost_ledger(calls: Int64, in_tok: Int64, out_tok: Int64, ev_reads: Int64, peer_bytes: Int64, retries: Int64) -> Result<Unit, Int64>
+  if calls < 0i64 || in_tok < 0i64 || out_tok < 0i64 || ev_reads < 0i64 || peer_bytes < 0i64 || retries < 0i64 then
+    return Err(1i64)
+  end
+  if calls > 64i64 || in_tok > 4096i64 || out_tok > 1024i64 || ev_reads > 16i64 || peer_bytes > 4096i64 || retries > 0i64 then
+    return Err(2i64)
+  end
+  Ok(())
+end
+
+export pure fn expected_unknowns(obj_unk: Bool, col_unk: Bool, hor_unk: Bool, ver_unk: Bool, act_unk: Bool) -> UnknownsF5
+  UnknownsF5 { object: obj_unk, color: col_unk, horizontal: hor_unk, vertical: ver_unk, action: act_unk }
+end
+
+export pure fn view_answer_on_time(completion_time: Int64, deadline_ts: Int64) -> Bool
+  completion_time >= 0i64 && deadline_ts > 0i64 && completion_time <= deadline_ts
+end
+
+export pure fn validate_view_answer_rules(
+  retrieved_bytes: Int64, completion_time: Int64, deadline_ts: Int64,
+  answer: Utf8<0, 32>, ans_tl: Bool, ans_vu: Bool,
+  reason: Utf8<0, 32>, rsn_tl: Bool, rsn_vu: Bool
+) -> Result<Unit, Int64>
+  if retrieved_bytes < 0i64 || completion_time < 0i64 || deadline_ts <= 0i64 then
+    return Err(1i64)
+  end
+  let reason_empty: Bool = !rsn_tl && rsn_vu && reason.byte_len() == 0u64
+  if reason_empty then
+    if !is_valid_answer(answer, ans_tl, ans_vu) || (!ans_tl && ans_vu && answer == "unknown") then
+      return Err(2i64)
+    end
+    return Ok(())
+  end
+  if !is_valid_abstention_reason(reason, rsn_tl, rsn_vu) then
+    return Err(3i64)
+  end
+  if is_failure_or_timeout(reason, rsn_tl, rsn_vu) then
+    if !(!ans_tl && ans_vu && (answer == "" || answer == "unknown")) then
+      return Err(4i64)
+    end
+    return Ok(())
+  end
+  if !(!ans_tl && ans_vu && answer == "unknown") then
+    return Err(5i64)
+  end
+  Ok(())
+end
+
+export pure fn validate_estimate_rules(
+  turn: Int64, event_time: Int64, role_ok: Bool, status_ok: Bool,
+  scene_ok: Bool, unknowns_match: Bool, refs_ok: Bool, any_known: Bool, source_ref_count: Int64
+) -> Result<Unit, Int64>
+  if turn < 1i64 || turn > 8i64 then
+    return Err(1i64)
+  end
+  if event_time < 0i64 then
+    return Err(2i64)
+  end
+  if !role_ok || !status_ok then
+    return Err(3i64)
+  end
+  if !scene_ok then
+    return Err(10i64)
+  end
+  if !unknowns_match then
+    return Err(4i64)
+  end
+  if !refs_ok then
+    return Err(11i64)
+  end
+  if any_known && source_ref_count == 0i64 then
+    return Err(5i64)
+  end
+  Ok(())
+end
+
+export pure fn validate_challenge_rules(
+  source_ok: Bool, field_ok: Bool, reason_ok: Bool,
+  values_ok: Bool, proposed_eq_rival: Bool, refs_ok: Bool, refs_overlap: Bool,
+  remaining_rounds: Int64, reply_deadline: Int64
+) -> Result<Unit, Int64>
+  if !source_ok || !field_ok || !reason_ok then
+    return Err(1i64)
+  end
+  if !values_ok then
+    return Err(10i64)
+  end
+  if proposed_eq_rival then
+    return Err(2i64)
+  end
+  if !refs_ok then
+    return Err(11i64)
+  end
+  if refs_overlap then
+    return Err(3i64)
+  end
+  if remaining_rounds < 0i64 || remaining_rounds > 1i64 then
+    return Err(4i64)
+  end
+  if reply_deadline <= 0i64 then
+    return Err(5i64)
+  end
+  Ok(())
+end
+
+export pure fn validate_receipt_rules(
+  schema_ok: Bool, ids_ok: Bool, parent_nonempty: Bool, parent_valid: Bool, parent_eq_event: Bool,
+  slot_ok: Bool, status_ok: Bool, origin_ok: Bool,
+  generation: UInt64, logical_time: Int64, observed_time_ms: Int64,
+  cost_ok: Bool, policy_sha_ok: Bool, input_sha_ok: Bool, output_empty: Bool, output_sha_ok: Bool,
+  status: Utf8<0, 16>, status_tl: Bool, status_vu: Bool
+) -> Result<Unit, Int64>
+  if !schema_ok then
+    return Err(1i64)
+  end
+  if !ids_ok then
+    return Err(10i64)
+  end
+  if parent_nonempty && (!parent_valid || parent_eq_event) then
+    return Err(2i64)
+  end
+  if !slot_ok || !status_ok || !origin_ok then
+    return Err(3i64)
+  end
+  if generation < 1u64 then
+    return Err(4i64)
+  end
+  if logical_time < 0i64 || observed_time_ms < 0i64 then
+    return Err(5i64)
+  end
+  if !cost_ok then
+    return Err(11i64)
+  end
+  if !policy_sha_ok || !input_sha_ok then
+    return Err(6i64)
+  end
+  let needs_output: Bool = !status_tl && status_vu && (status == "ok" || status == "abstained" || status == "retracted")
+  if needs_output then
+    if !output_sha_ok then
+      return Err(7i64)
+    end
+  else
+    if !output_empty && !output_sha_ok then
+      return Err(8i64)
+    end
+  end
+  Ok(())
+end
+
+export pure fn validate_corrupted_fields(fields: Seq<Utf8<0, 16>, 0, 5>, count: Int64, bad_utf8_idx: Int64) -> EdgeCheckOut
+  if count == 0i64 || count > 5i64 then
+    return EdgeCheckOut { ok: false, err_code: 1i64, bad_index: -1i64 }
+  end
+  let n: UInt64 = fields.len()
+  repeat max_iters 6 with i: UInt64 = 0u64, seen_mask: UInt64 = 0u64
+    if i >= n then
+      break EdgeCheckOut { ok: true, err_code: 0i64, bad_index: -1i64 }
+    end
+    if bad_utf8_idx == (i as Int64) then
+      break EdgeCheckOut { ok: false, err_code: 2i64, bad_index: i as Int64 }
+    end
+    let f: Utf8<0, 16> = fields.get(i).unwrap_or("")
+    let fbit: UInt64 = if f == "object" then 1u64 else if f == "color" then 2u64 else if f == "horizontal" then 4u64 else if f == "vertical" then 8u64 else if f == "action" then 16u64 else 0u64 end end end end end
+    if fbit == 0u64 then
+      break EdgeCheckOut { ok: false, err_code: 2i64, bad_index: i as Int64 }
+    end
+    if (seen_mask & fbit) != 0u64 then
+      break EdgeCheckOut { ok: false, err_code: 3i64, bad_index: i as Int64 }
+    end
+    continue(i + 1u64, seen_mask | fbit)
+  end
+end
+
+export pure fn validate_resolution_rules(
+  schema_ok: Bool, ids_ok: Bool, split_ok: Bool,
+  expected_ok: Bool, expected_is_unknown: Bool, answerable_intact: Bool,
+  support_set_count: Int64, support_sets_valid: Bool, sealed_at: Int64
+) -> Result<Unit, Int64>
+  if !schema_ok then
+    return Err(1i64)
+  end
+  if !ids_ok then
+    return Err(2i64)
+  end
+  if !split_ok then
+    return Err(3i64)
+  end
+  if !expected_ok then
+    return Err(4i64)
+  end
+  if !answerable_intact then
+    if !expected_is_unknown then
+      return Err(5i64)
+    end
+    if support_set_count != 0i64 then
+      return Err(6i64)
+    end
+  else
+    if expected_is_unknown then
+      return Err(7i64)
+    end
+    if support_set_count == 0i64 || support_set_count > 8i64 then
+      return Err(8i64)
+    end
+    if !support_sets_valid then
+      return Err(10i64)
+    end
+  end
+  if sealed_at < 0i64 then
+    return Err(9i64)
+  end
+  Ok(())
+end
+
+export pure fn validate_practice_outcome_rules(
+  schema_ok: Bool, ids_ok: Bool, is_practice_split: Bool, verified: Bool,
+  receipt_sha_ok: Bool, review_ok: Bool, failure_ok: Bool, edges_ok: Bool,
+  useful: Bool, correct: Bool, supported: Bool, on_time: Bool, abstained: Bool, failure_is_none: Bool,
+  scope_ok: Bool, recorded_at: Int64
+) -> Result<Unit, Int64>
+  if !schema_ok then
+    return Err(1i64)
+  end
+  if !ids_ok then
+    return Err(2i64)
+  end
+  if !is_practice_split then
+    return Err(3i64)
+  end
+  if !verified then
+    return Err(4i64)
+  end
+  if !receipt_sha_ok then
+    return Err(5i64)
+  end
+  if !review_ok || !failure_ok then
+    return Err(6i64)
+  end
+  if !edges_ok then
+    return Err(10i64)
+  end
+  if useful && (!correct || !supported || !on_time || abstained || !failure_is_none) then
+    return Err(7i64)
+  end
+  if !scope_ok then
+    return Err(8i64)
+  end
+  if recorded_at < 0i64 then
+    return Err(9i64)
+  end
+  Ok(())
+end
+
+export pure fn validate_manifest_rules(
+  schema_ok: Bool, version_ok: Bool, base_rev_ok: Bool,
+  hist_schema_ok: Bool, hist_path_ok: Bool, hist_sha_ok: Bool, hist_file_count: Int64, hist_sources_count: Int64,
+  models_count: Int64, split_ownership_count: Int64, event_order_ok: Bool, time_units_ok: Bool,
+  boundary_ok: Bool
+) -> Result<Unit, Int64>
+  if !schema_ok then
+    return Err(1i64)
+  end
+  if !version_ok then
+    return Err(2i64)
+  end
+  if !base_rev_ok then
+    return Err(3i64)
+  end
+  if !hist_schema_ok || !hist_path_ok || !hist_sha_ok || hist_file_count <= 0i64 || hist_sources_count == 0i64 || hist_sources_count > 18i64 then
+    return Err(4i64)
+  end
+  if models_count == 0i64 || models_count > 18i64 || split_ownership_count != 5i64 then
+    return Err(5i64)
+  end
+  if !event_order_ok then
+    return Err(6i64)
+  end
+  if !time_units_ok then
+    return Err(7i64)
+  end
+  if !boundary_ok then
+    return Err(8i64)
+  end
+  Ok(())
+end
+
+export pure fn derive_roots_graph(
+  nodes: Seq<ObsNodeF5, 0, 64>,
+  ref_indices: Seq<Int64, 0, 64>
+) -> DerivedRootsOut
+  let n_refs: Int64 = ref_indices.len() as Int64
+  if n_refs == 0i64 then
+    return DerivedRootsOut { ok: false, err_code: 1i64, err_node_idx: -1i64, err_ref_pos: -1i64, root_mask: 0u64 }
+  end
+  let n_nodes: Int64 = nodes.len() as Int64
+  let zero_node: ObsNodeF5 = ObsNodeF5 { root_id: 0i64, parent_indices: [], obs_valid: false }
+  let zero_frame: DfsFrame = DfsFrame { node_idx: -1i64, next_parent: 0i64, acc_mask: 0u64 }
+  let empty_stack: Seq<DfsFrame, 0, 65> = []
+  let init_state: Map<Int64, Int64, 64> = map_new<Int64, Int64, 64>()
+  let init_memo: Map<Int64, UInt64, 64> = map_new<Int64, UInt64, 64>()
+  repeat max_iters 2048 with ref_pos: Int64 = 0i64, stack: Seq<DfsFrame, 0, 65> = empty_stack, state: Map<Int64, Int64, 64> = init_state, memo: Map<Int64, UInt64, 64> = init_memo, out_mask: UInt64 = 0u64
+    let cur_ref: Int64 = ref_pos
+    let cur_stk: Seq<DfsFrame, 0, 65> = stack
+    let cur_st: Map<Int64, Int64, 64> = state
+    let cur_mm: Map<Int64, UInt64, 64> = memo
+    let cur_out: UInt64 = out_mask
+    let slen: Int64 = cur_stk.len() as Int64
+    if slen == 0i64 then
+      if cur_ref >= n_refs then
+        break DerivedRootsOut { ok: true, err_code: 0i64, err_node_idx: -1i64, err_ref_pos: -1i64, root_mask: cur_out }
+      end
+      let ridx: Int64 = ref_indices.get(cur_ref as UInt64).unwrap_or(-2i64)
+      if ridx == -2i64 then
+        break DerivedRootsOut { ok: false, err_code: 7i64, err_node_idx: -1i64, err_ref_pos: cur_ref, root_mask: 0u64 }
+      end
+      if ridx < 0i64 || ridx >= n_nodes then
+        break DerivedRootsOut { ok: false, err_code: 1i64, err_node_idx: -1i64, err_ref_pos: cur_ref, root_mask: 0u64 }
+      end
+      let st: Int64 = cur_st.get(ridx).unwrap_or(0i64)
+      if st == 2i64 then
+        let rm: UInt64 = cur_mm.get(ridx).unwrap_or(0u64)
+        continue(cur_ref + 1i64, cur_stk, cur_st, cur_mm, cur_out | rm)
+      end
+      let nd: ObsNodeF5 = nodes.get(ridx as UInt64).unwrap_or(zero_node)
+      if nd.root_id <= 0i64 || nd.root_id > 64i64 then
+        break DerivedRootsOut { ok: false, err_code: 3i64, err_node_idx: ridx, err_ref_pos: cur_ref, root_mask: 0u64 }
+      end
+      if !nd.obs_valid then
+        break DerivedRootsOut { ok: false, err_code: 4i64, err_node_idx: ridx, err_ref_pos: cur_ref, root_mask: 0u64 }
+      end
+      let st_res: Result<Map<Int64, Int64, 64>, Unit> = cur_st.put(ridx, 1i64)
+      let next_st_opt: Option<Map<Int64, Int64, 64>> = match st_res Ok(m) -> Some(m) Err(_) -> None<Map<Int64, Int64, 64>> end
+      if !next_st_opt.is_some() then
+        break DerivedRootsOut { ok: false, err_code: 9i64, err_node_idx: ridx, err_ref_pos: cur_ref, root_mask: 0u64 }
+      end
+      let push_res: Result<Seq<DfsFrame, 0, 65>, Unit> = cur_stk.append(DfsFrame { node_idx: ridx, next_parent: 0i64, acc_mask: 0u64 })
+      let next_stk_opt: Option<Seq<DfsFrame, 0, 65>> = match push_res Ok(s) -> Some(s) Err(_) -> None<Seq<DfsFrame, 0, 65>> end
+      if !next_stk_opt.is_some() then
+        break DerivedRootsOut { ok: false, err_code: 9i64, err_node_idx: ridx, err_ref_pos: cur_ref, root_mask: 0u64 }
+      end
+      continue(cur_ref, next_stk_opt.unwrap_or(empty_stack), next_st_opt.unwrap_or(cur_st), cur_mm, cur_out)
+    else
+      let top: DfsFrame = cur_stk.get((slen - 1i64) as UInt64).unwrap_or(zero_frame)
+      let base_stack: Seq<DfsFrame, 0, 65> = cur_stk.slice(0u64, (slen - 1i64) as UInt64)
+      let nd: ObsNodeF5 = nodes.get(top.node_idx as UInt64).unwrap_or(zero_node)
+      let p_len: Int64 = nd.parent_indices.len() as Int64
+      if top.next_parent >= p_len then
+        let self_bit: UInt64 = 1u64 << ((nd.root_id - 1i64) as UInt64)
+        let node_mask: UInt64 = if p_len == 0i64 then self_bit else top.acc_mask end
+        if p_len > 0i64 && (top.acc_mask & self_bit) == 0u64 then
+          break DerivedRootsOut { ok: false, err_code: 5i64, err_node_idx: top.node_idx, err_ref_pos: cur_ref, root_mask: 0u64 }
+        end
+        let st_res: Result<Map<Int64, Int64, 64>, Unit> = cur_st.put(top.node_idx, 2i64)
+        let st_opt: Option<Map<Int64, Int64, 64>> = match st_res Ok(m) -> Some(m) Err(_) -> None<Map<Int64, Int64, 64>> end
+        let mm_res: Result<Map<Int64, UInt64, 64>, Unit> = cur_mm.put(top.node_idx, node_mask)
+        let mm_opt: Option<Map<Int64, UInt64, 64>> = match mm_res Ok(m) -> Some(m) Err(_) -> None<Map<Int64, UInt64, 64>> end
+        if !st_opt.is_some() || !mm_opt.is_some() then
+          break DerivedRootsOut { ok: false, err_code: 9i64, err_node_idx: top.node_idx, err_ref_pos: cur_ref, root_mask: 0u64 }
+        end
+        let next_st: Map<Int64, Int64, 64> = st_opt.unwrap_or(cur_st)
+        let next_mm: Map<Int64, UInt64, 64> = mm_opt.unwrap_or(cur_mm)
+        let blen: Int64 = base_stack.len() as Int64
+        if blen == 0i64 then
+          continue(cur_ref + 1i64, base_stack, next_st, next_mm, cur_out | node_mask)
+        else
+          let caller: DfsFrame = base_stack.get((blen - 1i64) as UInt64).unwrap_or(zero_frame)
+          let rest: Seq<DfsFrame, 0, 65> = base_stack.slice(0u64, (blen - 1i64) as UInt64)
+          let updated_caller: DfsFrame = DfsFrame { node_idx: caller.node_idx, next_parent: caller.next_parent, acc_mask: caller.acc_mask | node_mask }
+          let up_res: Result<Seq<DfsFrame, 0, 65>, Unit> = rest.append(updated_caller)
+          let up_opt: Option<Seq<DfsFrame, 0, 65>> = match up_res Ok(s) -> Some(s) Err(_) -> None<Seq<DfsFrame, 0, 65>> end
+          if !up_opt.is_some() then
+            break DerivedRootsOut { ok: false, err_code: 9i64, err_node_idx: top.node_idx, err_ref_pos: cur_ref, root_mask: 0u64 }
+          end
+          continue(cur_ref, up_opt.unwrap_or(empty_stack), next_st, next_mm, cur_out)
+        end
+      else
+        let pidx: Int64 = nd.parent_indices.get(top.next_parent as UInt64).unwrap_or(-1i64)
+        if pidx < 0i64 || pidx >= n_nodes then
+          break DerivedRootsOut { ok: false, err_code: 6i64, err_node_idx: top.node_idx, err_ref_pos: top.next_parent, root_mask: 0u64 }
+        end
+        let pst: Int64 = cur_st.get(pidx).unwrap_or(0i64)
+        if pst == 1i64 then
+          break DerivedRootsOut { ok: false, err_code: 2i64, err_node_idx: pidx, err_ref_pos: cur_ref, root_mask: 0u64 }
+        end
+        if pst == 2i64 then
+          let pm: UInt64 = cur_mm.get(pidx).unwrap_or(0u64)
+          let adv_res: Result<Seq<DfsFrame, 0, 65>, Unit> = base_stack.append(DfsFrame { node_idx: top.node_idx, next_parent: top.next_parent + 1i64, acc_mask: top.acc_mask | pm })
+          let adv_opt: Option<Seq<DfsFrame, 0, 65>> = match adv_res Ok(s) -> Some(s) Err(_) -> None<Seq<DfsFrame, 0, 65>> end
+          if !adv_opt.is_some() then
+            break DerivedRootsOut { ok: false, err_code: 9i64, err_node_idx: top.node_idx, err_ref_pos: cur_ref, root_mask: 0u64 }
+          end
+          continue(cur_ref, adv_opt.unwrap_or(empty_stack), cur_st, cur_mm, cur_out)
+        else
+          let pnd: ObsNodeF5 = nodes.get(pidx as UInt64).unwrap_or(zero_node)
+          if pnd.root_id <= 0i64 || pnd.root_id > 64i64 then
+            break DerivedRootsOut { ok: false, err_code: 3i64, err_node_idx: pidx, err_ref_pos: cur_ref, root_mask: 0u64 }
+          end
+          if !pnd.obs_valid then
+            break DerivedRootsOut { ok: false, err_code: 4i64, err_node_idx: pidx, err_ref_pos: cur_ref, root_mask: 0u64 }
+          end
+          let st_res: Result<Map<Int64, Int64, 64>, Unit> = cur_st.put(pidx, 1i64)
+          let st_opt: Option<Map<Int64, Int64, 64>> = match st_res Ok(m) -> Some(m) Err(_) -> None<Map<Int64, Int64, 64>> end
+          let s1_res: Result<Seq<DfsFrame, 0, 65>, Unit> = base_stack.append(DfsFrame { node_idx: top.node_idx, next_parent: top.next_parent + 1i64, acc_mask: top.acc_mask })
+          let s1_opt: Option<Seq<DfsFrame, 0, 65>> = match s1_res Ok(s) -> Some(s) Err(_) -> None<Seq<DfsFrame, 0, 65>> end
+          if !st_opt.is_some() || !s1_opt.is_some() then
+            break DerivedRootsOut { ok: false, err_code: 9i64, err_node_idx: pidx, err_ref_pos: cur_ref, root_mask: 0u64 }
+          end
+          let s2_res: Result<Seq<DfsFrame, 0, 65>, Unit> = s1_opt.unwrap_or(empty_stack).append(DfsFrame { node_idx: pidx, next_parent: 0i64, acc_mask: 0u64 })
+          let s2_opt: Option<Seq<DfsFrame, 0, 65>> = match s2_res Ok(s) -> Some(s) Err(_) -> None<Seq<DfsFrame, 0, 65>> end
+          if !s2_opt.is_some() then
+            break DerivedRootsOut { ok: false, err_code: 9i64, err_node_idx: pidx, err_ref_pos: cur_ref, root_mask: 0u64 }
+          end
+          continue(cur_ref, s2_opt.unwrap_or(empty_stack), st_opt.unwrap_or(cur_st), cur_mm, cur_out)
+        end
+      end
+    end
+  end
+end

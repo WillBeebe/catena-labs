@@ -4,11 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/WillBeebe/catena-labs/cogitamus/resilience/model/internal/modelw5"
 )
 
 // AuditPolicy configures fail-closed deadline, capability, token, and USD budget
@@ -28,15 +29,30 @@ type AuditPolicy struct {
 
 // Validate checks that all configured policy bounds are non-negative and finite.
 func (p AuditPolicy) Validate() error {
-	if p.DefaultTimeout < 0 || p.MaxTimeout < 0 {
-		return fmt.Errorf("%w: timeout bounds must be non-negative", ErrInvalidRequirement)
+	res, err := modelw5.TryValidateAuditPolicy(
+		int64(p.DefaultTimeout),
+		int64(p.MaxTimeout),
+		int64(p.MaxCalls),
+		int64(p.MaxInputTokens),
+		int64(p.MaxOutputTokens),
+		int64(p.MaxTotalTokensPerCall),
+		int64(p.TotalTokenBudget),
+		packF64(p.MaxCostUSD),
+	)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidRequirement, err)
 	}
-	if p.MaxCalls < 0 || p.MaxInputTokens < 0 || p.MaxOutputTokens < 0 ||
-		p.MaxTotalTokensPerCall < 0 || p.TotalTokenBudget < 0 {
-		return fmt.Errorf("%w: call/token budgets must be non-negative", ErrInvalidRequirement)
-	}
-	if p.MaxCostUSD < 0 || math.IsNaN(p.MaxCostUSD) || math.IsInf(p.MaxCostUSD, 0) {
-		return fmt.Errorf("%w: max_cost_usd must be finite and non-negative", ErrInvalidRequirement)
+	if !res.Ok {
+		switch res.Err {
+		case 1:
+			return fmt.Errorf("%w: timeout bounds must be non-negative", ErrInvalidRequirement)
+		case 2:
+			return fmt.Errorf("%w: call/token budgets must be non-negative", ErrInvalidRequirement)
+		case 3:
+			return fmt.Errorf("%w: max_cost_usd must be finite and non-negative", ErrInvalidRequirement)
+		default:
+			return fmt.Errorf("%w: invalid audit policy", ErrInvalidRequirement)
+		}
 	}
 	return nil
 }
@@ -215,18 +231,8 @@ func (a *AuditedInvoker) prepareInvocation(inv Invocation) (Invocation, string, 
 	if err := checkInvocationTargetModel(a.card, prepared); err != nil {
 		return Invocation{}, "", err
 	}
-	if a.card.MaxOutputTokens > 0 && prepared.MaxOutputTokens > a.card.MaxOutputTokens {
-		return Invocation{}, "", fmt.Errorf("%w: requested max_output_tokens %d exceeds model limit %d",
-			ErrBudgetExceeded, prepared.MaxOutputTokens, a.card.MaxOutputTokens)
-	}
-	if a.policy.MaxOutputTokens > 0 && prepared.MaxOutputTokens > a.policy.MaxOutputTokens {
-		return Invocation{}, "", fmt.Errorf("%w: requested max_output_tokens %d exceeds policy limit %d",
-			ErrBudgetExceeded, prepared.MaxOutputTokens, a.policy.MaxOutputTokens)
-	}
-	if a.policy.EnforceCapabilities {
-		if err := a.checkCapabilities(prepared); err != nil {
-			return Invocation{}, "", err
-		}
+	if err := a.checkLimitsAndCapabilities(prepared); err != nil {
+		return Invocation{}, "", err
 	}
 	for i := range prepared.Media {
 		sum, err := prepared.Media[i].EffectiveSHA256()
@@ -244,25 +250,52 @@ func (a *AuditedInvoker) prepareInvocation(inv Invocation) (Invocation, string, 
 	return prepared, digest, nil
 }
 
-func (a *AuditedInvoker) checkCapabilities(inv Invocation) error {
-	if (inv.RequireJSON || len(inv.JSONSchema) > 0 || a.policy.RequireJSON) && !a.card.HasCapability(CapabilityStructuredJSON) {
-		return fmt.Errorf("%w: model %s lacks capability %s", ErrInvalidInvocation, a.card.Identity.ID, CapabilityStructuredJSON)
-	}
-	if inv.Seed != nil && !a.card.HasCapability(CapabilityDeterministicSeed) {
-		return fmt.Errorf("%w: model %s lacks capability %s", ErrInvalidInvocation, a.card.Identity.ID, CapabilityDeterministicSeed)
-	}
+func (a *AuditedInvoker) checkLimitsAndCapabilities(inv Invocation) error {
+	needsVision, needsAudio := false, false
 	for _, m := range inv.Media {
 		kind := normalizeToken(m.Kind)
 		mime := normalizeToken(m.MIMEType)
-		switch {
-		case kind == "image" || strings.HasPrefix(mime, "image/"):
-			if !a.card.HasCapability(CapabilityVision) {
-				return fmt.Errorf("%w: model %s lacks capability %s", ErrInvalidInvocation, a.card.Identity.ID, CapabilityVision)
-			}
-		case kind == "audio" || strings.HasPrefix(mime, "audio/"):
-			if !a.card.HasCapability(CapabilityAudio) {
-				return fmt.Errorf("%w: model %s lacks capability %s", ErrInvalidInvocation, a.card.Identity.ID, CapabilityAudio)
-			}
+		if kind == "image" || strings.HasPrefix(mime, "image/") {
+			needsVision = true
+		} else if kind == "audio" || strings.HasPrefix(mime, "audio/") {
+			needsAudio = true
+		}
+	}
+	res, err := modelw5.TryCheckInvocationLimitsAndCaps(
+		int64(a.card.MaxOutputTokens),
+		int64(a.policy.MaxOutputTokens),
+		int64(inv.MaxOutputTokens),
+		a.policy.EnforceCapabilities,
+		inv.RequireJSON || len(inv.JSONSchema) > 0 || a.policy.RequireJSON,
+		a.card.HasCapability(CapabilityStructuredJSON),
+		inv.Seed != nil,
+		a.card.HasCapability(CapabilityDeterministicSeed),
+		needsVision,
+		a.card.HasCapability(CapabilityVision),
+		needsAudio,
+		a.card.HasCapability(CapabilityAudio),
+	)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidInvocation, err)
+	}
+	if !res.Ok {
+		switch res.Err {
+		case 1:
+			return fmt.Errorf("%w: requested max_output_tokens %d exceeds model limit %d",
+				ErrBudgetExceeded, inv.MaxOutputTokens, a.card.MaxOutputTokens)
+		case 2:
+			return fmt.Errorf("%w: requested max_output_tokens %d exceeds policy limit %d",
+				ErrBudgetExceeded, inv.MaxOutputTokens, a.policy.MaxOutputTokens)
+		case 3:
+			return fmt.Errorf("%w: model %s lacks capability %s", ErrInvalidInvocation, a.card.Identity.ID, CapabilityStructuredJSON)
+		case 4:
+			return fmt.Errorf("%w: model %s lacks capability %s", ErrInvalidInvocation, a.card.Identity.ID, CapabilityDeterministicSeed)
+		case 5:
+			return fmt.Errorf("%w: model %s lacks capability %s", ErrInvalidInvocation, a.card.Identity.ID, CapabilityVision)
+		case 6:
+			return fmt.Errorf("%w: model %s lacks capability %s", ErrInvalidInvocation, a.card.Identity.ID, CapabilityAudio)
+		default:
+			return fmt.Errorf("%w: invocation rejected by policy", ErrInvalidInvocation)
 		}
 	}
 	return nil
@@ -270,30 +303,52 @@ func (a *AuditedInvoker) checkCapabilities(inv Invocation) error {
 
 func (a *AuditedInvoker) applyDeadline(ctx context.Context) (context.Context, context.CancelFunc) {
 	deadline, hasDeadline := ctx.Deadline()
-	if !hasDeadline {
-		timeout := a.policy.DefaultTimeout
-		if a.policy.MaxTimeout > 0 && (timeout == 0 || a.policy.MaxTimeout < timeout) {
-			timeout = a.policy.MaxTimeout
-		}
-		if timeout > 0 {
-			return context.WithTimeout(ctx, timeout)
-		}
+	var capDeadline time.Time
+	capBefore := false
+	if hasDeadline && a.policy.MaxTimeout > 0 {
+		capDeadline = time.Now().Add(a.policy.MaxTimeout)
+		capBefore = capDeadline.Before(deadline)
+	}
+	plan, err := modelw5.TryComputeDeadlinePlan(hasDeadline, capBefore, int64(a.policy.DefaultTimeout), int64(a.policy.MaxTimeout))
+	if err != nil {
 		return ctx, func() {}
 	}
-	if a.policy.MaxTimeout > 0 {
-		capDeadline := time.Now().Add(a.policy.MaxTimeout)
-		if capDeadline.Before(deadline) {
-			return context.WithDeadline(ctx, capDeadline)
-		}
+	switch plan.Action {
+	case 1:
+		return context.WithTimeout(ctx, time.Duration(plan.TimeoutNs))
+	case 2:
+		return context.WithDeadline(ctx, capDeadline)
+	default:
+		return ctx, func() {}
 	}
-	return ctx, func() {}
 }
 
 func (a *AuditedInvoker) admitCall(inputDigest string, startedAt time.Time) (int, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.policy.MaxCalls > 0 && a.stats.Calls >= a.policy.MaxCalls {
-		err := fmt.Errorf("%w: max calls %d reached", ErrBudgetExceeded, a.policy.MaxCalls)
+	res, err := modelw5.TryCheckAdmitCall(
+		int64(a.policy.MaxCalls), int64(a.stats.Calls),
+		int64(a.policy.TotalTokenBudget), int64(a.stats.TotalTokens),
+		packF64(a.policy.MaxCostUSD), packF64(a.stats.EstimatedUSD),
+	)
+	if err != nil || !res.Ok {
+		var budgetErr error
+		if err != nil {
+			budgetErr = fmt.Errorf("%w: %v", ErrBudgetExceeded, err)
+		} else {
+			switch res.Err {
+			case 1:
+				budgetErr = fmt.Errorf("%w: max calls %d reached", ErrBudgetExceeded, a.policy.MaxCalls)
+			case 2:
+				budgetErr = fmt.Errorf("%w: total token budget %d exhausted (%d used)",
+					ErrBudgetExceeded, a.policy.TotalTokenBudget, a.stats.TotalTokens)
+			case 3:
+				budgetErr = fmt.Errorf("%w: max cost $%.6f exhausted ($%.6f used)",
+					ErrBudgetExceeded, a.policy.MaxCostUSD, a.stats.EstimatedUSD)
+			default:
+				budgetErr = fmt.Errorf("%w: budget exhausted", ErrBudgetExceeded)
+			}
+		}
 		a.stats.Failed++
 		a.records = append(a.records, AuditRecord{
 			Sequence:    len(a.records) + 1,
@@ -301,37 +356,9 @@ func (a *AuditedInvoker) admitCall(inputDigest string, startedAt time.Time) (int
 			InputDigest: inputDigest,
 			StartedAt:   startedAt,
 			CompletedAt: a.now().UTC(),
-			Error:       err.Error(),
+			Error:       budgetErr.Error(),
 		})
-		return 0, err
-	}
-	if a.policy.TotalTokenBudget > 0 && a.stats.TotalTokens >= a.policy.TotalTokenBudget {
-		err := fmt.Errorf("%w: total token budget %d exhausted (%d used)",
-			ErrBudgetExceeded, a.policy.TotalTokenBudget, a.stats.TotalTokens)
-		a.stats.Failed++
-		a.records = append(a.records, AuditRecord{
-			Sequence:    len(a.records) + 1,
-			ModelID:     a.card.Identity.ID,
-			InputDigest: inputDigest,
-			StartedAt:   startedAt,
-			CompletedAt: a.now().UTC(),
-			Error:       err.Error(),
-		})
-		return 0, err
-	}
-	if a.policy.MaxCostUSD > 0 && a.stats.EstimatedUSD >= a.policy.MaxCostUSD-1e-12 {
-		err := fmt.Errorf("%w: max cost $%.6f exhausted ($%.6f used)",
-			ErrBudgetExceeded, a.policy.MaxCostUSD, a.stats.EstimatedUSD)
-		a.stats.Failed++
-		a.records = append(a.records, AuditRecord{
-			Sequence:    len(a.records) + 1,
-			ModelID:     a.card.Identity.ID,
-			InputDigest: inputDigest,
-			StartedAt:   startedAt,
-			CompletedAt: a.now().UTC(),
-			Error:       err.Error(),
-		})
-		return 0, err
+		return 0, budgetErr
 	}
 	a.stats.Calls++
 	seq := len(a.records) + 1
@@ -364,12 +391,7 @@ func (a *AuditedInvoker) finalizeFailure(seq int, inputDigest string, usage Toke
 	defer a.mu.Unlock()
 	a.stats.Failed++
 	if usage.Validate() == nil {
-		if usage.TotalTokens == 0 {
-			usage.TotalTokens = usage.InputTokens + usage.OutputTokens
-		}
-		if usage.EstimatedUSD == 0 && a.card.CostPer1KTokens > 0 {
-			usage.EstimatedUSD = float64(usage.EffectiveTotal()) / 1000.0 * a.card.CostPer1KTokens
-		}
+		backfillReplyUsage(&usage, a.card.CostPer1KTokens)
 		a.stats.InputTokens += usage.InputTokens
 		a.stats.OutputTokens += usage.OutputTokens
 		a.stats.TotalTokens += usage.EffectiveTotal()
@@ -454,82 +476,121 @@ func verifyPreexistingReplyDigests(raw AttestedReply, wantInDigest string, requi
 }
 
 func verifyReplyIdentityAndDomain(card ModelCard, raw AttestedReply) error {
-	if raw.Model.ID != "" && raw.Model.ID != card.Identity.ID && raw.Model.ID != card.Identity.Name {
-		return fmt.Errorf("%w: reply model %q != card %q", ErrModelMismatch, raw.Model.ID, card.Identity.ID)
-	}
-	if raw.Model.Name != "" && raw.Model.Name != card.Identity.Name && raw.Model.Name != card.Identity.ID {
-		return fmt.Errorf("%w: reply model name %q != card %q", ErrModelMismatch, raw.Model.Name, card.Identity.Name)
-	}
-
 	cardDom := card.Domain.Normalize()
 	repDom := raw.FailureDomain.Normalize()
-	if repDom.Provider != "" && cardDom.Provider != "" && repDom.Provider != cardDom.Provider {
-		return fmt.Errorf("%w: provider %q != %q", ErrDomainMismatch, raw.FailureDomain.Provider, card.Domain.Provider)
+	res, err := modelw5.TryCheckReplyIdentityDomain(modelw5.ReplyIdentityDomainReq{
+		ReplyModelIdEmpty:     raw.Model.ID == "",
+		ReplyModelIdMatches:   raw.Model.ID == card.Identity.ID || raw.Model.ID == card.Identity.Name,
+		ReplyModelNameEmpty:   raw.Model.Name == "",
+		ReplyModelNameMatches: raw.Model.Name == card.Identity.Name || raw.Model.Name == card.Identity.ID,
+		ProviderConflict:      repDom.Provider != "" && cardDom.Provider != "" && repDom.Provider != cardDom.Provider,
+		EndpointConflict:      repDom.ServiceEndpoint != "" && cardDom.ServiceEndpoint != "" && repDom.ServiceEndpoint != cardDom.ServiceEndpoint,
+		FamilyConflict:        repDom.ModelFamily != "" && cardDom.ModelFamily != "" && repDom.ModelFamily != cardDom.ModelFamily,
+		ClusterConflict:       repDom.HostCluster != "" && cardDom.HostCluster != "" && repDom.HostCluster != cardDom.HostCluster,
+		RegionConflict:        repDom.Region != "" && cardDom.Region != "" && repDom.Region != cardDom.Region,
+		WrapperConflict:       repDom.Wrapper != "" && cardDom.Wrapper != "" && repDom.Wrapper != cardDom.Wrapper,
+	})
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrDomainMismatch, err)
 	}
-	if repDom.ServiceEndpoint != "" && cardDom.ServiceEndpoint != "" && repDom.ServiceEndpoint != cardDom.ServiceEndpoint {
-		return fmt.Errorf("%w: service_endpoint %q != %q", ErrDomainMismatch, raw.FailureDomain.ServiceEndpoint, card.Domain.ServiceEndpoint)
-	}
-	if repDom.ModelFamily != "" && cardDom.ModelFamily != "" && repDom.ModelFamily != cardDom.ModelFamily {
-		return fmt.Errorf("%w: model_family %q != %q", ErrDomainMismatch, raw.FailureDomain.ModelFamily, card.Domain.ModelFamily)
-	}
-	if repDom.HostCluster != "" && cardDom.HostCluster != "" && repDom.HostCluster != cardDom.HostCluster {
-		return fmt.Errorf("%w: host_cluster %q != %q", ErrDomainMismatch, raw.FailureDomain.HostCluster, card.Domain.HostCluster)
-	}
-	if repDom.Region != "" && cardDom.Region != "" && repDom.Region != cardDom.Region {
-		return fmt.Errorf("%w: region %q != %q", ErrDomainMismatch, raw.FailureDomain.Region, card.Domain.Region)
-	}
-	if repDom.Wrapper != "" && cardDom.Wrapper != "" && repDom.Wrapper != cardDom.Wrapper {
-		return fmt.Errorf("%w: wrapper %q != %q", ErrDomainMismatch, raw.FailureDomain.Wrapper, card.Domain.Wrapper)
+	if !res.Ok {
+		switch res.Err {
+		case 1:
+			return fmt.Errorf("%w: reply model %q != card %q", ErrModelMismatch, raw.Model.ID, card.Identity.ID)
+		case 2:
+			return fmt.Errorf("%w: reply model name %q != card %q", ErrModelMismatch, raw.Model.Name, card.Identity.Name)
+		case 3:
+			return fmt.Errorf("%w: provider %q != %q", ErrDomainMismatch, raw.FailureDomain.Provider, card.Domain.Provider)
+		case 4:
+			return fmt.Errorf("%w: service_endpoint %q != %q", ErrDomainMismatch, raw.FailureDomain.ServiceEndpoint, card.Domain.ServiceEndpoint)
+		case 5:
+			return fmt.Errorf("%w: model_family %q != %q", ErrDomainMismatch, raw.FailureDomain.ModelFamily, card.Domain.ModelFamily)
+		case 6:
+			return fmt.Errorf("%w: host_cluster %q != %q", ErrDomainMismatch, raw.FailureDomain.HostCluster, card.Domain.HostCluster)
+		case 7:
+			return fmt.Errorf("%w: region %q != %q", ErrDomainMismatch, raw.FailureDomain.Region, card.Domain.Region)
+		case 8:
+			return fmt.Errorf("%w: wrapper %q != %q", ErrDomainMismatch, raw.FailureDomain.Wrapper, card.Domain.Wrapper)
+		default:
+			return fmt.Errorf("%w: identity/domain mismatch", ErrDomainMismatch)
+		}
 	}
 	return nil
 }
 
 func backfillReplyIdentityAndDomain(card ModelCard, reply *AttestedReply) {
-	if reply.Model.ID == "" {
+	repDom := reply.FailureDomain.Normalize()
+	plan, err := modelw5.TryPlanReplyBackfill(
+		reply.Model.ID == "",
+		reply.Model.Name == "",
+		reply.Model.Version == "",
+		reply.Model.Wrapper == "",
+		reply.Model.WeightsDigest == "",
+		repDom.Provider == "",
+		repDom.ServiceEndpoint == "",
+		repDom.ModelFamily == "",
+		repDom.HostCluster == "",
+		repDom.Region == "",
+		repDom.Wrapper == "",
+	)
+	if err != nil {
+		return
+	}
+	if plan.ReplaceWholeModel {
 		reply.Model = card.Identity
 	} else {
-		if reply.Model.Name == "" {
+		if plan.FillModelName {
 			reply.Model.Name = card.Identity.Name
 		}
-		if reply.Model.Version == "" {
+		if plan.FillModelVersion {
 			reply.Model.Version = card.Identity.Version
 		}
-		if reply.Model.Wrapper == "" {
+		if plan.FillModelWrapper {
 			reply.Model.Wrapper = card.Identity.Wrapper
 		}
-		if reply.Model.WeightsDigest == "" {
+		if plan.FillModelWeights {
 			reply.Model.WeightsDigest = card.Identity.WeightsDigest
 		}
 	}
-
-	repDom := reply.FailureDomain.Normalize()
-	if repDom.Provider == "" {
+	if plan.FillProvider {
 		reply.FailureDomain.Provider = card.Domain.Provider
 	}
-	if repDom.ServiceEndpoint == "" {
+	if plan.FillEndpoint {
 		reply.FailureDomain.ServiceEndpoint = card.Domain.ServiceEndpoint
 	}
-	if repDom.ModelFamily == "" {
+	if plan.FillFamily {
 		reply.FailureDomain.ModelFamily = card.Domain.ModelFamily
 	}
-	if repDom.HostCluster == "" {
+	if plan.FillCluster {
 		reply.FailureDomain.HostCluster = card.Domain.HostCluster
 	}
-	if repDom.Region == "" {
+	if plan.FillRegion {
 		reply.FailureDomain.Region = card.Domain.Region
 	}
-	if repDom.Wrapper == "" {
+	if plan.FillWrapper {
 		reply.FailureDomain.Wrapper = card.Domain.Wrapper
 	}
 }
 
 func backfillReplyUsage(usage *TokenUsage, costPer1K float64) {
-	if usage.TotalTokens == 0 {
-		usage.TotalTokens = usage.InputTokens + usage.OutputTokens
+	res, err := modelw5.TryBackfillTokenUsage(
+		int64(usage.InputTokens),
+		int64(usage.OutputTokens),
+		int64(usage.TotalTokens),
+		packF64(usage.EstimatedUSD),
+		packF64(costPer1K),
+	)
+	if err != nil || !res.Ok {
+		if usage.TotalTokens == 0 {
+			usage.TotalTokens = usage.InputTokens + usage.OutputTokens
+		}
+		if usage.EstimatedUSD == 0 && costPer1K > 0 {
+			usage.EstimatedUSD = float64(usage.EffectiveTotal()) / 1000.0 * costPer1K
+		}
+		return
 	}
-	if usage.EstimatedUSD == 0 && costPer1K > 0 {
-		usage.EstimatedUSD = float64(usage.EffectiveTotal()) / 1000.0 * costPer1K
-	}
+	usage.TotalTokens = int(res.Val.TotalTokens)
+	usage.EstimatedUSD = unpackF64(res.Val.EstimatedUsd)
 }
 
 func ensureReplyJSON(reply *AttestedReply) error {
@@ -558,17 +619,35 @@ func (a *AuditedInvoker) commitUsageAndCheckBudgets(seq int, reply AttestedReply
 	a.stats.EstimatedUSD += reply.Usage.EstimatedUSD
 
 	var budgetErr error
-	switch {
-	case a.policy.MaxInputTokens > 0 && reply.Usage.InputTokens > a.policy.MaxInputTokens:
-		budgetErr = fmt.Errorf("%w: input_tokens %d > max %d", ErrBudgetExceeded, reply.Usage.InputTokens, a.policy.MaxInputTokens)
-	case a.policy.MaxOutputTokens > 0 && reply.Usage.OutputTokens > a.policy.MaxOutputTokens:
-		budgetErr = fmt.Errorf("%w: output_tokens %d > max %d", ErrBudgetExceeded, reply.Usage.OutputTokens, a.policy.MaxOutputTokens)
-	case a.policy.MaxTotalTokensPerCall > 0 && reply.Usage.EffectiveTotal() > a.policy.MaxTotalTokensPerCall:
-		budgetErr = fmt.Errorf("%w: call total_tokens %d > max %d", ErrBudgetExceeded, reply.Usage.EffectiveTotal(), a.policy.MaxTotalTokensPerCall)
-	case a.policy.TotalTokenBudget > 0 && a.stats.TotalTokens > a.policy.TotalTokenBudget:
-		budgetErr = fmt.Errorf("%w: cumulative total_tokens %d > budget %d", ErrBudgetExceeded, a.stats.TotalTokens, a.policy.TotalTokenBudget)
-	case a.policy.MaxCostUSD > 0 && a.stats.EstimatedUSD > a.policy.MaxCostUSD+1e-12:
-		budgetErr = fmt.Errorf("%w: cumulative cost $%.6f > budget $%.6f", ErrBudgetExceeded, a.stats.EstimatedUSD, a.policy.MaxCostUSD)
+	res, err := modelw5.TryCheckPostflightBudgets(
+		int64(a.policy.MaxInputTokens),
+		int64(a.policy.MaxOutputTokens),
+		int64(a.policy.MaxTotalTokensPerCall),
+		int64(a.policy.TotalTokenBudget),
+		packF64(a.policy.MaxCostUSD),
+		int64(reply.Usage.InputTokens),
+		int64(reply.Usage.OutputTokens),
+		int64(reply.Usage.EffectiveTotal()),
+		int64(a.stats.TotalTokens),
+		packF64(a.stats.EstimatedUSD),
+	)
+	if err != nil {
+		budgetErr = fmt.Errorf("%w: %v", ErrBudgetExceeded, err)
+	} else if !res.Ok {
+		switch res.Err {
+		case 1:
+			budgetErr = fmt.Errorf("%w: input_tokens %d > max %d", ErrBudgetExceeded, reply.Usage.InputTokens, a.policy.MaxInputTokens)
+		case 2:
+			budgetErr = fmt.Errorf("%w: output_tokens %d > max %d", ErrBudgetExceeded, reply.Usage.OutputTokens, a.policy.MaxOutputTokens)
+		case 3:
+			budgetErr = fmt.Errorf("%w: call total_tokens %d > max %d", ErrBudgetExceeded, reply.Usage.EffectiveTotal(), a.policy.MaxTotalTokensPerCall)
+		case 4:
+			budgetErr = fmt.Errorf("%w: cumulative total_tokens %d > budget %d", ErrBudgetExceeded, a.stats.TotalTokens, a.policy.TotalTokenBudget)
+		case 5:
+			budgetErr = fmt.Errorf("%w: cumulative cost $%.6f > budget $%.6f", ErrBudgetExceeded, a.stats.EstimatedUSD, a.policy.MaxCostUSD)
+		default:
+			budgetErr = fmt.Errorf("%w: budget exceeded", ErrBudgetExceeded)
+		}
 	}
 
 	idx := seq - 1

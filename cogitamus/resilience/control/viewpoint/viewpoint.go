@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/WillBeebe/catena-labs/cogitamus/resilience/control/viewpoint/internal/viewpointw5"
 	"github.com/WillBeebe/catena-labs/cogitamus/resilience/fari"
 	"github.com/WillBeebe/catena-labs/cogitamus/resilience/spec"
 )
@@ -257,7 +258,10 @@ func Evaluate(in Input) (Result, error) {
 		res.ReferentShifted = true
 	}
 
-	orderRev := detectOrderReversal(in, activePrim, activeAlt, tr, pRefs, aRefs, independent, sharedOrigin, cfg.targetFields)
+	orderRev, err := detectOrderReversal(in, activePrim, activeAlt, tr, pRefs, aRefs, independent, sharedOrigin, cfg.targetFields)
+	if err != nil {
+		return Result{}, err
+	}
 	if orderRev.detected {
 		res.OrderReversed = true
 	}
@@ -269,7 +273,7 @@ func Evaluate(in Input) (Result, error) {
 	}
 
 	for _, field := range cfg.targetFields {
-		fa, rival, cand := evaluateField(
+		fa, rival, cand, evalErr := evaluateField(
 			in,
 			cfg,
 			tr,
@@ -285,6 +289,9 @@ func Evaluate(in Input) (Result, error) {
 			field,
 			targetRev,
 		)
+		if evalErr != nil {
+			return Result{}, evalErr
+		}
 		res.Fields = append(res.Fields, fa)
 		if rival != nil {
 			res.Rivals = append(res.Rivals, *rival)
@@ -552,47 +559,54 @@ func filterAndClassifyPeers(
 	}
 
 	var valid []spec.Challenge
+	type classifiedPeer struct {
+		ch   spec.Challenge
+		kind uint8
+	}
+	var classified []classifiedPeer
 	for _, pch := range in.PeerChallenges {
-		if err := pch.Validate(); err != nil {
-			continue
+		_, edgeAllowed := allowedSenders[pch.SourceCheck]
+		kind, err := viewpointw5.TryClassifyPeerChallenge(viewpointw5.PeerFilterInput{
+			ValidStruct:      pch.Validate() == nil,
+			SourceIsC:        pch.SourceCheck == spec.SwitchThreeSixty,
+			EpisodeMatches:   cfg.episodeID == "" || pch.EpisodeID == cfg.episodeID,
+			TargetRevMatches: matchesActiveRevision(pch.TargetRevisionID, activePrim, activeAlt),
+			MaskAllowsSender: cfg.mask == nil || cfg.mask.Has(pch.SourceCheck),
+			HasEdgePolicy:    hasEdgePolicy,
+			EdgeAllowsSender: edgeAllowed,
+			ReasonCode:       fari.EncodeReason(string(pch.ReasonCode)),
+		})
+		if err != nil {
+			return nil, nil, fmt.Errorf("%w: %v", ErrInvalidInput, err)
 		}
-		if pch.SourceCheck == spec.SwitchThreeSixty {
+		if kind == 0 {
 			continue
-		}
-		if cfg.episodeID != "" && pch.EpisodeID != cfg.episodeID {
-			continue
-		}
-		if !matchesActiveRevision(pch.TargetRevisionID, activePrim, activeAlt) {
-			continue
-		}
-		if cfg.mask != nil && !cfg.mask.Has(pch.SourceCheck) {
-			continue
-		}
-		if hasEdgePolicy {
-			if _, ok := allowedSenders[pch.SourceCheck]; !ok {
-				continue
-			}
 		}
 		valid = append(valid, pch)
+		classified = append(classified, classifiedPeer{ch: pch, kind: kind})
 	}
 	slices.SortFunc(valid, compareChallenge)
+	slices.SortFunc(classified, func(a, b classifiedPeer) int {
+		return compareChallenge(a.ch, b.ch)
+	})
 
-	for _, pch := range valid {
-		switch pch.ReasonCode {
-		case spec.ReasonLineageBreak, spec.ReasonStaleReference, spec.ReasonMissingDependency,
-			spec.ReasonSharedOriginEcho, spec.ReasonSubjectMismatch, spec.ReasonReferentShift:
+	for _, item := range classified {
+		pch := item.ch
+		switch item.kind {
+		case 2:
 			for _, ref := range pch.ConflictingRefs {
 				if _, exists := obsByID[ref]; exists {
 					badRefs[ref] = pch.ReasonCode
 				}
 			}
-		case spec.ReasonAxisMismatch:
+		case 3:
 			for _, ref := range pch.ConflictingRefs {
 				if obs, exists := obsByID[ref]; exists {
-					cf := fari.CoordinateFrame(obs.CoordinateFrame)
-					// Only mark non-mirrored or invalid frames compromised by peer AxisMismatch;
-					// Switch C independently checks TransformLineage consistency for mirrored frames.
-					if !cf.Valid() || cf == fari.FrameUnknown || (!cf.IsMirroredHorizontal() && !cf.IsMirroredVertical()) {
+					comp, err := viewpointw5.TryPeerAxisMismatchCompromisesFrame(encodeFrameCode(fari.CoordinateFrame(obs.CoordinateFrame)))
+					if err != nil {
+						return nil, nil, fmt.Errorf("%w: %v", ErrInvalidInput, err)
+					}
+					if comp {
 						badRefs[ref] = pch.ReasonCode
 					}
 				}

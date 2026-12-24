@@ -1,0 +1,1079 @@
+fari 5
+export application faultsw5
+
+profile
+    name "faultsw5"
+    max_loop_steps 65536
+    max_alloc_bytes 33554432
+    max_call_depth 32
+    allow_float64 true
+    float_nan canonical
+    float_inf allow
+    float_rounding half_even
+end
+
+export type F64 = Float64<canonical, allow, half_even>
+
+export record FaultError
+    kind: Utf8<0, 32>
+    msg: Utf8<0, 600>
+end
+
+export record RawConfigInput
+    schedule_id: Utf8<0, 512>
+    schedule_id_too_long: Bool
+    world_id: Utf8<0, 512>
+    world_id_too_long: Bool
+    contract_version: Utf8<0, 512>
+    contract_version_too_long: Bool
+    default_contract_version: Utf8<0, 512>
+    regime: Utf8<0, 64>
+    corruption_rate: F64
+    offline_slots: Seq<Utf8<0, 64>, 0, 64>
+    offline_slots_too_many: Bool
+    outage_start_turn: Int64
+    outage_end_turn: Int64
+    max_observations: Int64
+    target_fields: Seq<Utf8<0, 64>, 0, 64>
+    target_fields_too_many: Bool
+end
+
+export record NormalizedConfigOutput
+    schedule_id: Utf8<0, 640>
+    world_id: Utf8<0, 512>
+    contract_version: Utf8<0, 512>
+    regime: Utf8<0, 32>
+    rate: F64
+    offline_slots: Seq<Utf8<0, 8>, 0, 6>
+    outage_mask: UInt8
+    start_turn: Int64
+    end_turn: Int64
+    target_fields: Seq<Utf8<0, 32>, 0, 5>
+    schedule_regime_label: Utf8<0, 64>
+end
+
+export record OutageEventSpec
+    event_id: Utf8<0, 256>
+    kind: Utf8<0, 32>
+    target_slot: Utf8<0, 16>
+    start_tick: Int64
+    end_tick: Int64
+    start_turn_str: Utf8<0, 32>
+    end_turn_str: Utf8<0, 32>
+    severity: F64
+    label: Utf8<0, 128>
+    mode: Utf8<0, 32>
+    preserve_prefix: Utf8<0, 16>
+end
+
+export record ObsMeta
+    orig_idx: Int64
+    id: Utf8<0, 256>
+    turn: Int64
+    slot: Utf8<0, 32>
+    source_root: Utf8<0, 256>
+    explicit_source: Utf8<0, 256>
+    has_explicit_source: Bool
+    status: Utf8<0, 32>
+    parent_ids: Seq<Utf8<0, 256>, 0, 32>
+    present_fields: Seq<Utf8<0, 32>, 0, 8>
+end
+
+export record ObsPlan
+    orig_idx: Int64
+    id: Utf8<0, 256>
+    turn: Int64
+    slot: Utf8<0, 32>
+    effective_source: Utf8<0, 520>
+    parent_in_turn_id: Utf8<0, 256>
+    offline: Bool
+    is_ind_root: Bool
+    eligible_fields: Seq<Utf8<0, 32>, 0, 5>
+end
+
+export record SharedTurnGroup
+    turn: Int64
+    obs_indices: Seq<Int64, 0, 256>
+    eligible_fields: Seq<Utf8<0, 32>, 0, 5>
+end
+
+export record PlanOutput
+    sorted_plans: Seq<ObsPlan, 0, 256>
+    shared_turns: Seq<SharedTurnGroup, 0, 256>
+end
+
+export record IndDecisionInput
+    obs_id: Utf8<0, 256>
+    corrupted: Bool
+    field: Utf8<0, 32>
+    wrong_val: Utf8<0, 64>
+end
+
+export record IndNoiseAction
+    orig_idx: Int64
+    obs_id: Utf8<0, 256>
+    parent_in_turn_id: Utf8<0, 256>
+    slot: Utf8<0, 32>
+    effective_source: Utf8<0, 520>
+    turn: Int64
+    field: Utf8<0, 32>
+    wrong_val: Utf8<0, 64>
+    propagated: Bool
+    event_id: Utf8<0, 320>
+    label: Utf8<0, 192>
+end
+
+export record SharedNoiseMeta
+    cause_id: Utf8<0, 64>
+    event_id: Utf8<0, 64>
+    label: Utf8<0, 128>
+end
+
+pure fn make_err(kind: Utf8<0, 32>, msg: Utf8<0, 600>) -> FaultError
+    FaultError { kind: kind, msg: msg }
+end
+
+pure fn empty_obs_meta() -> ObsMeta
+    ObsMeta {
+        orig_idx: -1i64,
+        id: "",
+        turn: 0i64,
+        slot: "",
+        source_root: "",
+        explicit_source: "",
+        has_explicit_source: false,
+        status: "",
+        parent_ids: [],
+        present_fields: []
+    }
+end
+
+pure fn empty_obs_plan() -> ObsPlan
+    ObsPlan {
+        orig_idx: -1i64,
+        id: "",
+        turn: 0i64,
+        slot: "",
+        effective_source: "",
+        parent_in_turn_id: "",
+        offline: false,
+        is_ind_root: false,
+        eligible_fields: []
+    }
+end
+
+pure fn digit_char(d: Int64) -> Utf8<1, 2>
+    match d
+        0i64 -> "0"
+        1i64 -> "1"
+        2i64 -> "2"
+        3i64 -> "3"
+        4i64 -> "4"
+        5i64 -> "5"
+        6i64 -> "6"
+        7i64 -> "7"
+        8i64 -> "8"
+        _ -> "9"
+    end
+end
+
+pure fn hex_nibble(n: Int64) -> Utf8<1, 2>
+    match n
+        0i64 -> "0"
+        1i64 -> "1"
+        2i64 -> "2"
+        3i64 -> "3"
+        4i64 -> "4"
+        5i64 -> "5"
+        6i64 -> "6"
+        7i64 -> "7"
+        8i64 -> "8"
+        9i64 -> "9"
+        10i64 -> "a"
+        11i64 -> "b"
+        12i64 -> "c"
+        13i64 -> "d"
+        14i64 -> "e"
+        _ -> "f"
+    end
+end
+
+export pure fn format_hex2(v: UInt8) -> Utf8<2, 4>
+    let iv: Int64 = v as Int64
+    let hi: Int64 = (iv >> 4i64) & 15i64
+    let lo: Int64 = iv & 15i64
+    str_concat(hex_nibble(hi), hex_nibble(lo))
+end
+
+export pure fn format_dec2(v: UInt8) -> Utf8<2, 4>
+    let iv: Int64 = v as Int64
+    let hi: Int64 = iv / 10i64
+    let lo: Int64 = iv % 10i64
+    str_concat(digit_char(hi), digit_char(lo))
+end
+
+export pure fn int64_to_str(n: Int64) -> Result<Utf8<0, 32>, FaultError>
+    if n == 0i64 then
+        return Ok("0")
+    end
+    if n == -9223372036854775808i64 then
+        return Ok("-9223372036854775808")
+    end
+    let neg: Bool = n < 0i64
+    let abs_n: Int64 = if neg then -n else n end
+    let digits: Utf8<0, 28> = repeat max_iters 24 with cur: Int64 = abs_n, out: Utf8<0, 28> = ""
+        if cur <= 0i64 then
+            break out
+        end
+        let d: Int64 = cur % 10i64
+        let r_next: Result<Utf8<0, 28>, Unit> = str_concat(digit_char(d), out)
+        let next: Utf8<0, 28> = match r_next
+            Ok(v) -> v
+            Err(_) ->
+                return Err(make_err("invalid_input", "integer formatting overflow"))
+            end
+        end
+        continue(cur / 10i64, next)
+    end
+    if neg then
+        Ok(str_concat("-", digits))
+    else
+        let widened: Utf8<0, 32> = str_concat("", digits)
+        Ok(widened)
+    end
+end
+
+export pure fn slot_bit(slot: Utf8<0, 64>) -> Int64
+    if str_eq(slot, "P") then
+        0i64
+    else
+        if str_eq(slot, "A") then
+            1i64
+        else
+            if str_eq(slot, "D") then
+                2i64
+            else
+                if str_eq(slot, "N") then
+                    3i64
+                else
+                    if str_eq(slot, "L") then
+                        4i64
+                    else
+                        if str_eq(slot, "C") then
+                            5i64
+                        else
+                            -1i64
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+export pure fn bit_slot(bit: Int64) -> Utf8<0, 8>
+    match bit
+        0i64 -> "P"
+        1i64 -> "A"
+        2i64 -> "D"
+        3i64 -> "N"
+        4i64 -> "L"
+        5i64 -> "C"
+        _ -> ""
+    end
+end
+
+export pure fn valid_slot(slot: Utf8<0, 64>) -> Bool
+    slot_bit(slot) >= 0i64
+end
+
+export pure fn slot_or_unassigned(slot: Utf8<0, 32>) -> Utf8<0, 32>
+    if str_eq(slot, "") then
+        "unassigned"
+    else
+        slot
+    end
+end
+
+export pure fn mask_for_outage_subset(slots: Seq<Utf8<0, 64>, 0, 64>, too_many: Bool) -> Result<UInt8, FaultError>
+    if too_many then
+        return Err(make_err("invalid_config", "too many outage slots"))
+    end
+    let n: Int64 = slots.len() as Int64
+    let mask: Int64 = repeat max_iters 66 with i: Int64 = 0i64, cur_mask: Int64 = 0i64
+        if i >= n then
+            break cur_mask
+        end
+        let s: Utf8<0, 64> = unwrap_or(slots.get(i as UInt64), "")
+        let bit: Int64 = slot_bit(s)
+        if bit < 0i64 then
+            return Err(make_err("invalid_config", str_concat("unrecognized outage slot: ", s)))
+        end
+        let bit_val: Int64 = 1i64 << bit
+        if (cur_mask & bit_val) != 0i64 then
+            return Err(make_err("invalid_config", str_concat("duplicate outage slot: ", s)))
+        end
+        continue(i + 1i64, cur_mask | bit_val)
+    end
+    Ok(mask as UInt8)
+end
+
+export pure fn outage_subset_for_mask(mask: Int64) -> Result<Seq<Utf8<0, 8>, 0, 6>, FaultError>
+    if mask < 0i64 || mask >= 64i64 then
+        let m_str: Utf8<0, 32> = int64_to_str(mask)?
+        return Err(make_err("invalid_config", str_concat("outage mask outside [0..63]: ", m_str)))
+    end
+    let out: Seq<Utf8<0, 8>, 0, 6> = repeat max_iters 8 with bit: Int64 = 0i64, acc: Seq<Utf8<0, 8>, 0, 6> = []
+        if bit >= 6i64 then
+            break acc
+        end
+        if (mask & (1i64 << bit)) != 0i64 then
+            let r_next: Result<Seq<Utf8<0, 8>, 0, 6>, Unit> = acc.append(bit_slot(bit))
+            let next: Seq<Utf8<0, 8>, 0, 6> = match r_next
+                Ok(v) -> v
+                Err(_) ->
+                    return Err(make_err("invalid_config", "outage subset capacity exceeded"))
+                end
+            end
+            continue(bit + 1i64, next)
+        end
+        continue(bit + 1i64, acc)
+    end
+    Ok(out)
+end
+
+export pure fn canonical_offline_slots(slots: Seq<Utf8<0, 64>, 0, 64>, too_many: Bool) -> Result<Seq<Utf8<0, 8>, 0, 6>, FaultError>
+    let mask: UInt8 = mask_for_outage_subset(slots, too_many)?
+    outage_subset_for_mask(mask as Int64)
+end
+
+export pure fn is_slot_offline(mask: UInt8, slot: Utf8<0, 64>, turn: Int64, start_turn: Int64, end_turn: Int64) -> Bool
+    if turn < start_turn || turn > end_turn then
+        return false
+    end
+    let bit: Int64 = slot_bit(slot)
+    if bit < 0i64 then
+        return false
+    end
+    ((mask as Int64) & (1i64 << bit)) != 0i64
+end
+
+export pure fn is_slot_offline_in_list(slots: Seq<Utf8<0, 64>, 0, 64>, slot: Utf8<0, 64>, turn: Int64, start_turn: Int64, end_turn: Int64) -> Bool
+    if str_eq(slot, "") || turn < start_turn || turn > end_turn then
+        return false
+    end
+    let n: Int64 = slots.len() as Int64
+    repeat max_iters 66 with i: Int64 = 0i64
+        if i >= n then
+            break false
+        end
+        let s: Utf8<0, 64> = unwrap_or(slots.get(i as UInt64), "")
+        if str_eq(s, slot) then
+            break true
+        end
+        continue(i + 1i64)
+    end
+end
+
+pure fn is_ascii_alnum(b: UInt8) -> Bool
+    let is_lower: Bool = b >= 97u8 && b <= 122u8
+    let is_upper: Bool = b >= 65u8 && b <= 90u8
+    let is_digit: Bool = b >= 48u8 && b <= 57u8
+    is_lower || is_upper || is_digit
+end
+
+pure fn is_id_rest_byte(b: UInt8) -> Bool
+    is_ascii_alnum(b) || b == 46u8 || b == 95u8 || b == 45u8 || b == 58u8 || b == 47u8
+end
+
+export pure fn is_valid_id(s: Utf8<0, 512>) -> Bool
+    let blen: UInt64 = s.byte_len()
+    if blen == 0u64 || blen > 128u64 then
+        return false
+    end
+    let b0: UInt8 = unwrap_or(s.byte_at(0u64), 0u8)
+    if !is_ascii_alnum(b0) then
+        return false
+    end
+    repeat max_iters 130 with i: UInt64 = 1u64
+        if i >= blen then
+            break true
+        end
+        let bi: UInt8 = unwrap_or(s.byte_at(i), 0u8)
+        if !is_id_rest_byte(bi) then
+            break false
+        end
+        continue(i + 1u64)
+    end
+end
+
+export pure fn valid_noise_regime(regime: Utf8<0, 64>) -> Bool
+    str_eq(regime, "clean") || str_eq(regime, "independent") || str_eq(regime, "shared")
+end
+
+pure fn field_rank(f: Utf8<0, 64>) -> Int64
+    if str_eq(f, "object") then
+        0i64
+    else
+        if str_eq(f, "color") then
+            1i64
+        else
+            if str_eq(f, "horizontal") then
+                2i64
+            else
+                if str_eq(f, "vertical") then
+                    3i64
+                else
+                    if str_eq(f, "action") then
+                        4i64
+                    else
+                        -1i64
+                    end
+                end
+            end
+        end
+    end
+end
+
+pure fn rank_field(r: Int64) -> Utf8<0, 32>
+    match r
+        0i64 -> "object"
+        1i64 -> "color"
+        2i64 -> "horizontal"
+        3i64 -> "vertical"
+        4i64 -> "action"
+        _ -> ""
+    end
+end
+
+export pure fn normalize_target_fields(fields: Seq<Utf8<0, 64>, 0, 64>, too_many: Bool) -> Result<Seq<Utf8<0, 32>, 0, 5>, FaultError>
+    if too_many then
+        return Err(make_err("invalid_config", "too many target fields"))
+    end
+    let n: Int64 = fields.len() as Int64
+    if n == 0i64 then
+        return Ok(["object", "color", "horizontal", "vertical", "action"])
+    end
+    let seen_mask: Int64 = repeat max_iters 66 with i: Int64 = 0i64, sm: Int64 = 0i64
+        if i >= n then
+            break sm
+        end
+        let f: Utf8<0, 64> = unwrap_or(fields.get(i as UInt64), "")
+        let r: Int64 = field_rank(f)
+        if r < 0i64 then
+            return Err(make_err("invalid_config", str_concat("invalid target field: ", f)))
+        end
+        let bit: Int64 = 1i64 << r
+        if (sm & bit) != 0i64 then
+            return Err(make_err("invalid_config", str_concat("duplicate target field: ", f)))
+        end
+        continue(i + 1i64, sm | bit)
+    end
+    let out: Seq<Utf8<0, 32>, 0, 5> = repeat max_iters 7 with r: Int64 = 0i64, acc: Seq<Utf8<0, 32>, 0, 5> = []
+        if r >= 5i64 then
+            break acc
+        end
+        if (seen_mask & (1i64 << r)) != 0i64 then
+            let r_next: Result<Seq<Utf8<0, 32>, 0, 5>, Unit> = acc.append(rank_field(r))
+            let next: Seq<Utf8<0, 32>, 0, 5> = match r_next
+                Ok(v) -> v
+                Err(_) ->
+                    return Err(make_err("invalid_config", "target fields capacity exceeded"))
+                end
+            end
+            continue(r + 1i64, next)
+        end
+        continue(r + 1i64, acc)
+    end
+    Ok(out)
+end
+
+export pure fn format_schedule_regime(regime: Utf8<0, 32>, mask: UInt8) -> Utf8<0, 64>
+    let m2: Utf8<2, 4> = format_dec2(mask)
+    str_concat(regime, str_concat("_outage_m", m2))
+end
+
+export pure fn normalize_config(cfg: RawConfigInput) -> Result<NormalizedConfigOutput, FaultError>
+    if cfg.world_id_too_long || !is_valid_id(cfg.world_id) then
+        return Err(make_err("invalid_config", str_concat("invalid world_id: ", cfg.world_id)))
+    end
+    if !valid_noise_regime(cfg.regime) then
+        return Err(make_err("invalid_config", str_concat("invalid noise regime: ", cfg.regime)))
+    end
+    if is_nan(cfg.corruption_rate) || is_inf(cfg.corruption_rate) || cfg.corruption_rate < 0.0 || cfg.corruption_rate > 1.0 then
+        return Err(make_err("invalid_config", "corruption_rate outside [0..1]"))
+    end
+    let rate: F64 = if str_eq(cfg.regime, "clean") then
+        0.0
+    else
+        if cfg.corruption_rate == 0.0 then 0.20 else cfg.corruption_rate end
+    end
+    let start_turn: Int64 = if cfg.outage_start_turn == 0i64 then 3i64 else cfg.outage_start_turn end
+    let end_turn: Int64 = if cfg.outage_end_turn == 0i64 then 6i64 else cfg.outage_end_turn end
+    if start_turn < 1i64 || end_turn < start_turn || end_turn > cfg.max_observations then
+        return Err(make_err("invalid_config", "outage turns outside valid observation budget"))
+    end
+    let mask: UInt8 = mask_for_outage_subset(cfg.offline_slots, cfg.offline_slots_too_many)?
+    let offline: Seq<Utf8<0, 8>, 0, 6> = outage_subset_for_mask(mask as Int64)?
+    let fields: Seq<Utf8<0, 32>, 0, 5> = normalize_target_fields(cfg.target_fields, cfg.target_fields_too_many)?
+    if cfg.contract_version_too_long then
+        return Err(make_err("invalid_config", "invalid contract_version"))
+    end
+    let contract_ver: Utf8<0, 512> = if str_eq(cfg.contract_version, "") then
+        cfg.default_contract_version
+    else
+        if !is_valid_id(cfg.contract_version) then
+            return Err(make_err("invalid_config", str_concat("invalid contract_version: ", cfg.contract_version)))
+        end
+        cfg.contract_version
+    end
+    if cfg.schedule_id_too_long then
+        return Err(make_err("invalid_config", "invalid schedule_id"))
+    end
+    let m2: Utf8<2, 4> = format_dec2(mask)
+    let norm_regime: Utf8<0, 32> = if str_eq(cfg.regime, "clean") then
+        "clean"
+    else
+        if str_eq(cfg.regime, "independent") then "independent" else "shared" end
+    end
+    let sched_id: Utf8<0, 640> = if str_eq(cfg.schedule_id, "") then
+        let prefix: Utf8<0, 520> = str_concat("sched-", cfg.world_id)
+        let mid: Utf8<0, 560> = str_concat(prefix, str_concat("-", norm_regime))
+        str_concat(mid, str_concat("-m", m2))
+    else
+        if !is_valid_id(cfg.schedule_id) then
+            return Err(make_err("invalid_config", str_concat("invalid schedule_id: ", cfg.schedule_id)))
+        end
+        str_concat("", cfg.schedule_id)
+    end
+    let reg_label: Utf8<0, 64> = format_schedule_regime(norm_regime, mask)
+    Ok(NormalizedConfigOutput {
+        schedule_id: sched_id,
+        world_id: cfg.world_id,
+        contract_version: contract_ver,
+        regime: norm_regime,
+        rate: rate,
+        offline_slots: offline,
+        outage_mask: mask,
+        start_turn: start_turn,
+        end_turn: end_turn,
+        target_fields: fields,
+        schedule_regime_label: reg_label
+    })
+end
+
+export pure fn build_outage_event_specs(
+    world_id: Utf8<0, 512>,
+    world_id_too_long: Bool,
+    slots: Seq<Utf8<0, 64>, 0, 64>,
+    too_many: Bool,
+    start_turn: Int64,
+    end_turn: Int64,
+    max_observations: Int64
+) -> Result<Seq<OutageEventSpec, 0, 6>, FaultError>
+    if world_id_too_long || !is_valid_id(world_id) then
+        return Err(make_err("invalid_config", str_concat("invalid world_id: ", world_id)))
+    end
+    if start_turn < 1i64 || end_turn < start_turn || end_turn > max_observations then
+        return Err(make_err("invalid_config", "invalid outage turn window"))
+    end
+    let mask: UInt8 = mask_for_outage_subset(slots, too_many)?
+    let offline: Seq<Utf8<0, 8>, 0, 6> = outage_subset_for_mask(mask as Int64)?
+    let st_s: Utf8<0, 32> = int64_to_str(start_turn)?
+    let en_s: Utf8<0, 32> = int64_to_str(end_turn)?
+    let count: Int64 = offline.len() as Int64
+    let specs: Seq<OutageEventSpec, 0, 6> = repeat max_iters 8 with i: Int64 = 0i64, acc: Seq<OutageEventSpec, 0, 6> = []
+        if i >= count then
+            break acc
+        end
+        let sl: Utf8<0, 8> = unwrap_or(offline.get(i as UInt64), "")
+        let ev_p1: Utf8<0, 64> = str_concat("outage-", str_concat(sl, str_concat("-t", st_s)))
+        let ev_p2: Utf8<0, 128> = str_concat(ev_p1, str_concat("-", en_s))
+        let ev_id: Utf8<0, 256> = str_concat("", ev_p2)
+        let lbl_p1: Utf8<0, 64> = str_concat("slot_", str_concat(sl, str_concat("_offline_t", st_s)))
+        let lbl: Utf8<0, 128> = str_concat(lbl_p1, str_concat("_to_t", en_s))
+        let sl_ext: Utf8<0, 16> = str_concat("", sl)
+        let item: OutageEventSpec = OutageEventSpec {
+            event_id: ev_id,
+            kind: "worker_loss",
+            target_slot: sl_ext,
+            start_tick: start_turn,
+            end_tick: end_turn,
+            start_turn_str: st_s,
+            end_turn_str: en_s,
+            severity: 1.0,
+            label: lbl,
+            mode: "hard_stop",
+            preserve_prefix: "true"
+        }
+        let r_next: Result<Seq<OutageEventSpec, 0, 6>, Unit> = acc.append(item)
+        let next: Seq<OutageEventSpec, 0, 6> = match r_next
+            Ok(v) -> v
+            Err(_) ->
+                return Err(make_err("invalid_config", "outage event spec capacity exceeded"))
+            end
+        end
+        continue(i + 1i64, next)
+    end
+    Ok(specs)
+end
+
+pure fn cmp_str(a: Utf8<0, 520>, b: Utf8<0, 520>) -> Int8
+    if a < b then
+        -1i8
+    else
+        if a > b then 1i8 else 0i8 end
+    end
+end
+
+pure fn cmp_obs_plan(a: ObsPlan, b: ObsPlan) -> Int8
+    if a.turn != b.turn then
+        return if a.turn < b.turn then -1i8 else 1i8 end
+    end
+    if !str_eq(a.slot, b.slot) then
+        return cmp_str(str_concat("", a.slot), str_concat("", b.slot))
+    end
+    if !str_eq(a.effective_source, b.effective_source) then
+        return cmp_str(a.effective_source, b.effective_source)
+    end
+    cmp_str(str_concat("", a.id), str_concat("", b.id))
+end
+
+pure fn seq_has_str32(xs: Seq<Utf8<0, 32>, 0, 8>, target: Utf8<0, 32>) -> Bool
+    let n: Int64 = xs.len() as Int64
+    repeat max_iters 10 with i: Int64 = 0i64
+        if i >= n then
+            break false
+        end
+        let v: Utf8<0, 32> = unwrap_or(xs.get(i as UInt64), "")
+        if str_eq(v, target) then
+            break true
+        end
+        continue(i + 1i64)
+    end
+end
+
+pure fn eligible_fields_for_record(present_fields: Seq<Utf8<0, 32>, 0, 8>, allowed: Seq<Utf8<0, 32>, 0, 5>) -> Result<Seq<Utf8<0, 32>, 0, 5>, FaultError>
+    let pn: Int64 = present_fields.len() as Int64
+    let an: Int64 = allowed.len() as Int64
+    if pn == 0i64 then
+        return Ok(allowed)
+    end
+    let matched: Seq<Utf8<0, 32>, 0, 5> = repeat max_iters 7 with i: Int64 = 0i64, acc: Seq<Utf8<0, 32>, 0, 5> = []
+        if i >= an then
+            break acc
+        end
+        let f: Utf8<0, 32> = unwrap_or(allowed.get(i as UInt64), "")
+        if seq_has_str32(present_fields, f) then
+            let r_next: Result<Seq<Utf8<0, 32>, 0, 5>, Unit> = acc.append(f)
+            let next: Seq<Utf8<0, 32>, 0, 5> = match r_next
+                Ok(v) -> v
+                Err(_) ->
+                    return Err(make_err("invalid_input", "eligible fields capacity exceeded"))
+                end
+            end
+            continue(i + 1i64, next)
+        end
+        continue(i + 1i64, acc)
+    end
+    if matched.len() == 0u64 then
+        Ok(allowed)
+    else
+        Ok(matched)
+    end
+end
+
+pure fn check_cycles_and_map(obs: Seq<ObsMeta, 0, 256>) -> Result<Map<Utf8<0, 256>, Int64, 256>, FaultError>
+    let n: Int64 = obs.len() as Int64
+    let by_id: Map<Utf8<0, 256>, Int64, 256> = repeat max_iters 260 with i: Int64 = 0i64, m: Map<Utf8<0, 256>, Int64, 256> = map_new<Utf8<0, 256>, Int64, 256>()
+        if i >= n then
+            break m
+        end
+        let item: ObsMeta = unwrap_or(obs.get(i as UInt64), empty_obs_meta())
+        if !str_eq(item.slot, "") && !valid_slot(str_concat("", item.slot)) then
+            return Err(make_err("invalid_input", str_concat("invalid slot on observation ", item.id)))
+        end
+        if m.has(item.id) then
+            return Err(make_err("invalid_input", str_concat("duplicate observation id ", item.id)))
+        end
+        let r_m: Result<Map<Utf8<0, 256>, Int64, 256>, Unit> = m.put(item.id, i)
+        let next_m: Map<Utf8<0, 256>, Int64, 256> = match r_m
+            Ok(v) -> v
+            Err(_) ->
+                return Err(make_err("invalid_input", "observation id map capacity exceeded"))
+            end
+        end
+        continue(i + 1i64, next_m)
+    end
+    # Iterative 3-color DFS across all nodes using explicit (nodeIdx, edgeIdx) stack.
+    let final_state: Map<Int64, Int64, 256> = repeat max_iters 260 with start: Int64 = 0i64, vis: Map<Int64, Int64, 256> = map_new<Int64, Int64, 256>()
+        if start >= n then
+            break vis
+        end
+        let st_v: Int64 = vis.get(start).unwrap_or(0i64)
+        if st_v == 2i64 then
+            continue(start + 1i64, vis)
+        end
+        let r_v1: Result<Map<Int64, Int64, 256>, Unit> = vis.put(start, 1i64)
+        let vis1: Map<Int64, Int64, 256> = match r_v1
+            Ok(v) -> v
+            Err(_) ->
+                return Err(make_err("invalid_input", "dfs state map capacity exceeded"))
+            end
+        end
+        let init_stack: Seq<(Int64, Int64), 0, 512> = [(start, 0i64)]
+        let dfs_vis: Map<Int64, Int64, 256> = repeat max_iters 8448 with stack: Seq<(Int64, Int64), 0, 512> = init_stack, cur_vis: Map<Int64, Int64, 256> = vis1
+            let slen: Int64 = stack.len() as Int64
+            if slen == 0i64 then
+                break cur_vis
+            end
+            let top: (Int64, Int64) = unwrap_or(stack.get((slen - 1i64) as UInt64), (-1i64, 0i64))
+            let cur_idx: Int64 = top.0
+            let edge_idx: Int64 = top.1
+            let cur_obs: ObsMeta = unwrap_or(obs.get(cur_idx as UInt64), empty_obs_meta())
+            let plen: Int64 = cur_obs.parent_ids.len() as Int64
+            if edge_idx >= plen then
+                let popped: Seq<(Int64, Int64), 0, 512> = stack.slice(0u64, (slen - 1i64) as UInt64)
+                let r_nv: Result<Map<Int64, Int64, 256>, Unit> = cur_vis.put(cur_idx, 2i64)
+                let next_vis: Map<Int64, Int64, 256> = match r_nv
+                    Ok(v) -> v
+                    Err(_) ->
+                        return Err(make_err("invalid_input", "dfs state map capacity exceeded"))
+                    end
+                end
+                continue(popped, next_vis)
+            end
+            let pid: Utf8<0, 256> = unwrap_or(cur_obs.parent_ids.get(edge_idx as UInt64), "")
+            let popped_top: Seq<(Int64, Int64), 0, 512> = stack.slice(0u64, (slen - 1i64) as UInt64)
+            let r_utop: Result<Seq<(Int64, Int64), 0, 512>, Unit> = popped_top.append((cur_idx, edge_idx + 1i64))
+            let updated_top: Seq<(Int64, Int64), 0, 512> = match r_utop
+                Ok(v) -> v
+                Err(_) ->
+                    return Err(make_err("invalid_input", "dfs stack capacity exceeded"))
+                end
+            end
+            let p_opt: Option<Int64> = by_id.get(pid)
+            if !is_some(p_opt) then
+                continue(updated_top, cur_vis)
+            end
+            let p_idx: Int64 = unwrap_or(p_opt, 0i64)
+            let p_st: Int64 = cur_vis.get(p_idx).unwrap_or(0i64)
+            if p_st == 1i64 then
+                let p_obs: ObsMeta = unwrap_or(obs.get(p_idx as UInt64), cur_obs)
+                return Err(make_err("invalid_input", str_concat("observation lineage cycle at ", p_obs.id)))
+            end
+            if p_st == 2i64 then
+                continue(updated_top, cur_vis)
+            end
+            let r_nv2: Result<Map<Int64, Int64, 256>, Unit> = cur_vis.put(p_idx, 1i64)
+            let next_vis: Map<Int64, Int64, 256> = match r_nv2
+                Ok(v) -> v
+                Err(_) ->
+                    return Err(make_err("invalid_input", "dfs state map capacity exceeded"))
+                end
+            end
+            let r_push: Result<Seq<(Int64, Int64), 0, 512>, Unit> = updated_top.append((p_idx, 0i64))
+            let pushed: Seq<(Int64, Int64), 0, 512> = match r_push
+                Ok(v) -> v
+                Err(_) ->
+                    return Err(make_err("invalid_input", "dfs stack capacity exceeded"))
+                end
+            end
+            continue(pushed, next_vis)
+        end
+        continue(start + 1i64, dfs_vis)
+    end
+    if final_state.len() == 0u64 && n > 0i64 then
+        return Err(make_err("invalid_input", "cycle scan failed"))
+    end
+    Ok(by_id)
+end
+
+pure fn resolve_root_ancestor(obs: Seq<ObsMeta, 0, 256>, by_id: Map<Utf8<0, 256>, Int64, 256>, i: Int64, w: ObsMeta) -> Int64
+    let n: Int64 = obs.len() as Int64
+    repeat max_iters 260 with step: Int64 = 0i64, anc_idx: Int64 = i
+        if step >= n then
+            break anc_idx
+        end
+        let anc: ObsMeta = unwrap_or(obs.get(anc_idx as UInt64), empty_obs_meta())
+        if anc.parent_ids.len() != 1u64 then
+            break anc_idx
+        end
+        let pid: Utf8<0, 256> = unwrap_or(anc.parent_ids.get(0u64), "")
+        let p_opt: Option<Int64> = by_id.get(pid)
+        if !is_some(p_opt) then
+            break anc_idx
+        end
+        let p_idx: Int64 = unwrap_or(p_opt, -1i64)
+        let p: ObsMeta = unwrap_or(obs.get(p_idx as UInt64), empty_obs_meta())
+        if p.turn != w.turn || !str_eq(p.source_root, w.source_root) then
+            break anc_idx
+        end
+        continue(step + 1i64, p_idx)
+    end
+end
+
+pure fn plan_has_field(pl: ObsPlan, target: Utf8<0, 32>) -> Bool
+    let en: Int64 = pl.eligible_fields.len() as Int64
+    repeat max_iters 7 with ei: Int64 = 0i64
+        if ei >= en then
+            break false
+        end
+        let ef: Utf8<0, 32> = unwrap_or(pl.eligible_fields.get(ei as UInt64), "")
+        if str_eq(ef, target) then
+            break true
+        end
+        continue(ei + 1i64)
+    end
+end
+
+pure fn shared_eligible_for_group(plans: Seq<ObsPlan, 0, 256>, idxs: Seq<Int64, 0, 256>, allowed: Seq<Utf8<0, 32>, 0, 5>) -> Result<Seq<Utf8<0, 32>, 0, 5>, FaultError>
+    let m: Int64 = idxs.len() as Int64
+    let an: Int64 = allowed.len() as Int64
+    if m == 0i64 then
+        return Ok(allowed)
+    end
+    let inter: Seq<Utf8<0, 32>, 0, 5> = repeat max_iters 7 with ai: Int64 = 0i64, acc: Seq<Utf8<0, 32>, 0, 5> = []
+        if ai >= an then
+            break acc
+        end
+        let f: Utf8<0, 32> = unwrap_or(allowed.get(ai as UInt64), "")
+        let present_count: Int64 = repeat max_iters 260 with k: Int64 = 0i64, cnt: Int64 = 0i64
+            if k >= m then
+                break cnt
+            end
+            let p_idx: Int64 = unwrap_or(idxs.get(k as UInt64), -1i64)
+            let pl: ObsPlan = unwrap_or(plans.get(p_idx as UInt64), empty_obs_plan())
+            let next_cnt: Int64 = if plan_has_field(pl, f) then cnt + 1i64 else cnt end
+            continue(k + 1i64, next_cnt)
+        end
+        if present_count == m then
+            let r_next: Result<Seq<Utf8<0, 32>, 0, 5>, Unit> = acc.append(f)
+            let next: Seq<Utf8<0, 32>, 0, 5> = match r_next
+                Ok(v) -> v
+                Err(_) ->
+                    return Err(make_err("invalid_input", "shared intersection capacity exceeded"))
+                end
+            end
+            continue(ai + 1i64, next)
+        end
+        continue(ai + 1i64, acc)
+    end
+    if inter.len() > 0u64 then
+        return Ok(inter)
+    end
+    let uni: Seq<Utf8<0, 32>, 0, 5> = repeat max_iters 7 with ai: Int64 = 0i64, acc: Seq<Utf8<0, 32>, 0, 5> = []
+        if ai >= an then
+            break acc
+        end
+        let f: Utf8<0, 32> = unwrap_or(allowed.get(ai as UInt64), "")
+        let any_has: Bool = repeat max_iters 260 with k: Int64 = 0i64
+            if k >= m then
+                break false
+            end
+            let p_idx: Int64 = unwrap_or(idxs.get(k as UInt64), -1i64)
+            let pl: ObsPlan = unwrap_or(plans.get(p_idx as UInt64), empty_obs_plan())
+            if plan_has_field(pl, f) then
+                break true
+            end
+            continue(k + 1i64)
+        end
+        if any_has then
+            let r_next: Result<Seq<Utf8<0, 32>, 0, 5>, Unit> = acc.append(f)
+            let next: Seq<Utf8<0, 32>, 0, 5> = match r_next
+                Ok(v) -> v
+                Err(_) ->
+                    return Err(make_err("invalid_input", "shared union capacity exceeded"))
+                end
+            end
+            continue(ai + 1i64, next)
+        end
+        continue(ai + 1i64, acc)
+    end
+    Ok(uni)
+end
+
+export pure fn plan_observations(
+    obs: Seq<ObsMeta, 0, 256>,
+    too_many: Bool,
+    regime: Utf8<0, 32>,
+    mask: UInt8,
+    start_turn: Int64,
+    end_turn: Int64,
+    target_fields: Seq<Utf8<0, 32>, 0, 5>
+) -> Result<PlanOutput, FaultError>
+    if too_many then
+        return Err(make_err("invalid_input", "too many observations for fault plan"))
+    end
+    let n: Int64 = obs.len() as Int64
+    let by_id: Map<Utf8<0, 256>, Int64, 256> = check_cycles_and_map(obs)?
+    let raw_plans: Seq<ObsPlan, 0, 256> = repeat max_iters 260 with i: Int64 = 0i64, acc: Seq<ObsPlan, 0, 256> = []
+        if i >= n then
+            break acc
+        end
+        let w: ObsMeta = unwrap_or(obs.get(i as UInt64), empty_obs_meta())
+        let anc_idx: Int64 = resolve_root_ancestor(obs, by_id, i, w)
+        let root: ObsMeta = unwrap_or(obs.get(anc_idx as UInt64), w)
+        let parent_in_turn_id: Utf8<0, 256> = if anc_idx != i then root.id else "" end
+        let eff_src: Utf8<0, 520> = if root.has_explicit_source then
+            str_concat("", root.explicit_source)
+        else
+            str_concat(root.source_root, str_concat("#", root.id))
+        end
+        let off: Bool = is_slot_offline(mask, str_concat("", w.slot), w.turn, start_turn, end_turn)
+        let avail: Bool = !off && str_eq(w.status, "available")
+        let elig: Seq<Utf8<0, 32>, 0, 5> = if avail then
+            eligible_fields_for_record(w.present_fields, target_fields)?
+        else
+            []
+        end
+        let is_ind_root: Bool = str_eq(regime, "independent") && avail && str_eq(parent_in_turn_id, "") && (elig.len() > 0u64)
+        let item: ObsPlan = ObsPlan {
+            orig_idx: w.orig_idx,
+            id: w.id,
+            turn: w.turn,
+            slot: w.slot,
+            effective_source: eff_src,
+            parent_in_turn_id: parent_in_turn_id,
+            offline: off,
+            is_ind_root: is_ind_root,
+            eligible_fields: elig
+        }
+        let r_next: Result<Seq<ObsPlan, 0, 256>, Unit> = acc.append(item)
+        let next: Seq<ObsPlan, 0, 256> = match r_next
+            Ok(v) -> v
+            Err(_) ->
+                return Err(make_err("invalid_input", "obs plan capacity exceeded"))
+            end
+        end
+        continue(i + 1i64, next)
+    end
+    let sorted: Seq<ObsPlan, 0, 256> = raw_plans.sort(cmp_obs_plan)
+    # Group non-offline available observations by ascending turn for shared noise.
+    let shared_turns: Seq<SharedTurnGroup, 0, 256> = if !str_eq(regime, "shared") then
+        []
+    else
+        let sn: Int64 = sorted.len() as Int64
+        repeat max_iters 260 with idx: Int64 = 0i64, cur_turn: Int64 = -1i64, cur_idxs: Seq<Int64, 0, 256> = [], groups: Seq<SharedTurnGroup, 0, 256> = []
+            if idx >= sn then
+                if cur_idxs.len() > 0u64 then
+                    let elig: Seq<Utf8<0, 32>, 0, 5> = shared_eligible_for_group(sorted, cur_idxs, target_fields)?
+                    let g: SharedTurnGroup = SharedTurnGroup { turn: cur_turn, obs_indices: cur_idxs, eligible_fields: elig }
+                    let r_fin: Result<Seq<SharedTurnGroup, 0, 256>, Unit> = groups.append(g)
+                    let fin: Seq<SharedTurnGroup, 0, 256> = match r_fin
+                        Ok(v) -> v
+                        Err(_) ->
+                            return Err(make_err("invalid_input", "shared turns capacity exceeded"))
+                        end
+                    end
+                    break fin
+                end
+                break groups
+            end
+            let pl: ObsPlan = unwrap_or(sorted.get(idx as UInt64), empty_obs_plan())
+            if pl.offline || pl.eligible_fields.len() == 0u64 then
+                continue(idx + 1i64, cur_turn, cur_idxs, groups)
+            end
+            if cur_idxs.len() == 0u64 then
+                continue(idx + 1i64, pl.turn, [idx], groups)
+            end
+            if pl.turn == cur_turn then
+                let r_ci: Result<Seq<Int64, 0, 256>, Unit> = cur_idxs.append(idx)
+                let next_ci: Seq<Int64, 0, 256> = match r_ci
+                    Ok(v) -> v
+                    Err(_) ->
+                        return Err(make_err("invalid_input", "shared group indices capacity exceeded"))
+                    end
+                end
+                continue(idx + 1i64, cur_turn, next_ci, groups)
+            end
+            let elig: Seq<Utf8<0, 32>, 0, 5> = shared_eligible_for_group(sorted, cur_idxs, target_fields)?
+            let g: SharedTurnGroup = SharedTurnGroup { turn: cur_turn, obs_indices: cur_idxs, eligible_fields: elig }
+            let r_gr: Result<Seq<SharedTurnGroup, 0, 256>, Unit> = groups.append(g)
+            let next_gr: Seq<SharedTurnGroup, 0, 256> = match r_gr
+                Ok(v) -> v
+                Err(_) ->
+                    return Err(make_err("invalid_input", "shared turns capacity exceeded"))
+                end
+            end
+            continue(idx + 1i64, pl.turn, [idx], next_gr)
+        end
+    end
+    Ok(PlanOutput { sorted_plans: sorted, shared_turns: shared_turns })
+end
+
+export pure fn propagate_independent_noise(
+    sorted_plans: Seq<ObsPlan, 0, 256>,
+    root_decisions: Seq<IndDecisionInput, 0, 256>
+) -> Result<Seq<IndNoiseAction, 0, 256>, FaultError>
+    let empty_dec: IndDecisionInput = IndDecisionInput { obs_id: "", corrupted: false, field: "", wrong_val: "" }
+    let dn: Int64 = root_decisions.len() as Int64
+    let rmap: Map<Utf8<0, 256>, IndDecisionInput, 256> = repeat max_iters 260 with i: Int64 = 0i64, m: Map<Utf8<0, 256>, IndDecisionInput, 256> = map_new<Utf8<0, 256>, IndDecisionInput, 256>()
+        if i >= dn then
+            break m
+        end
+        let d: IndDecisionInput = unwrap_or(root_decisions.get(i as UInt64), empty_dec)
+        if d.corrupted then
+            let r_m: Result<Map<Utf8<0, 256>, IndDecisionInput, 256>, Unit> = m.put(d.obs_id, d)
+            let nm: Map<Utf8<0, 256>, IndDecisionInput, 256> = match r_m
+                Ok(v) -> v
+                Err(_) ->
+                    return Err(make_err("invalid_input", "root decision map capacity exceeded"))
+                end
+            end
+            continue(i + 1i64, nm)
+        end
+        continue(i + 1i64, m)
+    end
+    let pn: Int64 = sorted_plans.len() as Int64
+    let actions: Seq<IndNoiseAction, 0, 256> = repeat max_iters 260 with i: Int64 = 0i64, acc: Seq<IndNoiseAction, 0, 256> = []
+        if i >= pn then
+            break acc
+        end
+        let pl: ObsPlan = unwrap_or(sorted_plans.get(i as UInt64), empty_obs_plan())
+        if pl.offline || pl.eligible_fields.len() == 0u64 then
+            continue(i + 1i64, acc)
+        end
+        let is_prop: Bool = !str_eq(pl.parent_in_turn_id, "")
+        let lookup_id: Utf8<0, 256> = if is_prop then pl.parent_in_turn_id else pl.id end
+        let dec_opt: Option<IndDecisionInput> = rmap.get(lookup_id)
+        if !is_some(dec_opt) then
+            continue(i + 1i64, acc)
+        end
+        let dec: IndDecisionInput = unwrap_or(dec_opt, empty_dec)
+        let t_str: Utf8<0, 32> = int64_to_str(pl.turn)?
+        let ev_id: Utf8<0, 320> = str_concat("noise-ind-t", str_concat(t_str, str_concat("-", pl.id)))
+        let lbl_pfx: Utf8<0, 32> = if is_prop then "propagated_" else "independent_" end
+        let lbl: Utf8<0, 192> = str_concat(lbl_pfx, str_concat(dec.field, "_corruption"))
+        let item: IndNoiseAction = IndNoiseAction {
+            orig_idx: pl.orig_idx,
+            obs_id: pl.id,
+            parent_in_turn_id: pl.parent_in_turn_id,
+            slot: pl.slot,
+            effective_source: pl.effective_source,
+            turn: pl.turn,
+            field: dec.field,
+            wrong_val: dec.wrong_val,
+            propagated: is_prop,
+            event_id: ev_id,
+            label: lbl
+        }
+        let r_next: Result<Seq<IndNoiseAction, 0, 256>, Unit> = acc.append(item)
+        let next: Seq<IndNoiseAction, 0, 256> = match r_next
+            Ok(v) -> v
+            Err(_) ->
+                return Err(make_err("invalid_input", "noise action capacity exceeded"))
+            end
+        end
+        continue(i + 1i64, next)
+    end
+    Ok(actions)
+end
+
+export pure fn format_shared_noise_meta(turn: Int64, field: Utf8<0, 32>) -> Result<SharedNoiseMeta, FaultError>
+    let t_str: Utf8<0, 32> = int64_to_str(turn)?
+    let cause_id: Utf8<0, 64> = str_concat("hc-shared-t", t_str)
+    let event_id: Utf8<0, 64> = str_concat("noise-shared-t", t_str)
+    let label: Utf8<0, 128> = str_concat("shared_", str_concat(field, "_corruption"))
+    Ok(SharedNoiseMeta { cause_id: cause_id, event_id: event_id, label: label })
+end

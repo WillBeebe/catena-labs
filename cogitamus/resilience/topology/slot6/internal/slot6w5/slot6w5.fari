@@ -1,0 +1,989 @@
+fari 5
+export application slot6w5
+profile allow_float64 true
+
+# Pure 6-slot topology graph algorithms for cogitamus/resilience/topology/slot6.
+# Encodes 6x6 adjacency and reachability matrices in UInt64 bitmasks (bit u*6+v).
+
+export record Vec6Int
+    v0: Int64
+    v1: Int64
+    v2: Int64
+    v3: Int64
+    v4: Int64
+    v5: Int64
+end
+
+export record Vec6Float
+    v0: Float64
+    v1: Float64
+    v2: Float64
+    v3: Float64
+    v4: Float64
+    v5: Float64
+end
+
+record TraversalState
+    comp_by_vert: Vec6Int
+    reachable_bits: UInt64
+    comp_count: Int64
+    largest_comp_size: Int64
+    is_connected: Bool
+end
+
+record OnlineVerts
+    verts: Vec6Int
+    count: Int64
+end
+
+export record VertexCutResult
+    kappa: Int64
+    witness_mask: UInt64
+end
+
+export record ConnectivityCoreResult
+    bfs_dfs_agreed: Bool
+    bfs_uf_agreed: Bool
+    comp_by_vert: Vec6Int
+    reachable_bits: UInt64
+    comp_count: Int64
+    largest_comp_size: Int64
+    is_connected: Bool
+    surviving_count: Int64
+    surviving_edge_count: Int64
+    surviving_degrees: Vec6Int
+    min_surviving_degree: Int64
+    max_surviving_degree: Int64
+    singletons_mask: UInt64
+    min_vertex_cut: Int64
+    min_vertex_cut_mask: UInt64
+    min_edge_cut: Int64
+end
+
+export record ShortestPathResult
+    total_surviving_pairs: Int64
+    reachable_pairs: Int64
+    disconnected_pairs: Int64
+    total_path_length: Int64
+    diameter: Int64
+    mean_shortest_path: Float64
+    betweenness: Vec6Float
+    max_betweenness: Float64
+    edge_loads: Map<Int64, Float64, 64>
+end
+
+export record FlowCutResult
+    max_flow: Float64
+    min_cut: Float64
+end
+
+fn zero_v6i(val: Int64) -> Vec6Int
+    Vec6Int{v0: val, v1: val, v2: val, v3: val, v4: val, v5: val}
+end
+
+fn zero_v6f() -> Vec6Float
+    Vec6Float{v0: 0.0, v1: 0.0, v2: 0.0, v3: 0.0, v4: 0.0, v5: 0.0}
+end
+
+fn get6i(v: Vec6Int, idx: Int64) -> Int64
+    match idx
+        0 -> v.v0
+        1 -> v.v1
+        2 -> v.v2
+        3 -> v.v3
+        4 -> v.v4
+        5 -> v.v5
+        _ -> 0
+    end
+end
+
+fn set6i(v: Vec6Int, idx: Int64, val: Int64) -> Vec6Int
+    match idx
+        0 -> Vec6Int{v0: val, v1: v.v1, v2: v.v2, v3: v.v3, v4: v.v4, v5: v.v5}
+        1 -> Vec6Int{v0: v.v0, v1: val, v2: v.v2, v3: v.v3, v4: v.v4, v5: v.v5}
+        2 -> Vec6Int{v0: v.v0, v1: v.v1, v2: val, v3: v.v3, v4: v.v4, v5: v.v5}
+        3 -> Vec6Int{v0: v.v0, v1: v.v1, v2: v.v2, v3: val, v4: v.v4, v5: v.v5}
+        4 -> Vec6Int{v0: v.v0, v1: v.v1, v2: v.v2, v3: v.v3, v4: val, v5: v.v5}
+        5 -> Vec6Int{v0: v.v0, v1: v.v1, v2: v.v2, v3: v.v3, v4: v.v4, v5: val}
+        _ -> v
+    end
+end
+
+fn get6f(v: Vec6Float, idx: Int64) -> Float64
+    match idx
+        0 -> v.v0
+        1 -> v.v1
+        2 -> v.v2
+        3 -> v.v3
+        4 -> v.v4
+        5 -> v.v5
+        _ -> 0.0
+    end
+end
+
+fn set6f(v: Vec6Float, idx: Int64, val: Float64) -> Vec6Float
+    match idx
+        0 -> Vec6Float{v0: val, v1: v.v1, v2: v.v2, v3: v.v3, v4: v.v4, v5: v.v5}
+        1 -> Vec6Float{v0: v.v0, v1: val, v2: v.v2, v3: v.v3, v4: v.v4, v5: v.v5}
+        2 -> Vec6Float{v0: v.v0, v1: v.v1, v2: val, v3: v.v3, v4: v.v4, v5: v.v5}
+        3 -> Vec6Float{v0: v.v0, v1: v.v1, v2: v.v2, v3: val, v4: v.v4, v5: v.v5}
+        4 -> Vec6Float{v0: v.v0, v1: v.v1, v2: v.v2, v3: v.v3, v4: val, v5: v.v5}
+        5 -> Vec6Float{v0: v.v0, v1: v.v1, v2: v.v2, v3: v.v3, v4: v.v4, v5: val}
+        _ -> v
+    end
+end
+
+fn bit6(i: Int64) -> UInt64
+    (1 as UInt64) << (i as UInt64)
+end
+
+fn has_bit(mask: UInt64, i: Int64) -> Bool
+    i >= 0 and i < 6 and (mask & bit6(i)) != 0
+end
+
+fn has_edge(adj_bits: UInt64, u: Int64, v: Int64) -> Bool
+    u >= 0 and u < 6 and v >= 0 and v < 6 and (adj_bits & ((1 as UInt64) << ((u * 6 + v) as UInt64))) != 0
+end
+
+fn popcount6(mask: UInt64) -> Int64
+    let mut c: Int64 = 0
+    let mut i: Int64 = 0
+    repeat max_iters 7
+        if i >= 6 then
+            break
+        end
+        if has_bit(mask, i) then
+            c = c + 1
+        end
+        i = i + 1
+    end
+    c
+end
+
+fn collect_online(online_mask: UInt64) -> OnlineVerts
+    let mut verts: Vec6Int = zero_v6i(-1)
+    let mut n: Int64 = 0
+    let mut v: Int64 = 0
+    repeat max_iters 7
+        if v >= 6 then
+            break
+        end
+        if has_bit(online_mask, v) then
+            verts = set6i(verts, n, v)
+            n = n + 1
+        end
+        v = v + 1
+    end
+    OnlineVerts{verts: verts, count: n}
+end
+
+fn pair_key(a: Int64, b: Int64) -> Int64
+    if a < b then
+        return a * 6 + b
+    end
+    b * 6 + a
+end
+
+fn norm_zero(v: Float64) -> Float64
+    if not is_nan(v) and v == 0.0 then
+        return 0.0
+    end
+    v
+end
+
+fn sget(xs: Seq<Int64, 64>, idx: UInt64) -> Int64
+    match seq_get(xs, idx)
+        Some(val) -> val
+        None -> -1
+    end
+end
+
+fn mget(m: Map<Int64, Float64, 64>, k: Int64) -> Float64
+    match map_get(m, k)
+        Some(v) -> v
+        None -> 0.0
+    end
+end
+
+fn mput(m: Map<Int64, Float64, 64>, k: Int64, v: Float64) -> Result<Map<Int64, Float64, 64>, Utf8<64>>
+    let r: Result<Map<Int64, Float64, 64>, Unit> = map_put(m, k, v)
+    match r
+        Ok(m2) -> Ok(m2)
+        Err(_) -> Err("map capacity exceeded")
+    end
+end
+
+fn mput2(m: Map<Int64, Float64, 64>, k1: Int64, v1: Float64, k2: Int64, v2: Float64) -> Result<Map<Int64, Float64, 64>, Utf8<64>>
+    let mut m1: Map<Int64, Float64, 64> = m
+    match mput(m, k1, v1)
+        Ok(x) -> do
+            m1 = x
+        end
+        Err(msg) -> do
+            return Err(msg)
+        end
+    end
+    mput(m1, k2, v2)
+end
+
+export fn count_triangles(adj_bits: UInt64) -> Int64
+    let mut triangles: Int64 = 0
+    let mut i: Int64 = 0
+    repeat max_iters 7
+        if i >= 6 then
+            break
+        end
+        let mut j: Int64 = i + 1
+        repeat max_iters 7
+            if j >= 6 then
+                break
+            end
+            if has_edge(adj_bits, i, j) then
+                let mut k: Int64 = j + 1
+                repeat max_iters 7
+                    if k >= 6 then
+                        break
+                    end
+                    if has_edge(adj_bits, i, k) and has_edge(adj_bits, j, k) then
+                        triangles = triangles + 1
+                    end
+                    k = k + 1
+                end
+            end
+            j = j + 1
+        end
+        i = i + 1
+    end
+    triangles
+end
+
+fn finalize_traversal(raw_comp: Vec6Int, online_mask: UInt64) -> TraversalState
+    let mut comp_by_vert: Vec6Int = zero_v6i(-1)
+    let mut comp_count: Int64 = 0
+    let mut largest: Int64 = 0
+    let mut v: Int64 = 0
+    repeat max_iters 7
+        if v >= 6 then
+            break
+        end
+        if has_bit(online_mask, v) and get6i(comp_by_vert, v) == -1 then
+            let raw_id: Int64 = get6i(raw_comp, v)
+            let mut csize: Int64 = 0
+            let mut u: Int64 = 0
+            repeat max_iters 7
+                if u >= 6 then
+                    break
+                end
+                if has_bit(online_mask, u) and get6i(raw_comp, u) == raw_id then
+                    comp_by_vert = set6i(comp_by_vert, u, comp_count)
+                    csize = csize + 1
+                end
+                u = u + 1
+            end
+            if csize > largest then
+                largest = csize
+            end
+            comp_count = comp_count + 1
+        end
+        v = v + 1
+    end
+
+    let mut reach_bits: UInt64 = 0
+    let mut u2: Int64 = 0
+    repeat max_iters 7
+        if u2 >= 6 then
+            break
+        end
+        let cu: Int64 = get6i(comp_by_vert, u2)
+        if cu >= 0 then
+            let mut w2: Int64 = 0
+            repeat max_iters 7
+                if w2 >= 6 then
+                    break
+                end
+                if get6i(comp_by_vert, w2) == cu then
+                    reach_bits = reach_bits | ((1 as UInt64) << ((u2 * 6 + w2) as UInt64))
+                end
+                w2 = w2 + 1
+            end
+        end
+        u2 = u2 + 1
+    end
+    TraversalState{
+        comp_by_vert: comp_by_vert, reachable_bits: reach_bits,
+        comp_count: comp_count, largest_comp_size: largest,
+        is_connected: popcount6(online_mask) > 0 and comp_count == 1
+    }
+end
+
+fn traverse_bfs(adj_bits: UInt64, online_mask: UInt64) -> TraversalState
+    let mut raw_comp: Vec6Int = zero_v6i(-1)
+    let mut seen_mask: UInt64 = 0
+    let mut next_id: Int64 = 0
+    let mut start: Int64 = 0
+    repeat max_iters 7
+        if start >= 6 then
+            break
+        end
+        if has_bit(online_mask, start) and not has_bit(seen_mask, start) then
+            seen_mask = seen_mask | bit6(start)
+            let mut q: Vec6Int = set6i(zero_v6i(0), 0, start)
+            let mut head: Int64 = 0
+            let mut tail: Int64 = 1
+            repeat max_iters 7
+                if head >= tail then
+                    break
+                end
+                let cur: Int64 = get6i(q, head)
+                head = head + 1
+                raw_comp = set6i(raw_comp, cur, next_id)
+                let mut nxt: Int64 = 0
+                repeat max_iters 7
+                    if nxt >= 6 then
+                        break
+                    end
+                    if has_edge(adj_bits, cur, nxt) and has_bit(online_mask, nxt) and not has_bit(seen_mask, nxt) then
+                        seen_mask = seen_mask | bit6(nxt)
+                        q = set6i(q, tail, nxt)
+                        tail = tail + 1
+                    end
+                    nxt = nxt + 1
+                end
+            end
+            next_id = next_id + 1
+        end
+        start = start + 1
+    end
+    finalize_traversal(raw_comp, online_mask)
+end
+
+fn traverse_dfs(adj_bits: UInt64, online_mask: UInt64) -> TraversalState
+    let mut raw_comp: Vec6Int = zero_v6i(-1)
+    let mut seen_mask: UInt64 = 0
+    let mut next_id: Int64 = 0
+    let mut start: Int64 = 0
+    repeat max_iters 7
+        if start >= 6 then
+            break
+        end
+        if has_bit(online_mask, start) and not has_bit(seen_mask, start) then
+            seen_mask = seen_mask | bit6(start)
+            let mut st: Vec6Int = set6i(zero_v6i(0), 0, start)
+            let mut sp: Int64 = 1
+            repeat max_iters 7
+                if sp <= 0 then
+                    break
+                end
+                sp = sp - 1
+                let u: Int64 = get6i(st, sp)
+                raw_comp = set6i(raw_comp, u, next_id)
+                let mut v: Int64 = 5
+                repeat max_iters 7
+                    if v < 0 then
+                        break
+                    end
+                    if has_edge(adj_bits, u, v) and has_bit(online_mask, v) and not has_bit(seen_mask, v) then
+                        seen_mask = seen_mask | bit6(v)
+                        st = set6i(st, sp, v)
+                        sp = sp + 1
+                    end
+                    v = v - 1
+                end
+            end
+            next_id = next_id + 1
+        end
+        start = start + 1
+    end
+    finalize_traversal(raw_comp, online_mask)
+end
+
+fn uf_find(parent: Vec6Int, x_in: Int64) -> Int64
+    let mut x: Int64 = x_in
+    repeat max_iters 7
+        let p: Int64 = get6i(parent, x)
+        if p == x then
+            break
+        end
+        x = p
+    end
+    x
+end
+
+fn traverse_union_find(edge_u: Seq<Int64, 64>, edge_v: Seq<Int64, 64>, online_mask: UInt64) -> Result<TraversalState, Utf8<64>>
+    let n: UInt64 = seq_len(edge_u)
+    if n != seq_len(edge_v) then
+        return Err("edge_u/edge_v length mismatch")
+    end
+    let mut parent: Vec6Int = Vec6Int{v0: 0, v1: 1, v2: 2, v3: 3, v4: 4, v5: 5}
+    let mut idx: UInt64 = 0
+    repeat max_iters 65
+        if idx >= n then
+            break
+        end
+        let u: Int64 = sget(edge_u, idx)
+        let v: Int64 = sget(edge_v, idx)
+        if u < 0 or u >= 6 or v < 0 or v >= 6 then
+            return Err("edge vertex out of range")
+        end
+        if has_bit(online_mask, u) and has_bit(online_mask, v) then
+            let ra: Int64 = uf_find(parent, u)
+            let rb: Int64 = uf_find(parent, v)
+            if ra != rb then
+                if ra < rb then
+                    parent = set6i(parent, rb, ra)
+                else
+                    parent = set6i(parent, ra, rb)
+                end
+            end
+        end
+        idx = idx + 1
+    end
+
+    let mut raw_comp: Vec6Int = zero_v6i(-1)
+    let mut v: Int64 = 0
+    repeat max_iters 7
+        if v >= 6 then
+            break
+        end
+        if has_bit(online_mask, v) then
+            raw_comp = set6i(raw_comp, v, uf_find(parent, v))
+        end
+        v = v + 1
+    end
+    Ok(finalize_traversal(raw_comp, online_mask))
+end
+
+fn traversals_equal(a: TraversalState, b: TraversalState) -> Bool
+    if a.is_connected != b.is_connected or a.comp_count != b.comp_count or a.reachable_bits != b.reachable_bits then
+        return false
+    end
+    let mut i: Int64 = 0
+    repeat max_iters 7
+        if i >= 6 then
+            break
+        end
+        if get6i(a.comp_by_vert, i) != get6i(b.comp_by_vert, i) then
+            return false
+        end
+        i = i + 1
+    end
+    true
+end
+
+export fn exact_min_vertex_cut(adj_bits: UInt64, online_mask: UInt64) -> VertexCutResult
+    let ov: OnlineVerts = collect_online(online_mask)
+    let n: Int64 = ov.count
+    if n <= 1 or not traverse_dfs(adj_bits, online_mask).is_connected then
+        return VertexCutResult{kappa: 0, witness_mask: 0}
+    end
+
+    let mut is_complete: Bool = true
+    let mut i: Int64 = 0
+    repeat max_iters 7
+        if i >= n or not is_complete then
+            break
+        end
+        let vi: Int64 = get6i(ov.verts, i)
+        let mut j: Int64 = i + 1
+        repeat max_iters 7
+            if j >= n then
+                break
+            end
+            if not has_edge(adj_bits, vi, get6i(ov.verts, j)) then
+                is_complete = false
+                break
+            end
+            j = j + 1
+        end
+        i = i + 1
+    end
+    if is_complete then
+        return VertexCutResult{kappa: n - 1, witness_mask: online_mask ^ bit6(get6i(ov.verts, 0))}
+    end
+
+    let total: UInt64 = (1 as UInt64) << (n as UInt64)
+    let mut size: Int64 = 1
+    repeat max_iters 7
+        if size > n - 2 then
+            break
+        end
+        let mut mask: UInt64 = 1
+        repeat max_iters 65
+            if mask >= total then
+                break
+            end
+            if popcount6(mask) == size then
+                let mut rem_online: UInt64 = online_mask
+                let mut cut_mask: UInt64 = 0
+                let mut b: Int64 = 0
+                repeat max_iters 7
+                    if b >= n then
+                        break
+                    end
+                    if has_bit(mask, b) then
+                        let bv: Int64 = get6i(ov.verts, b)
+                        rem_online = rem_online & (63 ^ bit6(bv))
+                        cut_mask = cut_mask | bit6(bv)
+                    end
+                    b = b + 1
+                end
+                if traverse_dfs(adj_bits, rem_online).comp_count >= 2 then
+                    return VertexCutResult{kappa: size, witness_mask: cut_mask}
+                end
+            end
+            mask = mask + 1
+        end
+        size = size + 1
+    end
+    VertexCutResult{kappa: n - 1, witness_mask: 0}
+end
+
+export fn exact_min_edge_cut(adj_bits: UInt64, online_mask: UInt64) -> Int64
+    let ov: OnlineVerts = collect_online(online_mask)
+    let n: Int64 = ov.count
+    if n <= 1 or not traverse_dfs(adj_bits, online_mask).is_connected then
+        return 0
+    end
+
+    let mut min_cut: Int64 = n * n
+    let total: UInt64 = (1 as UInt64) << (n as UInt64)
+    let mut mask: UInt64 = 1
+    repeat max_iters 65
+        if mask >= total - 1 then
+            break
+        end
+        if (mask & 1) != 0 then
+            let mut cut: Int64 = 0
+            let mut i: Int64 = 0
+            repeat max_iters 7
+                if i >= n then
+                    break
+                end
+                if has_bit(mask, i) then
+                    let u: Int64 = get6i(ov.verts, i)
+                    let mut j: Int64 = 0
+                    repeat max_iters 7
+                        if j >= n then
+                            break
+                        end
+                        if not has_bit(mask, j) and has_edge(adj_bits, u, get6i(ov.verts, j)) then
+                            cut = cut + 1
+                        end
+                        j = j + 1
+                    end
+                end
+                i = i + 1
+            end
+            if cut < min_cut then
+                min_cut = cut
+            end
+        end
+        mask = mask + 1
+    end
+    min_cut
+end
+
+export fn cross_validate_connectivity(
+    adj_list_bits: UInt64,
+    adj_mat_bits: UInt64,
+    edge_u: Seq<Int64, 64>,
+    edge_v: Seq<Int64, 64>,
+    offline_mask: UInt64
+) -> Result<ConnectivityCoreResult, Utf8<64>>
+    if offline_mask >= 64 then
+        return Err("offline_mask outside [0..64)")
+    end
+    let online_mask: UInt64 = 63 ^ offline_mask
+    let bfs: TraversalState = traverse_bfs(adj_list_bits, online_mask)
+    let dfs: TraversalState = traverse_dfs(adj_mat_bits, online_mask)
+    let mut uf: TraversalState = bfs
+    match traverse_union_find(edge_u, edge_v, online_mask)
+        Ok(val) -> do
+            uf = val
+        end
+        Err(msg) -> do
+            return Err(msg)
+        end
+    end
+
+    let bfs_dfs: Bool = traversals_equal(bfs, dfs)
+    let bfs_uf: Bool = traversals_equal(bfs, uf)
+    let mut degrees: Vec6Int = zero_v6i(0)
+    let mut surv_edges: Int64 = 0
+    let mut singletons_mask: UInt64 = 0
+    let mut min_deg: Int64 = 0
+    let mut max_deg: Int64 = 0
+    let mut vcut: VertexCutResult = VertexCutResult{kappa: 0, witness_mask: 0}
+    let mut ecut: Int64 = 0
+    if bfs_dfs and bfs_uf then
+        let n_edges: UInt64 = seq_len(edge_u)
+        let mut ei: UInt64 = 0
+        repeat max_iters 65
+            if ei >= n_edges then
+                break
+            end
+            let eu: Int64 = sget(edge_u, ei)
+            let ev: Int64 = sget(edge_v, ei)
+            if has_bit(online_mask, eu) and has_bit(online_mask, ev) then
+                surv_edges = surv_edges + 1
+                degrees = set6i(degrees, eu, get6i(degrees, eu) + 1)
+                degrees = set6i(degrees, ev, get6i(degrees, ev) + 1)
+            end
+            ei = ei + 1
+        end
+        let mut first_surv: Bool = true
+        let mut sv: Int64 = 0
+        repeat max_iters 7
+            if sv >= 6 then
+                break
+            end
+            if has_bit(online_mask, sv) then
+                let d: Int64 = get6i(degrees, sv)
+                if d == 0 then
+                    singletons_mask = singletons_mask | bit6(sv)
+                end
+                if first_surv then
+                    min_deg = d
+                    max_deg = d
+                    first_surv = false
+                else
+                    if d < min_deg then
+                        min_deg = d
+                    end
+                    if d > max_deg then
+                        max_deg = d
+                    end
+                end
+            else
+                degrees = set6i(degrees, sv, -1)
+            end
+            sv = sv + 1
+        end
+        vcut = exact_min_vertex_cut(adj_mat_bits, online_mask)
+        ecut = exact_min_edge_cut(adj_mat_bits, online_mask)
+    else
+        degrees = zero_v6i(-1)
+    end
+    Ok(ConnectivityCoreResult{
+        bfs_dfs_agreed: bfs_dfs, bfs_uf_agreed: bfs_uf,
+        comp_by_vert: bfs.comp_by_vert, reachable_bits: bfs.reachable_bits,
+        comp_count: bfs.comp_count, largest_comp_size: bfs.largest_comp_size,
+        is_connected: bfs.is_connected, surviving_count: popcount6(online_mask),
+        surviving_edge_count: surv_edges, surviving_degrees: degrees,
+        min_surviving_degree: min_deg, max_surviving_degree: max_deg,
+        singletons_mask: singletons_mask,
+        min_vertex_cut: vcut.kappa, min_vertex_cut_mask: vcut.witness_mask,
+        min_edge_cut: ecut
+    })
+end
+
+export fn compute_shortest_paths_and_betweenness(adj_bits: UInt64, online_mask: UInt64) -> Result<ShortestPathResult, Utf8<64>>
+    let n: Int64 = popcount6(online_mask)
+    let total_pairs: Int64 = (n * (n - 1)) / 2
+    let mut edge_loads: Map<Int64, Float64, 64> = map_new()
+    if n < 2 then
+        return Ok(ShortestPathResult{
+            total_surviving_pairs: total_pairs, reachable_pairs: 0, disconnected_pairs: total_pairs,
+            total_path_length: 0, diameter: 0, mean_shortest_path: 0.0,
+            betweenness: zero_v6f(), max_betweenness: 0.0, edge_loads: edge_loads
+        })
+    end
+
+    let mut betw: Vec6Float = zero_v6f()
+    let mut reachable_ordered: Int64 = 0
+    let mut sum_dist_ordered: Int64 = 0
+    let mut diameter: Int64 = 0
+    let mut s: Int64 = 0
+    repeat max_iters 7
+        if s >= 6 then
+            break
+        end
+        if has_bit(online_mask, s) then
+            let mut dist: Vec6Int = set6i(zero_v6i(-1), s, 0)
+            let mut sigma: Vec6Int = set6i(zero_v6i(0), s, 1)
+            let mut q: Vec6Int = set6i(zero_v6i(0), 0, s)
+            let mut stack: Vec6Int = zero_v6i(0)
+            let mut stack_len: Int64 = 0
+            let mut head: Int64 = 0
+            let mut tail: Int64 = 1
+            repeat max_iters 7
+                if head >= tail then
+                    break
+                end
+                let v: Int64 = get6i(q, head)
+                head = head + 1
+                stack = set6i(stack, stack_len, v)
+                stack_len = stack_len + 1
+                let dv: Int64 = get6i(dist, v)
+                let sv: Int64 = get6i(sigma, v)
+                let mut w: Int64 = 0
+                repeat max_iters 7
+                    if w >= 6 then
+                        break
+                    end
+                    if has_edge(adj_bits, v, w) and has_bit(online_mask, w) then
+                        let mut dw: Int64 = get6i(dist, w)
+                        if dw < 0 then
+                            dw = dv + 1
+                            dist = set6i(dist, w, dw)
+                            q = set6i(q, tail, w)
+                            tail = tail + 1
+                            reachable_ordered = reachable_ordered + 1
+                            sum_dist_ordered = sum_dist_ordered + dw
+                            if dw > diameter then
+                                diameter = dw
+                            end
+                        end
+                        if dw == dv + 1 then
+                            sigma = set6i(sigma, w, get6i(sigma, w) + sv)
+                        end
+                    end
+                    w = w + 1
+                end
+            end
+            let mut delta: Vec6Float = zero_v6f()
+            let mut si: Int64 = stack_len - 1
+            repeat max_iters 7
+                if si < 0 then
+                    break
+                end
+                let w: Int64 = get6i(stack, si)
+                let dw: Int64 = get6i(dist, w)
+                let sw: Int64 = get6i(sigma, w)
+                let delw: Float64 = get6f(delta, w)
+                if sw > 0 then
+                    let mut pi: Int64 = 0
+                    repeat max_iters 7
+                        if pi >= stack_len then
+                            break
+                        end
+                        let v: Int64 = get6i(stack, pi)
+                        if has_edge(adj_bits, v, w) and get6i(dist, v) + 1 == dw then
+                            let coeff: Float64 = ((get6i(sigma, v) as Float64) / (sw as Float64)) * (1.0 + delw)
+                            let ek: Int64 = pair_key(v, w)
+                            match mput(edge_loads, ek, mget(edge_loads, ek) + coeff)
+                                Ok(m2) -> do
+                                    edge_loads = m2
+                                end
+                                Err(msg) -> do
+                                    return Err(msg)
+                                end
+                            end
+                            delta = set6f(delta, v, get6f(delta, v) + coeff)
+                        end
+                        pi = pi + 1
+                    end
+                end
+                if w != s then
+                    betw = set6f(betw, w, get6f(betw, w) + delw)
+                end
+                si = si - 1
+            end
+        end
+        s = s + 1
+    end
+    let mut max_betw: Float64 = 0.0
+    let mut i: Int64 = 0
+    repeat max_iters 7
+        if i >= 6 then
+            break
+        end
+        let bv: Float64 = norm_zero(get6f(betw, i) / 2.0)
+        betw = set6f(betw, i, bv)
+        if has_bit(online_mask, i) and not is_nan(bv) and not is_nan(max_betw) and bv > max_betw then
+            max_betw = bv
+        end
+        i = i + 1
+    end
+    let mut ek: Int64 = 0
+    repeat max_iters 37
+        if ek >= 36 then
+            break
+        end
+        if map_has(edge_loads, ek) then
+            match mput(edge_loads, ek, norm_zero(mget(edge_loads, ek) / 2.0))
+                Ok(m2) -> do
+                    edge_loads = m2
+                end
+                Err(msg) -> do
+                    return Err(msg)
+                end
+            end
+        end
+        ek = ek + 1
+    end
+    let reachable_pairs: Int64 = reachable_ordered / 2
+    let total_path_length: Int64 = sum_dist_ordered / 2
+    let mut mean_sp: Float64 = 0.0
+    if reachable_pairs > 0 then
+        mean_sp = (total_path_length as Float64) / (reachable_pairs as Float64)
+    end
+    Ok(ShortestPathResult{
+        total_surviving_pairs: total_pairs, reachable_pairs: reachable_pairs,
+        disconnected_pairs: total_pairs - reachable_pairs, total_path_length: total_path_length,
+        diameter: diameter, mean_shortest_path: norm_zero(mean_sp),
+        betweenness: betw, max_betweenness: norm_zero(max_betw), edge_loads: edge_loads
+    })
+end
+
+export fn edmonds_karp_residual_min_cut(
+    adj_bits: UInt64,
+    online_mask: UInt64,
+    s: Int64,
+    dst: Int64,
+    link_cap: Float64
+) -> Result<FlowCutResult, Utf8<64>>
+    if s < 0 or s >= 6 or dst < 0 or dst >= 6 or s == dst then
+        return Err("invalid flow endpoints")
+    end
+    if is_nan(link_cap) or is_inf(link_cap) or link_cap <= 0.0 then
+        return Err("invalid link_cap")
+    end
+    if not has_bit(online_mask, s) or not has_bit(online_mask, dst) then
+        return Ok(FlowCutResult{max_flow: 0.0, min_cut: 0.0})
+    end
+
+    let eps: Float64 = 0.000000000001
+    let mut rem: Map<Int64, Float64, 64> = map_new()
+    let mut u: Int64 = 0
+    repeat max_iters 7
+        if u >= 6 then
+            break
+        end
+        if has_bit(online_mask, u) then
+            let mut v: Int64 = u + 1
+            repeat max_iters 7
+                if v >= 6 then
+                    break
+                end
+                if has_bit(online_mask, v) and has_edge(adj_bits, u, v) then
+                    match mput2(rem, u * 6 + v, link_cap, v * 6 + u, link_cap)
+                        Ok(m2) -> do
+                            rem = m2
+                        end
+                        Err(msg) -> do
+                            return Err(msg)
+                        end
+                    end
+                end
+                v = v + 1
+            end
+        end
+        u = u + 1
+    end
+
+    let mut total_flow: Float64 = 0.0
+    repeat max_iters 128
+        let mut parent: Vec6Int = set6i(zero_v6i(-1), s, s)
+        let mut q: Vec6Int = set6i(zero_v6i(0), 0, s)
+        let mut head: Int64 = 0
+        let mut tail: Int64 = 1
+        let mut found: Bool = false
+        repeat max_iters 7
+            if head >= tail or found then
+                break
+            end
+            let cu: Int64 = get6i(q, head)
+            head = head + 1
+            let mut cv: Int64 = 0
+            repeat max_iters 7
+                if cv >= 6 then
+                    break
+                end
+                let ruv: Float64 = mget(rem, cu * 6 + cv)
+                if has_bit(online_mask, cv) and get6i(parent, cv) == -1 and not is_nan(ruv) and ruv > eps then
+                    parent = set6i(parent, cv, cu)
+                    if cv == dst then
+                        found = true
+                        break
+                    end
+                    q = set6i(q, tail, cv)
+                    tail = tail + 1
+                end
+                cv = cv + 1
+            end
+        end
+        if not found then
+            break
+        end
+        let mut bn: Float64 = 0.0
+        let mut has_bn: Bool = false
+        let mut pv: Int64 = dst
+        repeat max_iters 7
+            if pv == s then
+                break
+            end
+            let pu: Int64 = get6i(parent, pv)
+            let rval: Float64 = mget(rem, pu * 6 + pv)
+            if not has_bn or (not is_nan(rval) and not is_nan(bn) and rval < bn) then
+                bn = rval
+                has_bn = true
+            end
+            pv = pu
+        end
+        let mut av: Int64 = dst
+        repeat max_iters 7
+            if av == s then
+                break
+            end
+            let au: Int64 = get6i(parent, av)
+            let fk: Int64 = au * 6 + av
+            let rk: Int64 = av * 6 + au
+            match mput2(rem, fk, mget(rem, fk) - bn, rk, mget(rem, rk) + bn)
+                Ok(m2) -> do
+                    rem = m2
+                end
+                Err(msg) -> do
+                    return Err(msg)
+                end
+            end
+            av = au
+        end
+        total_flow = total_flow + bn
+    end
+    let mut in_s: UInt64 = bit6(s)
+    let mut rq: Vec6Int = set6i(zero_v6i(0), 0, s)
+    let mut rhead: Int64 = 0
+    let mut rtail: Int64 = 1
+    repeat max_iters 7
+        if rhead >= rtail then
+            break
+        end
+        let ru: Int64 = get6i(rq, rhead)
+        rhead = rhead + 1
+        let mut rv: Int64 = 0
+        repeat max_iters 7
+            if rv >= 6 then
+                break
+            end
+            let rcap: Float64 = mget(rem, ru * 6 + rv)
+            if has_bit(online_mask, rv) and not has_bit(in_s, rv) and not is_nan(rcap) and rcap > eps then
+                in_s = in_s | bit6(rv)
+                rq = set6i(rq, rtail, rv)
+                rtail = rtail + 1
+            end
+            rv = rv + 1
+        end
+    end
+    let mut cut_cap: Float64 = 0.0
+    let mut cu2: Int64 = 0
+    repeat max_iters 7
+        if cu2 >= 6 then
+            break
+        end
+        if has_bit(online_mask, cu2) and has_bit(in_s, cu2) then
+            let mut cv2: Int64 = 0
+            repeat max_iters 7
+                if cv2 >= 6 then
+                    break
+                end
+                if has_bit(online_mask, cv2) and not has_bit(in_s, cv2) and has_edge(adj_bits, cu2, cv2) then
+                    cut_cap = cut_cap + link_cap
+                end
+                cv2 = cv2 + 1
+            end
+        end
+        cu2 = cu2 + 1
+    end
+    Ok(FlowCutResult{max_flow: norm_zero(total_flow), min_cut: norm_zero(cut_cap)})
+end

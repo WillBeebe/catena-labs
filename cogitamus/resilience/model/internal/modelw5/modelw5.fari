@@ -1,0 +1,727 @@
+fari 5
+export application modelw5
+
+profile
+  name "catena_resilience_modelw5"
+  max_loop_steps 4194304
+  max_alloc_bytes 67108864
+  max_call_depth 64
+  allow_float64 true
+  float_nan canonical
+  float_inf reject
+  float_rounding half_even
+end
+
+export record F64Val
+  val: Float64<canonical, reject, half_even>
+  is_nan: Bool
+  inf_sign: Int64
+end
+
+export record DomainKey
+  provider_id: Int64
+  endpoint_id: Int64
+  family_id: Int64
+  cluster_id: Int64
+end
+
+export record DiverseSelectOut
+  status: Int64
+  indices: Seq<Int64, 0, 32>
+end
+
+export record MatchReq
+  disabled: Bool
+  has_all_req_caps: Bool
+  require_json: Bool
+  has_json_cap: Bool
+  require_seed: Bool
+  has_seed_cap: Bool
+  min_context_tokens: Int64
+  card_max_context_tokens: Int64
+  min_output_tokens: Int64
+  card_max_output_tokens: Int64
+  max_cost_per_1k: F64Val
+  card_cost_per_1k: F64Val
+  max_latency_ns: Int64
+  card_latency_ns: Int64
+  require_local: Bool
+  card_local: Bool
+  has_allowed_providers: Bool
+  in_allowed_providers: Bool
+  in_excluded_providers: Bool
+  in_excluded_families: Bool
+  in_excluded_endpoints: Bool
+  in_excluded_clusters: Bool
+end
+
+export record UsageOut
+  input_tokens: Int64
+  output_tokens: Int64
+  total_tokens: Int64
+  estimated_usd: F64Val
+end
+
+export record DeadlinePlan
+  action: Int64
+  timeout_ns: Int64
+end
+
+export record ReplyIdentityDomainReq
+  reply_model_id_empty: Bool
+  reply_model_id_matches: Bool
+  reply_model_name_empty: Bool
+  reply_model_name_matches: Bool
+  provider_conflict: Bool
+  endpoint_conflict: Bool
+  family_conflict: Bool
+  cluster_conflict: Bool
+  region_conflict: Bool
+  wrapper_conflict: Bool
+end
+
+export record ReplyBackfillPlan
+  replace_whole_model: Bool
+  fill_model_name: Bool
+  fill_model_version: Bool
+  fill_model_wrapper: Bool
+  fill_model_weights: Bool
+  fill_provider: Bool
+  fill_endpoint: Bool
+  fill_family: Bool
+  fill_cluster: Bool
+  fill_region: Bool
+  fill_wrapper: Bool
+end
+
+pure fn checked_add_i64(a: Int64, b: Int64) -> Result<Int64, Int64>
+  let max_i64: Int64 = 9223372036854775807i64
+  let min_i64: Int64 = -9223372036854775807i64 - 1i64
+  if (b > 0i64 && a > max_i64 - b) || (b < 0i64 && a < min_i64 - b) then
+    return Err(100i64)
+  end
+  Ok(a + b)
+end
+
+pure fn f64_finite_nonneg(x: F64Val) -> Bool
+  !x.is_nan && x.inf_sign == 0i64 && x.val >= 0.0
+end
+
+pure fn f64_gt_zero(x: F64Val) -> Bool
+  !x.is_nan && (x.inf_sign > 0i64 || (x.inf_sign == 0i64 && x.val > 0.0))
+end
+
+pure fn f64_is_zero(x: F64Val) -> Bool
+  !x.is_nan && x.inf_sign == 0i64 && x.val == 0.0
+end
+
+pure fn f64_gt(a: F64Val, b: F64Val) -> Bool
+  if a.is_nan || b.is_nan then
+    return false
+  end
+  if a.inf_sign != b.inf_sign then
+    return a.inf_sign > b.inf_sign
+  end
+  a.inf_sign == 0i64 && a.val > b.val
+end
+
+pure fn f64_ge_minus_eps(a: F64Val, b: F64Val) -> Bool
+  if a.is_nan || b.is_nan then
+    return false
+  end
+  if a.inf_sign != b.inf_sign then
+    return a.inf_sign > b.inf_sign
+  end
+  a.inf_sign != 0i64 || a.val >= (b.val - 1e-12)
+end
+
+pure fn f64_gt_plus_eps(a: F64Val, b: F64Val) -> Bool
+  if a.is_nan || b.is_nan then
+    return false
+  end
+  if a.inf_sign != b.inf_sign then
+    return a.inf_sign > b.inf_sign
+  end
+  a.inf_sign == 0i64 && a.val > (b.val + 1e-12)
+end
+
+pure fn f64_cmp_total(a: F64Val, b: F64Val) -> Int64
+  if a.is_nan && b.is_nan then
+    return 0i64
+  end
+  if a.is_nan then
+    return -1i64
+  end
+  if b.is_nan then
+    return 1i64
+  end
+  if a.inf_sign != b.inf_sign then
+    return if a.inf_sign < b.inf_sign then -1i64 else 1i64 end
+  end
+  if a.inf_sign != 0i64 then
+    return 0i64
+  end
+  if a.val < b.val then -1i64 else if a.val > b.val then 1i64 else 0i64 end end
+end
+
+pure fn f64_add(a: F64Val, b: F64Val) -> F64Val
+  if a.is_nan || b.is_nan then
+    return F64Val { val: 0.0, is_nan: true, inf_sign: 0i64 }
+  end
+  if a.inf_sign != 0i64 && b.inf_sign != 0i64 then
+    if a.inf_sign == b.inf_sign then
+      return F64Val { val: 0.0, is_nan: false, inf_sign: a.inf_sign }
+    end
+    return F64Val { val: 0.0, is_nan: true, inf_sign: 0i64 }
+  end
+  if a.inf_sign != 0i64 then
+    return a
+  end
+  if b.inf_sign != 0i64 then
+    return b
+  end
+  let max_f64: Float64<canonical, reject, half_even> = 1.7976931348623157e308
+  if a.val > 0.0 && b.val > (max_f64 - a.val) then
+    return F64Val { val: 0.0, is_nan: false, inf_sign: 1i64 }
+  end
+  if a.val < 0.0 && b.val < (-max_f64 - a.val) then
+    return F64Val { val: 0.0, is_nan: false, inf_sign: -1i64 }
+  end
+  F64Val { val: a.val + b.val, is_nan: false, inf_sign: 0i64 }
+end
+
+pure fn ascii_lower_scalar(r: UInt32) -> UInt32
+  if r >= 0x41u32 && r <= 0x5Au32 then r + 32u32 else r end
+end
+
+pure fn hex_digit_utf8(r: UInt32) -> Option<Utf8<0, 1>>
+  match ascii_lower_scalar(r)
+    0x30u32 -> Some("0")
+    0x31u32 -> Some("1")
+    0x32u32 -> Some("2")
+    0x33u32 -> Some("3")
+    0x34u32 -> Some("4")
+    0x35u32 -> Some("5")
+    0x36u32 -> Some("6")
+    0x37u32 -> Some("7")
+    0x38u32 -> Some("8")
+    0x39u32 -> Some("9")
+    0x61u32 -> Some("a")
+    0x62u32 -> Some("b")
+    0x63u32 -> Some("c")
+    0x64u32 -> Some("d")
+    0x65u32 -> Some("e")
+    0x66u32 -> Some("f")
+    _ -> None<Utf8<0, 1>>
+  end
+end
+
+pure fn has_sha256_prefix_ci(s: Utf8<0, 80>) -> Bool
+  if s.scalar_len() < 7u64 then
+    return false
+  end
+  let c0: UInt32 = ascii_lower_scalar(s.scalar_at(0u64).unwrap_or(0u32))
+  let c1: UInt32 = ascii_lower_scalar(s.scalar_at(1u64).unwrap_or(0u32))
+  let c2: UInt32 = ascii_lower_scalar(s.scalar_at(2u64).unwrap_or(0u32))
+  let c3: UInt32 = s.scalar_at(3u64).unwrap_or(0u32)
+  let c4: UInt32 = s.scalar_at(4u64).unwrap_or(0u32)
+  let c5: UInt32 = s.scalar_at(5u64).unwrap_or(0u32)
+  let c6: UInt32 = s.scalar_at(6u64).unwrap_or(0u32)
+  c0 == 0x73u32 && c1 == 0x68u32 && c2 == 0x61u32 && c3 == 0x32u32 && c4 == 0x35u32 && c5 == 0x36u32 && c6 == 0x3Au32
+end
+
+export pure fn normalize_sha256_hex(s: Utf8<0, 80>, too_long: Bool, valid_utf8: Bool) -> Result<Utf8<0, 71>, Int64>
+  if !valid_utf8 || too_long then
+    return Err(1i64)
+  end
+  let slen: UInt64 = s.scalar_len()
+  if slen != s.byte_len() then
+    return Err(1i64)
+  end
+  let has_pref: Bool = has_sha256_prefix_ci(s)
+  let offset: UInt64 = if has_pref then 7u64 else 0u64 end
+  let want_len: UInt64 = if has_pref then 71u64 else 64u64 end
+  if slen != want_len then
+    return Err(1i64)
+  end
+  repeat max_iters 65 with i: UInt64 = 0u64, acc: Utf8<0, 71> = "sha256:"
+    if i >= 64u64 then
+      break Ok(acc)
+    end
+    let digit_opt: Option<Utf8<0, 1>> = hex_digit_utf8(s.scalar_at(offset + i).unwrap_or(0u32))
+    if !digit_opt.is_some() then
+      break Err(1i64)
+    end
+    let joined: Result<Utf8<0, 71>, Unit> = acc.concat(digit_opt.unwrap_or("0"))
+    let step_opt: Option<Utf8<0, 71>> = match joined
+      Ok(v) -> Some(v)
+      Err(_) -> None<Utf8<0, 71>>
+    end
+    if !step_opt.is_some() then
+      break Err(2i64)
+    end
+    continue(i + 1u64, step_opt.unwrap_or(acc))
+  end
+end
+
+export pure fn validate_failure_domain(provider_empty: Bool, endpoint_empty: Bool, family_empty: Bool, cluster_empty: Bool) -> Result<Unit, Int64>
+  if provider_empty then
+    return Err(1i64)
+  end
+  if endpoint_empty then
+    return Err(2i64)
+  end
+  if family_empty then
+    return Err(3i64)
+  end
+  if cluster_empty then
+    return Err(4i64)
+  end
+  Ok(())
+end
+
+export pure fn check_domain_conflict(
+  a_provider_empty: Bool, a_endpoint_empty: Bool, a_family_empty: Bool, a_cluster_empty: Bool,
+  b_provider_empty: Bool, b_endpoint_empty: Bool, b_family_empty: Bool, b_cluster_empty: Bool,
+  same_provider: Bool, same_endpoint: Bool, same_family: Bool, same_cluster: Bool
+) -> Int64
+  match validate_failure_domain(a_provider_empty, a_endpoint_empty, a_family_empty, a_cluster_empty)
+    Err(code) -> do return code end
+    Ok(_) -> ()
+  end
+  match validate_failure_domain(b_provider_empty, b_endpoint_empty, b_family_empty, b_cluster_empty)
+    Err(code) -> do return code + 4i64 end
+    Ok(_) -> ()
+  end
+  if same_provider then
+    return 9i64
+  end
+  if same_endpoint then
+    return 10i64
+  end
+  if same_family then
+    return 11i64
+  end
+  if same_cluster then
+    return 12i64
+  end
+  0i64
+end
+
+export pure fn validate_model_card(
+  id_empty: Bool, name_empty: Bool, has_weights_digest: Bool, weights_digest_valid: Bool,
+  max_context_tokens: Int64, max_output_tokens: Int64, cost_per_1k: F64Val,
+  typical_latency_ns: Int64, has_empty_capability: Bool
+) -> Result<Unit, Int64>
+  if id_empty && name_empty then
+    return Err(1i64)
+  end
+  if has_weights_digest && !weights_digest_valid then
+    return Err(2i64)
+  end
+  if max_context_tokens < 0i64 || max_output_tokens < 0i64 then
+    return Err(3i64)
+  end
+  if !f64_finite_nonneg(cost_per_1k) then
+    return Err(4i64)
+  end
+  if typical_latency_ns < 0i64 then
+    return Err(5i64)
+  end
+  if has_empty_capability then
+    return Err(6i64)
+  end
+  Ok(())
+end
+
+export pure fn validate_model_requirement(
+  min_context_tokens: Int64, min_output_tokens: Int64, max_cost_per_1k: F64Val,
+  max_latency_ns: Int64, has_empty_capability: Bool
+) -> Result<Unit, Int64>
+  if min_context_tokens < 0i64 || min_output_tokens < 0i64 then
+    return Err(1i64)
+  end
+  if !f64_finite_nonneg(max_cost_per_1k) then
+    return Err(2i64)
+  end
+  if max_latency_ns < 0i64 then
+    return Err(3i64)
+  end
+  if has_empty_capability then
+    return Err(4i64)
+  end
+  Ok(())
+end
+
+export pure fn card_matches_requirement(req: MatchReq) -> Bool
+  if req.disabled || !req.has_all_req_caps then
+    return false
+  end
+  if (req.require_json && !req.has_json_cap) || (req.require_seed && !req.has_seed_cap) then
+    return false
+  end
+  if req.min_context_tokens > 0i64 && req.card_max_context_tokens < req.min_context_tokens then
+    return false
+  end
+  if req.min_output_tokens > 0i64 && req.card_max_output_tokens < req.min_output_tokens then
+    return false
+  end
+  if f64_gt_zero(req.max_cost_per_1k) && f64_gt(req.card_cost_per_1k, req.max_cost_per_1k) then
+    return false
+  end
+  if req.max_latency_ns > 0i64 && req.card_latency_ns > req.max_latency_ns then
+    return false
+  end
+  if (req.require_local && !req.card_local) || (req.has_allowed_providers && !req.in_allowed_providers) then
+    return false
+  end
+  !(req.in_excluded_providers || req.in_excluded_families || req.in_excluded_endpoints || req.in_excluded_clusters)
+end
+
+export pure fn compare_candidate_rank(
+  prefer_local: Bool, a_local: Bool, b_local: Bool, a_cost: F64Val, b_cost: F64Val,
+  a_latency_ns: Int64, b_latency_ns: Int64, id_cmp: Int64
+) -> Int64
+  if prefer_local && a_local != b_local then
+    return if a_local then -1i64 else 1i64 end
+  end
+  let cc: Int64 = f64_cmp_total(a_cost, b_cost)
+  if cc != 0i64 then
+    return cc
+  end
+  if a_latency_ns != b_latency_ns then
+    return if a_latency_ns < b_latency_ns then -1i64 else 1i64 end
+  end
+  if id_cmp < 0i64 then -1i64 else if id_cmp > 0i64 then 1i64 else 0i64 end end
+end
+
+pure fn domain_keys_conflict(a: DomainKey, b: DomainKey) -> Bool
+  a.provider_id == b.provider_id || a.endpoint_id == b.endpoint_id || a.family_id == b.family_id || a.cluster_id == b.cluster_id
+end
+
+pure fn candidate_compatible(domains: Seq<DomainKey, 0, 128>, cand_idx: Int64, chosen: Seq<Int64, 0, 32>) -> Bool
+  let cand_opt: Option<DomainKey> = if cand_idx >= 0i64 then domains.get(cand_idx as UInt64) else None<DomainKey> end
+  if !cand_opt.is_some() then
+    return false
+  end
+  let zero_dk: DomainKey = DomainKey { provider_id: 0i64, endpoint_id: 0i64, family_id: 0i64, cluster_id: 0i64 }
+  let cand: DomainKey = cand_opt.unwrap_or(zero_dk)
+  let k: UInt64 = chosen.len()
+  repeat max_iters 33 with j: UInt64 = 0u64
+    if j >= k then
+      break true
+    end
+    let ex_idx: Int64 = chosen.get(j).unwrap_or(-1i64)
+    let ex_opt: Option<DomainKey> = if ex_idx >= 0i64 then domains.get(ex_idx as UInt64) else None<DomainKey> end
+    if !ex_opt.is_some() then
+      break false
+    end
+    if domain_keys_conflict(cand, ex_opt.unwrap_or(zero_dk)) then
+      break false
+    end
+    continue(j + 1u64)
+  end
+end
+
+pure fn count_compatible_from(domains: Seq<DomainKey, 0, 128>, start: Int64, chosen: Seq<Int64, 0, 32>) -> Int64
+  let n: Int64 = domains.len() as Int64
+  repeat max_iters 129 with i: Int64 = start, cnt: Int64 = 0i64
+    if i >= n then
+      break cnt
+    end
+    continue(i + 1i64, if candidate_compatible(domains, i, chosen) then cnt + 1i64 else cnt end)
+  end
+end
+
+pure fn first_compatible_from(domains: Seq<DomainKey, 0, 128>, start: Int64, chosen: Seq<Int64, 0, 32>) -> Int64
+  let n: Int64 = domains.len() as Int64
+  repeat max_iters 129 with i: Int64 = start
+    if i >= n then
+      break -1i64
+    end
+    if candidate_compatible(domains, i, chosen) then
+      break i
+    end
+    continue(i + 1i64)
+  end
+end
+
+export pure fn select_diverse_subset(domains: Seq<DomainKey, 0, 128>, target: Int64) -> DiverseSelectOut
+  let empty_out: Seq<Int64, 0, 32> = []
+  if target < 1i64 || target > 32i64 then
+    return DiverseSelectOut { status: -1i64, indices: empty_out }
+  end
+  let n: Int64 = domains.len() as Int64
+  if n < target then
+    return DiverseSelectOut { status: 0i64, indices: empty_out }
+  end
+  if target == 1i64 then
+    let r1: Result<Seq<Int64, 0, 32>, Unit> = empty_out.append(0i64)
+    match r1
+      Ok(s1) -> do return DiverseSelectOut { status: 1i64, indices: s1 } end
+      Err(_) -> do return DiverseSelectOut { status: -1i64, indices: empty_out } end
+    end
+  end
+  repeat max_iters 16385 with chosen: Seq<Int64, 0, 32> = empty_out, start: Int64 = 0i64, steps: Int64 = 0i64
+    let cur_len: Int64 = chosen.len() as Int64
+    if cur_len == target then
+      break DiverseSelectOut { status: 1i64, indices: chosen }
+    end
+    if steps >= 16384i64 then
+      break DiverseSelectOut { status: 2i64, indices: empty_out }
+    end
+    let need: Int64 = target - cur_len
+    let can_advance: Bool = (n - start) >= need && count_compatible_from(domains, start, chosen) >= need
+    let pick: Int64 = if can_advance then first_compatible_from(domains, start, chosen) else -1i64 end
+    if pick >= 0i64 then
+      let pushed: Result<Seq<Int64, 0, 32>, Unit> = chosen.append(pick)
+      let next_opt: Option<Seq<Int64, 0, 32>> = match pushed
+        Ok(v) -> Some(v)
+        Err(_) -> None<Seq<Int64, 0, 32>>
+      end
+      if !next_opt.is_some() then
+        break DiverseSelectOut { status: -1i64, indices: empty_out }
+      end
+      continue(next_opt.unwrap_or(empty_out), pick + 1i64, steps + 1i64)
+    else
+      if cur_len == 0i64 then
+        break DiverseSelectOut { status: 0i64, indices: empty_out }
+      end
+      let last_idx: Int64 = chosen.get((cur_len - 1i64) as UInt64).unwrap_or(0i64)
+      let popped: Seq<Int64, 0, 32> = chosen.slice(0u64, (cur_len - 1i64) as UInt64)
+      continue(popped, last_idx + 1i64, steps + 1i64)
+    end
+  end
+end
+
+export pure fn effective_total_tokens(input_tokens: Int64, output_tokens: Int64, total_tokens: Int64) -> Result<Int64, Int64>
+  if total_tokens > 0i64 then
+    return Ok(total_tokens)
+  end
+  checked_add_i64(input_tokens, output_tokens)
+end
+
+export pure fn validate_token_usage(input_tokens: Int64, output_tokens: Int64, total_tokens: Int64, estimated_usd: F64Val) -> Result<Unit, Int64>
+  if input_tokens < 0i64 || output_tokens < 0i64 || total_tokens < 0i64 then
+    return Err(1i64)
+  end
+  let sum_io: Int64 = checked_add_i64(input_tokens, output_tokens)?
+  if total_tokens > 0i64 && total_tokens < sum_io then
+    return Err(2i64)
+  end
+  if !f64_finite_nonneg(estimated_usd) then
+    return Err(3i64)
+  end
+  Ok(())
+end
+
+export pure fn add_token_usage(
+  a_in: Int64, a_out: Int64, a_tot: Int64, a_usd: F64Val,
+  b_in: Int64, b_out: Int64, b_tot: Int64, b_usd: F64Val
+) -> Result<UsageOut, Int64>
+  let eff_a: Int64 = effective_total_tokens(a_in, a_out, a_tot)?
+  let eff_b: Int64 = effective_total_tokens(b_in, b_out, b_tot)?
+  let sum_in: Int64 = checked_add_i64(a_in, b_in)?
+  let sum_out: Int64 = checked_add_i64(a_out, b_out)?
+  let sum_tot: Int64 = checked_add_i64(eff_a, eff_b)?
+  Ok(UsageOut { input_tokens: sum_in, output_tokens: sum_out, total_tokens: sum_tot, estimated_usd: f64_add(a_usd, b_usd) })
+end
+
+export pure fn backfill_token_usage(
+  input_tokens: Int64, output_tokens: Int64, total_tokens: Int64,
+  estimated_usd: F64Val, cost_per_1k: F64Val
+) -> Result<UsageOut, Int64>
+  let filled_tot: Int64 = if total_tokens == 0i64 then checked_add_i64(input_tokens, output_tokens)? else total_tokens end
+  let eff_tot: Int64 = effective_total_tokens(input_tokens, output_tokens, filled_tot)?
+  let filled_usd: F64Val = if f64_is_zero(estimated_usd) && f64_gt_zero(cost_per_1k) then
+    if cost_per_1k.inf_sign > 0i64 then
+      if eff_tot == 0i64 then F64Val { val: 0.0, is_nan: true, inf_sign: 0i64 } else F64Val { val: 0.0, is_nan: false, inf_sign: if eff_tot > 0i64 then 1i64 else -1i64 end } end
+    else
+      let max_f64: Float64<canonical, reject, half_even> = 1.7976931348623157e308
+      let scaled: Float64<canonical, reject, half_even> = (eff_tot as Float64<canonical, reject, half_even>) / 1000.0
+      let abs_scaled: Float64<canonical, reject, half_even> = if scaled < 0.0 then -scaled else scaled end
+      if cost_per_1k.val > 1.0 && abs_scaled > (max_f64 / cost_per_1k.val) then
+        F64Val { val: 0.0, is_nan: false, inf_sign: if eff_tot > 0i64 then 1i64 else -1i64 end }
+      else
+        F64Val { val: scaled * cost_per_1k.val, is_nan: false, inf_sign: 0i64 }
+      end
+    end
+  else
+    estimated_usd
+  end
+  Ok(UsageOut { input_tokens: input_tokens, output_tokens: output_tokens, total_tokens: filled_tot, estimated_usd: filled_usd })
+end
+
+export pure fn validate_invocation_fields(
+  prompt_empty: Bool, message_count: Int64, media_count: Int64, first_missing_role_idx: Int64,
+  has_temperature: Bool, temperature: F64Val, max_output_tokens: Int64,
+  has_json_schema: Bool, json_schema_valid: Bool, first_incomplete_media_idx: Int64
+) -> Result<Unit, Int64>
+  if prompt_empty && message_count == 0i64 && media_count == 0i64 then
+    return Err(1i64)
+  end
+  if first_missing_role_idx >= 0i64 then
+    return Err(2i64)
+  end
+  if has_temperature && !f64_finite_nonneg(temperature) then
+    return Err(3i64)
+  end
+  if max_output_tokens < 0i64 then
+    return Err(4i64)
+  end
+  if has_json_schema && !json_schema_valid then
+    return Err(5i64)
+  end
+  if first_incomplete_media_idx >= 0i64 then
+    return Err(6i64)
+  end
+  Ok(())
+end
+
+export pure fn validate_audit_policy(
+  default_timeout_ns: Int64, max_timeout_ns: Int64, max_calls: Int64,
+  max_input_tokens: Int64, max_output_tokens: Int64, max_total_tokens_per_call: Int64,
+  total_token_budget: Int64, max_cost_usd: F64Val
+) -> Result<Unit, Int64>
+  if default_timeout_ns < 0i64 || max_timeout_ns < 0i64 then
+    return Err(1i64)
+  end
+  if max_calls < 0i64 || max_input_tokens < 0i64 || max_output_tokens < 0i64 || max_total_tokens_per_call < 0i64 || total_token_budget < 0i64 then
+    return Err(2i64)
+  end
+  if !f64_finite_nonneg(max_cost_usd) then
+    return Err(3i64)
+  end
+  Ok(())
+end
+
+export pure fn check_invocation_limits_and_caps(
+  card_max_output: Int64, policy_max_output: Int64, req_max_output: Int64, enforce_caps: Bool,
+  needs_json: Bool, has_json_cap: Bool, needs_seed: Bool, has_seed_cap: Bool,
+  needs_vision: Bool, has_vision_cap: Bool, needs_audio: Bool, has_audio_cap: Bool
+) -> Result<Unit, Int64>
+  if card_max_output > 0i64 && req_max_output > card_max_output then
+    return Err(1i64)
+  end
+  if policy_max_output > 0i64 && req_max_output > policy_max_output then
+    return Err(2i64)
+  end
+  if enforce_caps then
+    if needs_json && !has_json_cap then
+      return Err(3i64)
+    end
+    if needs_seed && !has_seed_cap then
+      return Err(4i64)
+    end
+    if needs_vision && !has_vision_cap then
+      return Err(5i64)
+    end
+    if needs_audio && !has_audio_cap then
+      return Err(6i64)
+    end
+  end
+  Ok(())
+end
+
+export pure fn compute_deadline_plan(has_deadline: Bool, cap_before_deadline: Bool, default_timeout_ns: Int64, max_timeout_ns: Int64) -> DeadlinePlan
+  if !has_deadline then
+    let eff: Int64 = if max_timeout_ns > 0i64 && (default_timeout_ns == 0i64 || max_timeout_ns < default_timeout_ns) then max_timeout_ns else default_timeout_ns end
+    if eff > 0i64 then
+      return DeadlinePlan { action: 1i64, timeout_ns: eff }
+    end
+    return DeadlinePlan { action: 0i64, timeout_ns: 0i64 }
+  end
+  if max_timeout_ns > 0i64 && cap_before_deadline then
+    return DeadlinePlan { action: 2i64, timeout_ns: max_timeout_ns }
+  end
+  DeadlinePlan { action: 0i64, timeout_ns: 0i64 }
+end
+
+export pure fn check_admit_call(
+  max_calls: Int64, cur_calls: Int64, total_token_budget: Int64, cur_total_tokens: Int64,
+  max_cost_usd: F64Val, cur_estimated_usd: F64Val
+) -> Result<Unit, Int64>
+  if max_calls > 0i64 && cur_calls >= max_calls then
+    return Err(1i64)
+  end
+  if total_token_budget > 0i64 && cur_total_tokens >= total_token_budget then
+    return Err(2i64)
+  end
+  if f64_gt_zero(max_cost_usd) && f64_ge_minus_eps(cur_estimated_usd, max_cost_usd) then
+    return Err(3i64)
+  end
+  Ok(())
+end
+
+export pure fn check_postflight_budgets(
+  max_input_tokens: Int64, max_output_tokens: Int64, max_total_per_call: Int64,
+  total_token_budget: Int64, max_cost_usd: F64Val,
+  call_input_tokens: Int64, call_output_tokens: Int64, call_eff_total: Int64,
+  cum_total_tokens: Int64, cum_estimated_usd: F64Val
+) -> Result<Unit, Int64>
+  if max_input_tokens > 0i64 && call_input_tokens > max_input_tokens then
+    return Err(1i64)
+  end
+  if max_output_tokens > 0i64 && call_output_tokens > max_output_tokens then
+    return Err(2i64)
+  end
+  if max_total_per_call > 0i64 && call_eff_total > max_total_per_call then
+    return Err(3i64)
+  end
+  if total_token_budget > 0i64 && cum_total_tokens > total_token_budget then
+    return Err(4i64)
+  end
+  if f64_gt_zero(max_cost_usd) && f64_gt_plus_eps(cum_estimated_usd, max_cost_usd) then
+    return Err(5i64)
+  end
+  Ok(())
+end
+
+export pure fn check_reply_identity_domain(req: ReplyIdentityDomainReq) -> Result<Unit, Int64>
+  if !req.reply_model_id_empty && !req.reply_model_id_matches then
+    return Err(1i64)
+  end
+  if !req.reply_model_name_empty && !req.reply_model_name_matches then
+    return Err(2i64)
+  end
+  if req.provider_conflict then
+    return Err(3i64)
+  end
+  if req.endpoint_conflict then
+    return Err(4i64)
+  end
+  if req.family_conflict then
+    return Err(5i64)
+  end
+  if req.cluster_conflict then
+    return Err(6i64)
+  end
+  if req.region_conflict then
+    return Err(7i64)
+  end
+  if req.wrapper_conflict then
+    return Err(8i64)
+  end
+  Ok(())
+end
+
+export pure fn plan_reply_backfill(
+  model_id_empty: Bool, model_name_empty: Bool, model_version_empty: Bool,
+  model_wrapper_empty: Bool, model_weights_empty: Bool,
+  dom_provider_empty: Bool, dom_endpoint_empty: Bool, dom_family_empty: Bool,
+  dom_cluster_empty: Bool, dom_region_empty: Bool, dom_wrapper_empty: Bool
+) -> ReplyBackfillPlan
+  ReplyBackfillPlan {
+    replace_whole_model: model_id_empty,
+    fill_model_name: !model_id_empty && model_name_empty,
+    fill_model_version: !model_id_empty && model_version_empty,
+    fill_model_wrapper: !model_id_empty && model_wrapper_empty,
+    fill_model_weights: !model_id_empty && model_weights_empty,
+    fill_provider: dom_provider_empty,
+    fill_endpoint: dom_endpoint_empty,
+    fill_family: dom_family_empty,
+    fill_cluster: dom_cluster_empty,
+    fill_region: dom_region_empty,
+    fill_wrapper: dom_wrapper_empty
+  }
+end

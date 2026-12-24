@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/WillBeebe/catena-labs/cogitamus/resilience/control/viewpoint/internal/viewpointw5"
+	"github.com/WillBeebe/catena-labs/cogitamus/resilience/fari"
 	"github.com/WillBeebe/catena-labs/cogitamus/resilience/spec"
 )
 
@@ -60,10 +62,6 @@ func ValidateChallenge(ch spec.Challenge, in Input) error {
 		return err
 	}
 
-	if res.EpisodeID == "" || ch.EpisodeID != res.EpisodeID {
-		return fmt.Errorf("%w: challenge episode_id %q != %q", ErrChallengeRejected, ch.EpisodeID, res.EpisodeID)
-	}
-
 	var activePrim *spec.Estimate
 	if in.Primary != nil && in.Primary.Status != spec.StatusRetracted {
 		activePrim = in.Primary
@@ -71,9 +69,6 @@ func ValidateChallenge(ch spec.Challenge, in Input) error {
 	var activeAlt *spec.Estimate
 	if in.Alternate != nil && in.Alternate.Status != spec.StatusRetracted && in.Alternate.Status != spec.StatusAbstained {
 		activeAlt = in.Alternate
-	}
-	if !matchesActiveRevision(ch.TargetRevisionID, activePrim, activeAlt) {
-		return fmt.Errorf("%w: target_revision_id %q does not match active primary or alternate estimate", ErrChallengeRejected, ch.TargetRevisionID)
 	}
 
 	var fa *FieldAssessment
@@ -83,65 +78,111 @@ func ValidateChallenge(ch spec.Challenge, in Input) error {
 			break
 		}
 	}
-	if fa == nil {
-		return fmt.Errorf("%w: target_field %q not present in evaluated target_fields", ErrChallengeRejected, ch.TargetField)
+
+	allSuppHealthy := true
+	allSuppMirrored := true
+	var badHealthyRef, badMirroredRef string
+	for _, ref := range ch.SupportingRefs {
+		var fd *FrameDiagnostics
+		for i := range res.Observations {
+			if res.Observations[i].ObservationID == ref {
+				fd = &res.Observations[i]
+				break
+			}
+		}
+		if fd == nil || !fd.LineageValid || fd.EffectiveStatus != spec.ObsAvailable || !fd.FrameConsistent || fd.AmbiguousMetadata || fd.CausalTimeInverted {
+			if allSuppHealthy {
+				allSuppHealthy = false
+				badHealthyRef = ref
+			}
+			continue
+		}
+		if (ch.TargetField == spec.FieldHorizontal && !fd.HorizMirrored) ||
+			(ch.TargetField == spec.FieldVertical && !fd.VertMirrored) {
+			if allSuppMirrored {
+				allSuppMirrored = false
+				badMirroredRef = ref
+			}
+		}
 	}
 
-	if ch.ReasonCode == spec.ReasonMirroredFrame {
-		if ch.TargetField != spec.FieldHorizontal && ch.TargetField != spec.FieldVertical {
-			return fmt.Errorf("%w: mirrored_frame cannot target non-spatial field %q", ErrChallengeRejected, ch.TargetField)
-		}
-		if len(ch.SupportingRefs) == 0 {
-			return fmt.Errorf("%w: mirrored_frame requires verified supporting_refs", ErrChallengeRejected)
-		}
-		if ch.ProposedValue == "" || ch.ProposedValue == spec.Unknown {
-			return fmt.Errorf("%w: mirrored_frame requires known proposed_value", ErrChallengeRejected)
-		}
-		if res.ReferentShifted || res.SharedOrigin || !res.IndependentLineage {
-			return fmt.Errorf("%w: mirrored_frame rejected (referent_shifted=%v shared_origin=%v independent=%v)",
-				ErrChallengeRejected, res.ReferentShifted, res.SharedOrigin, res.IndependentLineage)
-		}
-		if !fa.Reconciled || fa.ReasonCode != spec.ReasonMirroredFrame || fa.ProposedValue != ch.ProposedValue {
-			return fmt.Errorf("%w: mirrored_frame failed verification on field %q", ErrChallengeRejected, ch.TargetField)
-		}
-		for _, ref := range ch.SupportingRefs {
-			var fd *FrameDiagnostics
-			for i := range res.Observations {
-				if res.Observations[i].ObservationID == ref {
-					fd = &res.Observations[i]
-					break
-				}
-			}
-			if fd == nil || !fd.LineageValid || fd.EffectiveStatus != spec.ObsAvailable || !fd.FrameConsistent || fd.AmbiguousMetadata || fd.CausalTimeInverted {
-				return fmt.Errorf("%w: mirrored_frame supporting_ref %q lacks verified usable metadata", ErrChallengeRejected, ref)
-			}
-			if (ch.TargetField == spec.FieldHorizontal && !fd.HorizMirrored) ||
-				(ch.TargetField == spec.FieldVertical && !fd.VertMirrored) {
-				return fmt.Errorf("%w: mirrored_frame supporting_ref %q not mirrored on %s", ErrChallengeRejected, ref, ch.TargetField)
-			}
-		}
+	vIn := viewpointw5.ValidateChallengeInput{
+		SourceIsC:           ch.SourceCheck == spec.SwitchThreeSixty,
+		ReasonCode:          fari.EncodeReason(string(ch.ReasonCode)),
+		Disabled:            cfg.disabled,
+		EpisodeMatches:      res.EpisodeID != "" && ch.EpisodeID == res.EpisodeID,
+		TargetRevMatches:    matchesActiveRevision(ch.TargetRevisionID, activePrim, activeAlt),
+		FieldFound:          fa != nil,
+		TargetField:         encodeFieldCode(ch.TargetField),
+		HasSupportingRefs:   len(ch.SupportingRefs) > 0,
+		ProposedKnown:       ch.ProposedValue != "" && ch.ProposedValue != spec.Unknown,
+		ProposedNonEmpty:    ch.ProposedValue != "",
+		ProposedMatchesFa:   fa != nil && fa.ProposedValue == ch.ProposedValue,
+		ResReferentShifted:  res.ReferentShifted,
+		ResSharedOrigin:     res.SharedOrigin,
+		ResIndependent:      res.IndependentLineage,
+		ResOrderReversed:    res.OrderReversed,
+		FaReconciled:        fa != nil && fa.Reconciled,
+		FaFailedClosed:      fa != nil && fa.FailedClosed,
+		FaReasonCode:        encodeAssessmentReason(fa),
+		AllSuppRefsHealthy:  allSuppHealthy,
+		AllSuppRefsMirrored: allSuppMirrored,
+	}
+
+	code, err := viewpointw5.TryValidateChallengePolicy(vIn)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrChallengeRejected, err)
+	}
+	switch code {
+	case 0:
 		return nil
-	}
-
-	if ch.ReasonCode == spec.ReasonReversedOrder && !res.OrderReversed {
+	case 1:
+		return fmt.Errorf("%w: expected source_check %q, got %q", ErrChallengeRejected, spec.SwitchThreeSixty, ch.SourceCheck)
+	case 2:
+		return fmt.Errorf("%w: unsupported viewpoint reason_code %q", ErrChallengeRejected, ch.ReasonCode)
+	case 3:
+		return fmt.Errorf("%w: Viewpoint Switch C is disabled", ErrChallengeRejected)
+	case 4:
+		return fmt.Errorf("%w: challenge episode_id %q != %q", ErrChallengeRejected, ch.EpisodeID, res.EpisodeID)
+	case 5:
+		return fmt.Errorf("%w: target_revision_id %q does not match active primary or alternate estimate", ErrChallengeRejected, ch.TargetRevisionID)
+	case 6:
+		return fmt.Errorf("%w: target_field %q not present in evaluated target_fields", ErrChallengeRejected, ch.TargetField)
+	case 7:
+		return fmt.Errorf("%w: mirrored_frame cannot target non-spatial field %q", ErrChallengeRejected, ch.TargetField)
+	case 8:
+		return fmt.Errorf("%w: mirrored_frame requires verified supporting_refs", ErrChallengeRejected)
+	case 9:
+		return fmt.Errorf("%w: mirrored_frame requires known proposed_value", ErrChallengeRejected)
+	case 10:
+		return fmt.Errorf("%w: mirrored_frame rejected (referent_shifted=%v shared_origin=%v independent=%v)",
+			ErrChallengeRejected, res.ReferentShifted, res.SharedOrigin, res.IndependentLineage)
+	case 11:
+		return fmt.Errorf("%w: mirrored_frame failed verification on field %q", ErrChallengeRejected, ch.TargetField)
+	case 12:
+		return fmt.Errorf("%w: mirrored_frame supporting_ref %q lacks verified usable metadata", ErrChallengeRejected, badHealthyRef)
+	case 13:
+		return fmt.Errorf("%w: mirrored_frame supporting_ref %q not mirrored on %s", ErrChallengeRejected, badMirroredRef, ch.TargetField)
+	case 14:
 		return fmt.Errorf("%w: reversed_order rejected when no order inversion exists", ErrChallengeRejected)
-	}
-	if ch.ReasonCode == spec.ReasonReferentShift && !res.ReferentShifted {
+	case 15:
 		return fmt.Errorf("%w: referent_shift rejected when no referent shift exists", ErrChallengeRejected)
-	}
-	if fa.ReasonCode != ch.ReasonCode {
+	case 16:
 		return fmt.Errorf("%w: reason_code %q rejected on field %q with assessment reason %q", ErrChallengeRejected, ch.ReasonCode, ch.TargetField, fa.ReasonCode)
-	}
-	if (ch.ReasonCode == spec.ReasonRivalExplanation || ch.ReasonCode == spec.ReasonUnresolvedRival) && !fa.FailedClosed {
+	case 17:
 		return fmt.Errorf("%w: fail-closed challenge rejected on non-failed-closed field %q", ErrChallengeRejected, ch.TargetField)
-	}
-	if ch.ReasonCode == spec.ReasonRivalExplanation && ch.ProposedValue != "" {
+	case 18:
 		return fmt.Errorf("%w: rival_explanation cannot propose replacement value %q", ErrChallengeRejected, ch.ProposedValue)
-	}
-	if ch.ReasonCode != spec.ReasonReferentShift && ch.ProposedValue != "" && ch.ProposedValue != fa.ProposedValue {
+	default:
 		return fmt.Errorf("%w: proposed_value %q does not match verified value %q on %s", ErrChallengeRejected, ch.ProposedValue, fa.ProposedValue, ch.TargetField)
 	}
-	return nil
+}
+
+func encodeAssessmentReason(fa *FieldAssessment) uint8 {
+	if fa == nil || fa.ReasonCode == "" {
+		return 0
+	}
+	return fari.EncodeReason(string(fa.ReasonCode))
 }
 
 func newChallenge(
@@ -227,64 +268,40 @@ func boundAndFinalizeChallenges(cands []prioritizedChallenge, cfg evalConfig) ([
 	if len(cands) == 0 {
 		return []spec.Challenge{}, 0, 0, nil
 	}
-	slices.SortFunc(cands, func(a, b prioritizedChallenge) int {
-		if a.priority != b.priority {
-			return cmp.Compare(a.priority, b.priority)
-		}
-		if fa, fb := fieldPriority(a.challenge.TargetField), fieldPriority(b.challenge.TargetField); fa != fb {
-			return cmp.Compare(fa, fb)
-		}
+	if len(cands) > 16 {
+		return nil, 0, 0, fmt.Errorf("%w: candidate challenge count %d exceeds 16", spec.ErrBudgetExceeded, len(cands))
+	}
+	// Pre-sort by deterministic challenge key so OrigIndex preserves tie-breaking order in viewpointw5.
+	ordered := slices.Clone(cands)
+	slices.SortFunc(ordered, func(a, b prioritizedChallenge) int {
 		return compareChallenge(a.challenge, b.challenge)
 	})
-
-	total := len(cands)
-	limit := min(cfg.maxChallenges, total)
-	suppressed := total - limit
-	selected := cands[:limit]
-
-	out := make([]spec.Challenge, 0, limit)
-	for _, item := range selected {
-		if err := item.challenge.Validate(); err != nil {
-			return nil, 0, 0, fmt.Errorf("viewpoint: invalid challenge generated on %s: %w", item.challenge.TargetField, err)
+	rankIn := make([]viewpointw5.ChallengeRankInput, len(ordered))
+	for i, item := range ordered {
+		rankIn[i] = viewpointw5.ChallengeRankInput{
+			OrigIndex: uint32(i),
+			Priority:  uint8(item.priority),
+			FieldCode: encodeFieldCode(item.challenge.TargetField),
 		}
-		out = append(out, item.challenge)
+	}
+	res, err := viewpointw5.TryRankAndBoundChallenges(rankIn, uint32(cfg.maxChallenges))
+	if err != nil {
+		return nil, 0, 0, fmt.Errorf("viewpoint: rank challenges: %w", err)
+	}
+	if !res.Ok {
+		return nil, 0, 0, fmt.Errorf("%w: challenge ranking capacity overflow", spec.ErrBudgetExceeded)
+	}
+	br := res.Val
+	out := make([]spec.Challenge, 0, len(br.SelectedIndices))
+	for _, idx := range br.SelectedIndices {
+		ch := ordered[idx].challenge
+		if err := ch.Validate(); err != nil {
+			return nil, 0, 0, fmt.Errorf("viewpoint: invalid challenge generated on %s: %w", ch.TargetField, err)
+		}
+		out = append(out, ch)
 	}
 	slices.SortFunc(out, compareChallenge)
-	return out, total, suppressed, nil
-}
-
-func reasonPriority(r spec.ChallengeReason) int {
-	switch r {
-	case spec.ReasonReferentShift:
-		return 0
-	case spec.ReasonReversedOrder:
-		return 1
-	case spec.ReasonMirroredFrame:
-		return 2
-	case spec.ReasonUnresolvedRival:
-		return 3
-	case spec.ReasonRivalExplanation:
-		return 4
-	default:
-		return 5
-	}
-}
-
-func fieldPriority(f spec.EstimateField) int {
-	switch f {
-	case spec.FieldObject:
-		return 0
-	case spec.FieldHorizontal:
-		return 1
-	case spec.FieldVertical:
-		return 2
-	case spec.FieldAction:
-		return 3
-	case spec.FieldColor:
-		return 4
-	default:
-		return 5
-	}
+	return out, int(br.Total), int(br.Suppressed), nil
 }
 
 func compareChallenge(a, b spec.Challenge) int {

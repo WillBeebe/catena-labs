@@ -134,8 +134,9 @@ func TestImportBlindingAndNoGlobalRand(t *testing.T) {
 	}
 	fset := token.NewFileSet()
 	allowedExternal := map[string]bool{
-		"github.com/WillBeebe/catena-labs/cogitamus/resilience/spec":   true,
-		"github.com/WillBeebe/catena-labs/cogitamus/resilience/sealed": true,
+		"github.com/WillBeebe/catena-labs/cogitamus/resilience/spec":                          true,
+		"github.com/WillBeebe/catena-labs/cogitamus/resilience/sealed":                        true,
+		"github.com/WillBeebe/catena-labs/cogitamus/resilience/eval/faults/internal/faultsw5": true,
 	}
 
 	for _, entry := range entries {
@@ -672,11 +673,11 @@ func indexDamagedByID(t *testing.T, items []faults.DamagedObservation) map[strin
 			t.Fatalf("obs %s CanonicalJSON: %v", item.Observation.ID, err)
 		}
 		combined, err := spec.CanonicalJSON(struct {
-			Obs       json.RawMessage                `json:"obs"`
-			Slot      spec.SlotID                    `json:"slot"`
+			Obs       json.RawMessage               `json:"obs"`
+			Slot      spec.SlotID                   `json:"slot"`
 			Fields    map[spec.EstimateField]string `json:"fields"`
-			Corrupted bool                           `json:"corrupted"`
-			Offline   bool                           `json:"offline"`
+			Corrupted bool                          `json:"corrupted"`
+			Offline   bool                          `json:"offline"`
 		}{
 			Obs:       obsRaw,
 			Slot:      item.Slot,
@@ -916,5 +917,55 @@ func TestValidationErrors(t *testing.T) {
 	// Outage mask bounds.
 	if _, err := faults.OutageSubsetForMask(64); !errors.Is(err, faults.ErrInvalidConfig) {
 		t.Fatalf("mask 64: expected ErrInvalidConfig, got %v", err)
+	}
+}
+
+func TestDenseObservationDAGNoExhaustion(t *testing.T) {
+	const numNodes = 256
+	const maxParents = 8
+	stream := make([]faults.ObservationInput, numNodes)
+	for i := range numNodes {
+		var parents []string
+		start := max(0, i-maxParents)
+		for j := start; j < i; j++ {
+			parents = append(parents, "obs-dense-"+strconv.Itoa(j))
+		}
+		stream[i] = faults.ObservationInput{
+			Observation: spec.Observation{
+				ID:               "obs-dense-" + strconv.Itoa(i),
+				EpisodeID:        "ep-dense",
+				Turn:             1,
+				SourceRoot:       "root-dense",
+				ParentIDs:        parents,
+				TransformLineage: []string{"raw_capture"},
+				AcquisitionTime:  100,
+				ExpiryTime:       5000,
+				CoordinateFrame:  "main_camera",
+				FrameHashes:      []string{spec.SHA256Hex([]byte("frame-" + strconv.Itoa(i)))},
+				PayloadDigest:    spec.SHA256Hex([]byte("payload-" + strconv.Itoa(i))),
+				Dependencies: spec.DependencyLabels{
+					Device:      "cam-main",
+					Prompt:      "prompt-dense",
+					ModelFamily: "qwen3-vl",
+					Service:     "local-vision",
+				},
+				Status: spec.ObsAvailable,
+			},
+			Slot: spec.SlotPrimary,
+			Fields: map[spec.EstimateField]string{
+				spec.FieldObject: "cup",
+			},
+		}
+	}
+	res, err := faults.Inject(faults.Config{
+		WorldID: "world-dense-dag",
+		Seed:    17,
+		Regime:  spec.NoiseClean,
+	}, stream)
+	if err != nil {
+		t.Fatalf("dense 256-node DAG Inject failed: %v", err)
+	}
+	if len(res.Observations) != numNodes {
+		t.Fatalf("expected %d observations, got %d", numNodes, len(res.Observations))
 	}
 }

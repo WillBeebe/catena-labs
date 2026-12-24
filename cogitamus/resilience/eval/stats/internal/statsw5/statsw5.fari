@@ -1,0 +1,1506 @@
+fari 5
+export application statsw5
+
+profile
+    name "statsw5"
+    max_loop_steps 65536
+    max_alloc_bytes 33554432
+    max_call_depth 32
+    allow_float64 true
+    float_nan canonical
+    float_inf allow
+    float_rounding half_even
+end
+
+export type F64 = Float64<canonical, allow, half_even>
+
+export record StatsError
+    kind: Utf8<0, 32>
+    msg: Utf8<0, 600>
+end
+
+export record ControlFlags
+    depth: Bool
+    noise: Bool
+    lateral: Bool
+    three_sixty: Bool
+end
+
+export record InteractionTermSpec
+    index: Int64
+    mask: ControlFlags
+    code: Utf8<0, 16>
+    order: Int64
+    score: F64
+    effect: F64
+    reconstructed: F64
+end
+
+export record MobiusDecompositionOut
+    scores: Seq<F64, 0, 16>
+    effects: Seq<F64, 0, 16>
+    reconstructed: Seq<F64, 0, 16>
+    terms: Seq<InteractionTermSpec, 0, 16>
+    baseline: F64
+    additive_prediction: F64
+    additive_ceiling_exceeded: Bool
+    ceiling_headroom: F64
+    surplus: F64
+    higher_order_sum: F64
+    leave_one_out: Seq<F64, 0, 4>
+    max_reconstruction_error: F64
+end
+
+export record RoutingComparisonOut
+    priv: MobiusDecompositionOut
+    ovl: MobiusDecompositionOut
+    overlap_gain: F64
+    baseline_discrepancy: F64
+    singleton_discrepancies: Seq<F64, 0, 4>
+    additive_discrepancy: F64
+    surplus_difference: F64
+    surplus_vs_gain_discrepancy: F64
+    mask_differences: Seq<F64, 0, 16>
+    effect_differences: Seq<F64, 0, 16>
+end
+
+export record DirectedEdgeInput
+    from_role: Utf8<0, 16>
+    to_role: Utf8<0, 16>
+end
+
+export record ChallengeGraphSpec
+    design_id: Utf8<0, 32>
+    mask_index: Int64
+    mask: ControlFlags
+    mask_code: Utf8<0, 16>
+    active_count: Int64
+    possible_pairs: Int64
+    edge_count: Int64
+    edge_bitmask: UInt8
+    pair_indices: Seq<Int64, 0, 6>
+    review_mode: Utf8<0, 32>
+    is_private_endpoint: Bool
+    is_overlap_endpoint: Bool
+    is_endpoint: Bool
+end
+
+export record ProtocolMatrixOut
+    counts_by_active: Seq<Int64, 0, 5>
+    total_designs: Int64
+    logical_conditions: Int64
+    distinct_endpoints: Int64
+    noise_regimes: Int64
+    outage_subsets_6_slot: Int64
+    scheduled_conditions_per_world: Int64
+    crossed_traces_21_logical: Int64
+    crossed_traces_21_distinct: Int64
+end
+
+export record EdgeAdditionSpec
+    mask_index: Int64
+    mask: ControlFlags
+    added_pair_index: Int64
+    prior_edge_count: Int64
+    without_edge_id: Utf8<0, 32>
+    with_edge_id: Utf8<0, 32>
+end
+
+export record LogicalConditionSpec
+    mask_index: Int64
+    mask: ControlFlags
+    mask_code: Utf8<0, 16>
+    review_mode: Utf8<0, 32>
+    execution_key: Utf8<0, 32>
+    shared_execution: Bool
+    graph: ChallengeGraphSpec
+end
+
+export record CollapsedPairSpec
+    mask_index: Int64
+    mask: ControlFlags
+    mask_code: Utf8<0, 16>
+    execution_key: Utf8<0, 32>
+end
+
+export record FailureClusterInput
+    cluster_id: Utf8<0, 256>
+    cluster_id_too_long: Bool
+    trials: Int64
+    failures: Int64
+end
+
+export record RareClusterAggregate
+    cluster_count: Int64
+    affected_clusters: Int64
+    total_trials: Int64
+    total_failures: Int64
+    observed_cluster_rate: F64
+    observed_trial_rate: F64
+    mean_cluster_failure_rate: F64
+    all_zero_failures: Bool
+    alpha: F64
+    family_size: Int64
+    adjusted_alpha: F64
+end
+
+export record BootstrapCfgInput
+    resamples: Int64
+    alpha: F64
+    family_size: Int64
+    default_family_size: Int64
+    stratum_weight_keys: Seq<Utf8<0, 256>, 0, 128>
+    stratum_weight_vals: Seq<F64, 0, 128>
+    stratum_weights_too_many: Bool
+end
+
+export record BootstrapCfgNorm
+    resamples: Int64
+    alpha: F64
+    family_size: Int64
+    bonferroni_alpha: F64
+end
+
+export record ClusterMetaInput
+    orig_idx: Int64
+    family_id: Utf8<0, 256>
+    family_id_too_long: Bool
+    stratum: Utf8<0, 256>
+    stratum_too_long: Bool
+    weight: F64
+end
+
+export record StratumGroupPlan
+    stratum: Utf8<0, 256>
+    canonical_indices: Seq<Int64, 0, 256>
+    stratum_weight: F64
+end
+
+export record StratifiedPlanOut
+    strata: Seq<Utf8<0, 256>, 0, 128>
+    stratum_groups: Seq<StratumGroupPlan, 0, 128>
+    ordered_indices: Seq<Int64, 0, 256>
+    weights: Seq<F64, 0, 256>
+    use_stratum_weights: Bool
+end
+
+export record DecisionEvalInput
+    surplus_ovl_lower_bonf: F64
+    min_surplus_overlap: F64
+    ovl_joint_score: F64
+    ovl_baseline: F64
+    ovl_gain_lower_bonf: F64
+    min_overlap_gain: F64
+    has_simple_comp: Bool
+    simple_comp_ok: Bool
+    simple_comp_lower_bonf: F64
+    has_damage_adv: Bool
+    damage_adv_lower_bonf: F64
+    min_damage_advantage: F64
+    priv_joint_score: F64
+    has_service_deficit: Bool
+    service_deficit_ok: Bool
+    service_deficit_upper_bonf: F64
+    has_healthy_drop_key: Bool
+    healthy_drop_ok: Bool
+    healthy_drop_upper_bonf: F64
+    max_healthy_drop: F64
+    has_unsupported_rise_key: Bool
+    unsupported_rise_ok: Bool
+    unsupported_rise_upper_bonf: F64
+    max_unsupported_rise: F64
+    has_rare_summary: Bool
+    rare_conservative_upper: F64
+    max_rare_failure_upper: F64
+end
+
+export record DecisionReportOut
+    superadditive: Bool
+    exchange_adds_value: Bool
+    resilience_improved: Bool
+    healthy_non_inferior: Bool
+    unsupported_non_worse: Bool
+    rare_failure_gate_pass: Bool
+    worth_advancing: Bool
+end
+
+pure fn make_err(kind: Utf8<0, 32>, msg: Utf8<0, 600>) -> StatsError
+    StatsError { kind: kind, msg: msg }
+end
+
+pure fn f64_gt(a: F64, b: F64) -> Bool
+    !is_nan(a) && !is_nan(b) && a > b
+end
+
+pure fn f64_lt(a: F64, b: F64) -> Bool
+    !is_nan(a) && !is_nan(b) && a < b
+end
+
+pure fn f64_le(a: F64, b: F64) -> Bool
+    !is_nan(a) && !is_nan(b) && a <= b
+end
+
+pure fn hex_nibble(n: Int64) -> Utf8<1, 2>
+    match n
+        0i64 -> "0"
+        1i64 -> "1"
+        2i64 -> "2"
+        3i64 -> "3"
+        4i64 -> "4"
+        5i64 -> "5"
+        6i64 -> "6"
+        7i64 -> "7"
+        8i64 -> "8"
+        9i64 -> "9"
+        10i64 -> "a"
+        11i64 -> "b"
+        12i64 -> "c"
+        13i64 -> "d"
+        14i64 -> "e"
+        _ -> "f"
+    end
+end
+
+pure fn format_hex2(v: UInt8) -> Utf8<2, 4>
+    let iv: Int64 = v as Int64
+    str_concat(hex_nibble((iv >> 4i64) & 15i64), hex_nibble(iv & 15i64))
+end
+
+pure fn digit_char(d: Int64) -> Utf8<1, 2>
+    match d
+        0i64 -> "0"
+        1i64 -> "1"
+        2i64 -> "2"
+        3i64 -> "3"
+        4i64 -> "4"
+        5i64 -> "5"
+        6i64 -> "6"
+        7i64 -> "7"
+        8i64 -> "8"
+        _ -> "9"
+    end
+end
+
+pure fn int64_to_str(n: Int64) -> Result<Utf8<0, 32>, StatsError>
+    if n == 0i64 then
+        return Ok("0")
+    end
+    if n == -9223372036854775808i64 then
+        return Ok("-9223372036854775808")
+    end
+    let neg: Bool = n < 0i64
+    let abs_n: Int64 = if neg then -n else n end
+    let digits: Utf8<0, 28> = repeat max_iters 24 with cur: Int64 = abs_n, out: Utf8<0, 28> = ""
+        if cur <= 0i64 then
+            break out
+        end
+        let d: Int64 = cur % 10i64
+        let r_next: Result<Utf8<0, 28>, Unit> = str_concat(digit_char(d), out)
+        let next: Utf8<0, 28> = match r_next
+            Ok(v) -> v
+            Err(_) ->
+                return Err(make_err("invalid_input", "integer formatting overflow"))
+            end
+        end
+        continue(cur / 10i64, next)
+    end
+    if neg then
+        Ok(str_concat("-", digits))
+    else
+        Ok(str_concat("", digits))
+    end
+end
+
+# ---- Binomial / Clopper-Pearson / Rule-of-3 / Incomplete Beta CF ----
+
+export pure fn validate_binomial_params(k: Int64, n: Int64, alpha: F64) -> Result<Bool, StatsError>
+    if n <= 0i64 then
+        return Err(make_err("invalid_bound", "n must be positive"))
+    end
+    if k < 0i64 || k > n then
+        return Err(make_err("invalid_bound", "k outside [0..n]"))
+    end
+    if is_nan(alpha) || is_inf(alpha) || alpha <= 0.0 || alpha >= 1.0 then
+        return Err(make_err("invalid_bound", "alpha must lie in (0, 1)"))
+    end
+    Ok(true)
+end
+
+export pure fn rule_of_three_upper(n: Int64) -> Result<F64, StatsError>
+    if n <= 0i64 then
+        return Err(make_err("invalid_bound", "n must be positive"))
+    end
+    let v: F64 = 3.0 / (n as F64)
+    if v < 1.0 then Ok(v) else Ok(1.0) end
+end
+
+export pure fn validate_rule_of_three_alpha(n: Int64, alpha: F64) -> Result<Bool, StatsError>
+    if n <= 0i64 then
+        return Err(make_err("invalid_bound", "n must be positive"))
+    end
+    if is_nan(alpha) || is_inf(alpha) || alpha <= 0.0 || alpha >= 1.0 then
+        return Err(make_err("invalid_bound", "alpha must lie in (0, 1)"))
+    end
+    Ok(true)
+end
+
+export pure fn beta_continued_fraction(a: F64, b: F64, x: F64) -> F64
+    let eps: F64 = 1.0e-15
+    let fpmin: F64 = 1.0e-300
+    let qab: F64 = a + b
+    let qap: F64 = a + 1.0
+    let qam: F64 = a - 1.0
+
+    let c0: F64 = 1.0
+    let d_raw: F64 = 1.0 - (qab * x) / qap
+    let d0: F64 = if f64_lt(abs(d_raw), fpmin) then fpmin else d_raw end
+    let d1: F64 = 1.0 / d0
+    let h0: F64 = d1
+
+    repeat max_iters 505 with m: Int64 = 1i64, c: F64 = c0, d: F64 = d1, h: F64 = h0
+        if m > 500i64 then
+            break h
+        end
+        let mf: F64 = m as F64
+        let m2: F64 = 2.0 * mf
+
+        let aa1: F64 = (mf * (b - mf) * x) / ((qam + m2) * (a + m2))
+        let d_a1: F64 = 1.0 + aa1 * d
+        let d_b1: F64 = if f64_lt(abs(d_a1), fpmin) then fpmin else d_a1 end
+        let c_a1: F64 = 1.0 + aa1 / c
+        let c_b1: F64 = if f64_lt(abs(c_a1), fpmin) then fpmin else c_a1 end
+        let d_c1: F64 = 1.0 / d_b1
+        let h1: F64 = h * d_c1 * c_b1
+
+        let aa2: F64 = (-(a + mf) * (qab + mf) * x) / ((a + m2) * (qap + m2))
+        let d_a2: F64 = 1.0 + aa2 * d_c1
+        let d_b2: F64 = if f64_lt(abs(d_a2), fpmin) then fpmin else d_a2 end
+        let c_a2: F64 = 1.0 + aa2 / c_b1
+        let c_b2: F64 = if f64_lt(abs(c_a2), fpmin) then fpmin else c_a2 end
+        let d_c2: F64 = 1.0 / d_b2
+        let del: F64 = d_c2 * c_b2
+        let h2: F64 = h1 * del
+        if f64_le(abs(del - 1.0), eps) then
+            break h2
+        end
+        continue(m + 1i64, c_b2, d_c2, h2)
+    end
+end
+
+export pure fn aggregate_rare_failure_clusters(
+    clusters: Seq<FailureClusterInput, 0, 512>,
+    too_many: Bool,
+    raw_alpha: F64,
+    raw_family_size: Int64
+) -> Result<RareClusterAggregate, StatsError>
+    if too_many then
+        return Err(make_err("invalid_bound", "clusters count exceeds capacity"))
+    end
+    let n: Int64 = clusters.len() as Int64
+    if n == 0i64 then
+        return Err(make_err("invalid_bound", "clusters cannot be empty"))
+    end
+    let alpha: F64 = if raw_alpha == 0.0 then 0.05 else raw_alpha end
+    if is_nan(alpha) || is_inf(alpha) || alpha <= 0.0 || alpha >= 1.0 then
+        return Err(make_err("invalid_bound", "alpha must lie in (0, 1)"))
+    end
+    let fam: Int64 = if raw_family_size == 0i64 then 1i64 else raw_family_size end
+    if fam < 1i64 then
+        return Err(make_err("invalid_bound", "familySize must be >= 1"))
+    end
+
+    let empty_fc: FailureClusterInput = FailureClusterInput { cluster_id: "", cluster_id_too_long: false, trials: 0i64, failures: 0i64 }
+    let init_acc: (Set<Utf8<0, 256>, 512>, Int64, Int64, Int64, F64) = (set_new<Utf8<0, 256>, 512>(), 0i64, 0i64, 0i64, 0.0)
+    let res: (Set<Utf8<0, 256>, 512>, Int64, Int64, Int64, F64) = repeat max_iters 516 with i: Int64 = 0i64, st: (Set<Utf8<0, 256>, 512>, Int64, Int64, Int64, F64) = init_acc
+        if i >= n then
+            break st
+        end
+        let c: FailureClusterInput = unwrap_or(clusters.get(i as UInt64), empty_fc)
+        if !c.cluster_id_too_long && str_eq(c.cluster_id, "") then
+            return Err(make_err("invalid_bound", "cluster missing cluster_id"))
+        end
+        if c.cluster_id_too_long then
+            return Err(make_err("invalid_bound", "cluster_id exceeds max length"))
+        end
+        if st.0.has(c.cluster_id) then
+            return Err(make_err("invalid_bound", str_concat("duplicate cluster_id ", c.cluster_id)))
+        end
+        let r_s: Result<Set<Utf8<0, 256>, 512>, Unit> = st.0.add(c.cluster_id)
+        let ns: Set<Utf8<0, 256>, 512> = match r_s
+            Ok(v) -> v
+            Err(_) ->
+                return Err(make_err("invalid_bound", "cluster set capacity exceeded"))
+            end
+        end
+        if c.trials <= 0i64 then
+            return Err(make_err("invalid_bound", str_concat("cluster trials must be positive: ", c.cluster_id)))
+        end
+        if c.failures < 0i64 || c.failures > c.trials then
+            return Err(make_err("invalid_bound", str_concat("cluster failures outside [0..trials]: ", c.cluster_id)))
+        end
+        if st.2 > 9223372036854775807i64 - c.trials then
+            return Err(make_err("invalid_bound", "total_trials overflow"))
+        end
+        if st.3 > 9223372036854775807i64 - c.failures then
+            return Err(make_err("invalid_bound", "total_failures overflow"))
+        end
+        let next_aff: Int64 = if c.failures > 0i64 then st.1 + 1i64 else st.1 end
+        let next_trials: Int64 = st.2 + c.trials
+        let next_fails: Int64 = st.3 + c.failures
+        let next_sum_r: F64 = st.4 + ((c.failures as F64) / (c.trials as F64))
+        continue(i + 1i64, (ns, next_aff, next_trials, next_fails, next_sum_r))
+    end
+    let aff: Int64 = res.1
+    let tot_tr: Int64 = res.2
+    let tot_fl: Int64 = res.3
+    let nf: F64 = n as F64
+    Ok(RareClusterAggregate {
+        cluster_count: n,
+        affected_clusters: aff,
+        total_trials: tot_tr,
+        total_failures: tot_fl,
+        observed_cluster_rate: (aff as F64) / nf,
+        observed_trial_rate: (tot_fl as F64) / (tot_tr as F64),
+        mean_cluster_failure_rate: res.4 / nf,
+        all_zero_failures: aff == 0i64 && tot_fl == 0i64,
+        alpha: alpha,
+        family_size: fam,
+        adjusted_alpha: alpha / (fam as F64)
+    })
+end
+
+# ---- Mobius Decomposition & Routing/Damage Comparison ----
+
+export pure fn role_bit(role: Utf8<0, 16>) -> Result<Int64, StatsError>
+    if str_eq(role, "D") then
+        Ok(1i64)
+    else
+        if str_eq(role, "N") then
+            Ok(2i64)
+        else
+            if str_eq(role, "L") then
+                Ok(4i64)
+            else
+                if str_eq(role, "C") then
+                    Ok(8i64)
+                else
+                    Err(make_err("invalid_contract", str_concat("unknown switch role ", role)))
+                end
+            end
+        end
+    end
+end
+
+export pure fn mask_index(d: Bool, n: Bool, l: Bool, c: Bool) -> Int64
+    let bd: Int64 = if d then 1i64 else 0i64 end
+    let bn: Int64 = if n then 2i64 else 0i64 end
+    let bl: Int64 = if l then 4i64 else 0i64 end
+    let bc: Int64 = if c then 8i64 else 0i64 end
+    bd | bn | bl | bc
+end
+
+export pure fn mask_from_index(idx: Int64) -> Result<ControlFlags, StatsError>
+    if idx < 0i64 || idx >= 16i64 then
+        let s: Utf8<0, 32> = int64_to_str(idx)?
+        return Err(make_err("invalid_contract", str_concat("mask index outside [0..15]: ", s)))
+    end
+    Ok(ControlFlags {
+        depth: (idx & 1i64) != 0i64,
+        noise: (idx & 2i64) != 0i64,
+        lateral: (idx & 4i64) != 0i64,
+        three_sixty: (idx & 8i64) != 0i64
+    })
+end
+
+pure fn mask_code_from_idx(idx: Int64) -> Utf8<0, 16>
+    if idx == 0i64 then
+        return "none"
+    end
+    let s1: Utf8<0, 4> = if (idx & 1i64) != 0i64 then "D" else "" end
+    let s2: Utf8<0, 4> = if (idx & 2i64) != 0i64 then "N" else "" end
+    let s3: Utf8<0, 4> = if (idx & 4i64) != 0i64 then "L" else "" end
+    let s4: Utf8<0, 4> = if (idx & 8i64) != 0i64 then "C" else "" end
+    str_concat(str_concat(s1, s2), str_concat(s3, s4))
+end
+
+pure fn popcount4(idx: Int64) -> Int64
+    let b0: Int64 = if (idx & 1i64) != 0i64 then 1i64 else 0i64 end
+    let b1: Int64 = if (idx & 2i64) != 0i64 then 1i64 else 0i64 end
+    let b2: Int64 = if (idx & 4i64) != 0i64 then 1i64 else 0i64 end
+    let b3: Int64 = if (idx & 8i64) != 0i64 then 1i64 else 0i64 end
+    b0 + b1 + b2 + b3
+end
+
+pure fn append_f64_16(xs: Seq<F64, 0, 16>, v: F64) -> Result<Seq<F64, 0, 16>, StatsError>
+    let r: Result<Seq<F64, 0, 16>, Unit> = xs.append(v)
+    match r
+        Ok(out) -> Ok(out)
+        Err(_) -> Err(make_err("invalid_score", "f64 sequence 16 capacity exceeded"))
+    end
+end
+
+export pure fn validate_scores(scores: Seq<F64, 0, 16>, wrong_len: Bool) -> Result<Bool, StatsError>
+    if wrong_len || scores.len() != 16u64 then
+        return Err(make_err("invalid_score", "expected 16 scores"))
+    end
+    let ok: Bool = repeat max_iters 18 with i: Int64 = 0i64
+        if i >= 16i64 then
+            break true
+        end
+        let s: F64 = unwrap_or(scores.get(i as UInt64), 0.0)
+        if is_nan(s) || is_inf(s) then
+            return Err(make_err("invalid_score", str_concat("non-finite score at mask ", mask_code_from_idx(i))))
+        end
+        continue(i + 1i64)
+    end
+    Ok(ok)
+end
+
+export pure fn validate_percentage_scores(scores: Seq<F64, 0, 16>, wrong_len: Bool) -> Result<Bool, StatsError>
+    let _ok: Bool = validate_scores(scores, wrong_len)?
+    let ok: Bool = repeat max_iters 18 with i: Int64 = 0i64
+        if i >= 16i64 then
+            break true
+        end
+        let s: F64 = unwrap_or(scores.get(i as UInt64), 0.0)
+        if s < 0.0 || s > 100.0 then
+            return Err(make_err("invalid_score", str_concat("percentage score outside [0, 100] at mask ", mask_code_from_idx(i))))
+        end
+        continue(i + 1i64)
+    end
+    Ok(ok)
+end
+
+export pure fn decompose_mobius(scores: Seq<F64, 0, 16>, wrong_len: Bool) -> Result<MobiusDecompositionOut, StatsError>
+    let _ok: Bool = validate_scores(scores, wrong_len)?
+    let baseline: F64 = unwrap_or(scores.get(0u64), 0.0)
+    let effects: Seq<F64, 0, 16> = repeat max_iters 18 with t: Int64 = 1i64, eff: Seq<F64, 0, 16> = [baseline]
+        if t >= 16i64 then
+            break eff
+        end
+        let psum: F64 = repeat max_iters 18 with u: Int64 = 0i64, acc: F64 = 0.0
+            if u >= t then
+                break acc
+            end
+            let add: F64 = if (u & t) == u then unwrap_or(eff.get(u as UInt64), 0.0) else 0.0 end
+            continue(u + 1i64, acc + add)
+        end
+        let val: F64 = unwrap_or(scores.get(t as UInt64), 0.0) - psum
+        let next_eff: Seq<F64, 0, 16> = append_f64_16(eff, val)?
+        continue(t + 1i64, next_eff)
+    end
+
+    let init_r: (Seq<F64, 0, 16>, Seq<InteractionTermSpec, 0, 16>, F64) = ([], [], 0.0)
+    let rec_res: (Seq<F64, 0, 16>, Seq<InteractionTermSpec, 0, 16>, F64) = repeat max_iters 18 with t: Int64 = 0i64, st: (Seq<F64, 0, 16>, Seq<InteractionTermSpec, 0, 16>, F64) = init_r
+        if t >= 16i64 then
+            break st
+        end
+        let rsum: F64 = repeat max_iters 18 with u: Int64 = 0i64, acc: F64 = 0.0
+            if u > t then
+                break acc
+            end
+            let add: F64 = if (u & t) == u then unwrap_or(effects.get(u as UInt64), 0.0) else 0.0 end
+            continue(u + 1i64, acc + add)
+        end
+        let sc: F64 = unwrap_or(scores.get(t as UInt64), 0.0)
+        let ef: F64 = unwrap_or(effects.get(t as UInt64), 0.0)
+        let diff: F64 = abs(sc - rsum)
+        let next_max: F64 = if f64_gt(diff, st.2) then diff else st.2 end
+        let m: ControlFlags = mask_from_index(t)?
+        let term: InteractionTermSpec = InteractionTermSpec {
+            index: t,
+            mask: m,
+            code: mask_code_from_idx(t),
+            order: popcount4(t),
+            score: sc,
+            effect: ef,
+            reconstructed: rsum
+        }
+        let next_rec: Seq<F64, 0, 16> = append_f64_16(st.0, rsum)?
+        let r_ts: Result<Seq<InteractionTermSpec, 0, 16>, Unit> = st.1.append(term)
+        let next_terms: Seq<InteractionTermSpec, 0, 16> = match r_ts
+            Ok(v) -> v
+            Err(_) ->
+                return Err(make_err("invalid_score", "terms 16 capacity exceeded"))
+            end
+        end
+        continue(t + 1i64, (next_rec, next_terms, next_max))
+    end
+
+    let s1: F64 = unwrap_or(effects.get(1u64), 0.0)
+    let s2: F64 = unwrap_or(effects.get(2u64), 0.0)
+    let s4: F64 = unwrap_or(effects.get(4u64), 0.0)
+    let s8: F64 = unwrap_or(effects.get(8u64), 0.0)
+    let additive: F64 = baseline + s1 + s2 + s4 + s8
+    let joint: F64 = unwrap_or(scores.get(15u64), 0.0)
+    let loo: Seq<F64, 0, 4> = [
+        joint - unwrap_or(scores.get(14u64), 0.0),
+        joint - unwrap_or(scores.get(13u64), 0.0),
+        joint - unwrap_or(scores.get(11u64), 0.0),
+        joint - unwrap_or(scores.get(7u64), 0.0)
+    ]
+    let ho_sum: F64 = repeat max_iters 18 with t: Int64 = 0i64, acc: F64 = 0.0
+        if t >= 16i64 then
+            break acc
+        end
+        let add: F64 = if popcount4(t) >= 2i64 then unwrap_or(effects.get(t as UInt64), 0.0) else 0.0 end
+        continue(t + 1i64, acc + add)
+    end
+
+    Ok(MobiusDecompositionOut {
+        scores: scores,
+        effects: effects,
+        reconstructed: rec_res.0,
+        terms: rec_res.1,
+        baseline: baseline,
+        additive_prediction: additive,
+        additive_ceiling_exceeded: additive > 100.0,
+        ceiling_headroom: 100.0 - additive,
+        surplus: joint - additive,
+        higher_order_sum: ho_sum,
+        leave_one_out: loo,
+        max_reconstruction_error: rec_res.2
+    })
+end
+
+export pure fn verify_reconstruction(max_err: F64, surplus: F64, higher_order_sum: F64, tol: F64) -> Result<Bool, StatsError>
+    # IEEE totalOrder treats NaN > finite; guard comparisons with !is_nan while allowing +Inf tol.
+    if is_nan(tol) || tol < 0.0 then
+        return Err(make_err("invalid_score", "invalid negative or NaN tolerance"))
+    end
+    if is_nan(max_err) || f64_gt(max_err, tol) then
+        return Err(make_err("reconstruction_mismatch", "max reconstruction error exceeds tolerance"))
+    end
+    let diff: F64 = abs(surplus - higher_order_sum)
+    if is_nan(diff) || f64_gt(diff, tol) then
+        return Err(make_err("reconstruction_mismatch", "surplus disagrees with higher-order Mobius sum"))
+    end
+    Ok(true)
+end
+
+export pure fn compare_routing(priv_scores: Seq<F64, 0, 16>, ovl_scores: Seq<F64, 0, 16>) -> Result<RoutingComparisonOut, StatsError>
+    let priv: MobiusDecompositionOut = decompose_mobius(priv_scores, priv_scores.len() != 16u64)?
+    let ovl: MobiusDecompositionOut = decompose_mobius(ovl_scores, ovl_scores.len() != 16u64)?
+    let og: F64 = unwrap_or(ovl.scores.get(15u64), 0.0) - unwrap_or(priv.scores.get(15u64), 0.0)
+    let sing_disc: Seq<F64, 0, 4> = [
+        unwrap_or(ovl.scores.get(1u64), 0.0) - unwrap_or(priv.scores.get(1u64), 0.0),
+        unwrap_or(ovl.scores.get(2u64), 0.0) - unwrap_or(priv.scores.get(2u64), 0.0),
+        unwrap_or(ovl.scores.get(4u64), 0.0) - unwrap_or(priv.scores.get(4u64), 0.0),
+        unwrap_or(ovl.scores.get(8u64), 0.0) - unwrap_or(priv.scores.get(8u64), 0.0)
+    ]
+    let mdiffs: Seq<F64, 0, 16> = repeat max_iters 18 with i: Int64 = 0i64, acc: Seq<F64, 0, 16> = []
+        if i >= 16i64 then
+            break acc
+        end
+        let d: F64 = unwrap_or(ovl.scores.get(i as UInt64), 0.0) - unwrap_or(priv.scores.get(i as UInt64), 0.0)
+        let next: Seq<F64, 0, 16> = append_f64_16(acc, d)?
+        continue(i + 1i64, next)
+    end
+    let ediffs: Seq<F64, 0, 16> = repeat max_iters 18 with i: Int64 = 0i64, acc: Seq<F64, 0, 16> = []
+        if i >= 16i64 then
+            break acc
+        end
+        let d: F64 = unwrap_or(ovl.effects.get(i as UInt64), 0.0) - unwrap_or(priv.effects.get(i as UInt64), 0.0)
+        let next: Seq<F64, 0, 16> = append_f64_16(acc, d)?
+        continue(i + 1i64, next)
+    end
+    let sdiff: F64 = ovl.surplus - priv.surplus
+    Ok(RoutingComparisonOut {
+        priv: priv,
+        ovl: ovl,
+        overlap_gain: og,
+        baseline_discrepancy: ovl.baseline - priv.baseline,
+        singleton_discrepancies: sing_disc,
+        additive_discrepancy: ovl.additive_prediction - priv.additive_prediction,
+        surplus_difference: sdiff,
+        surplus_vs_gain_discrepancy: og - sdiff,
+        mask_differences: mdiffs,
+        effect_differences: ediffs
+    })
+end
+
+# ---- 113-Graph Combinatorics & Collapse Analysis ----
+
+pure fn pair_a_bit(pair_idx: Int64) -> Int64
+    match pair_idx
+        0i64 -> 1i64
+        1i64 -> 1i64
+        2i64 -> 1i64
+        3i64 -> 2i64
+        4i64 -> 2i64
+        5i64 -> 4i64
+        _ -> 0i64
+    end
+end
+
+pure fn pair_b_bit(pair_idx: Int64) -> Int64
+    match pair_idx
+        0i64 -> 2i64
+        1i64 -> 4i64
+        2i64 -> 8i64
+        3i64 -> 4i64
+        4i64 -> 8i64
+        5i64 -> 8i64
+        _ -> 0i64
+    end
+end
+
+pure fn find_pair_idx(ba: Int64, bb: Int64) -> Int64
+    repeat max_iters 8 with i: Int64 = 0i64
+        if i >= 6i64 then
+            break -1i64
+        end
+        if pair_a_bit(i) == ba && pair_b_bit(i) == bb then
+            break i
+        end
+        continue(i + 1i64)
+    end
+end
+
+export pure fn build_challenge_graph_spec(mask_idx: Int64, edge_bitmask: UInt8) -> Result<ChallengeGraphSpec, StatsError>
+    let m: ControlFlags = mask_from_index(mask_idx)?
+    let active: Int64 = popcount4(mask_idx)
+    let possible: Int64 = (active * (active - 1i64)) / 2i64
+    let pairs: Seq<Int64, 0, 6> = repeat max_iters 8 with i: Int64 = 0i64, acc: Seq<Int64, 0, 6> = []
+        if i >= 6i64 then
+            break acc
+        end
+        if ((edge_bitmask as Int64) & (1i64 << i)) != 0i64 then
+            let r_a: Result<Seq<Int64, 0, 6>, Unit> = acc.append(i)
+            let next: Seq<Int64, 0, 6> = match r_a
+                Ok(v) -> v
+                Err(_) ->
+                    return Err(make_err("invalid_contract", "pair indices capacity exceeded"))
+                end
+            end
+            continue(i + 1i64, next)
+        end
+        continue(i + 1i64, acc)
+    end
+    let ec: Int64 = pairs.len() as Int64
+    let mode: Utf8<0, 32> = if ec > 0i64 then "overlapping" else "private" end
+    let is_priv: Bool = ec == 0i64
+    let is_ovl: Bool = active >= 2i64 && ec == possible
+    let code: Utf8<0, 16> = mask_code_from_idx(mask_idx)
+    let did: Utf8<0, 32> = str_concat("g-", str_concat(code, str_concat("-e", format_hex2(edge_bitmask))))
+    Ok(ChallengeGraphSpec {
+        design_id: did,
+        mask_index: mask_idx,
+        mask: m,
+        mask_code: code,
+        active_count: active,
+        possible_pairs: possible,
+        edge_count: ec,
+        edge_bitmask: edge_bitmask,
+        pair_indices: pairs,
+        review_mode: mode,
+        is_private_endpoint: is_priv,
+        is_overlap_endpoint: is_ovl,
+        is_endpoint: is_priv || is_ovl
+    })
+end
+
+export pure fn reproduce_graph_spec(mask_idx: Int64, edges: Seq<DirectedEdgeInput, 0, 32>, too_many: Bool) -> Result<ChallengeGraphSpec, StatsError>
+    if too_many || edges.len() > 12u64 then
+        return Err(make_err("budget_exceeded", "challenge edge count exceeds 12"))
+    end
+    let _valid_m: ControlFlags = mask_from_index(mask_idx)?
+    let n: Int64 = edges.len() as Int64
+    let empty_edge: DirectedEdgeInput = DirectedEdgeInput { from_role: "", to_role: "" }
+    let seen_res: (Set<Utf8<0, 48>, 16>, Seq<Int64, 0, 6>, Seq<Int64, 0, 6>) = repeat max_iters 16 with i: Int64 = 0i64, seen: Set<Utf8<0, 48>, 16> = set_new<Utf8<0, 48>, 16>(), ab_mask: Int64 = 0i64, ba_mask: Int64 = 0i64
+        if i >= n then
+            break (seen, [
+                (ab_mask >> 0i64) & 1i64,
+                (ab_mask >> 1i64) & 1i64,
+                (ab_mask >> 2i64) & 1i64,
+                (ab_mask >> 3i64) & 1i64,
+                (ab_mask >> 4i64) & 1i64,
+                (ab_mask >> 5i64) & 1i64
+            ], [
+                (ba_mask >> 0i64) & 1i64,
+                (ba_mask >> 1i64) & 1i64,
+                (ba_mask >> 2i64) & 1i64,
+                (ba_mask >> 3i64) & 1i64,
+                (ba_mask >> 4i64) & 1i64,
+                (ba_mask >> 5i64) & 1i64
+            ])
+        end
+        let e: DirectedEdgeInput = unwrap_or(edges.get(i as UInt64), empty_edge)
+        let bf: Int64 = role_bit(e.from_role)?
+        let bt: Int64 = role_bit(e.to_role)?
+        if bf == bt then
+            return Err(make_err("invalid_contract", "self-loop challenge edge"))
+        end
+        if (mask_idx & bf) == 0i64 || (mask_idx & bt) == 0i64 then
+            return Err(make_err("invalid_contract", "challenge edge uses inactive control"))
+        end
+        let key: Utf8<0, 48> = str_concat(e.from_role, str_concat("->", e.to_role))
+        if seen.has(key) then
+            return Err(make_err("invalid_contract", str_concat("duplicate challenge edge ", key)))
+        end
+        let r_s: Result<Set<Utf8<0, 48>, 16>, Unit> = seen.add(key)
+        let nseen: Set<Utf8<0, 48>, 16> = match r_s
+            Ok(v) -> v
+            Err(_) ->
+                return Err(make_err("budget_exceeded", "seen edges capacity exceeded"))
+            end
+        end
+        let low: Int64 = if bf < bt then bf else bt end
+        let high: Int64 = if bf < bt then bt else bf end
+        let pidx: Int64 = find_pair_idx(low, high)
+        if pidx < 0i64 then
+            return Err(make_err("invalid_contract", "unrecognized switch pair"))
+        end
+        let pbit: Int64 = 1i64 << pidx
+        if bf < bt then
+            continue(i + 1i64, nseen, ab_mask | pbit, ba_mask)
+        else
+            continue(i + 1i64, nseen, ab_mask, ba_mask | pbit)
+        end
+    end
+    let edge_bitmask: UInt8 = repeat max_iters 8 with p: Int64 = 0i64, bm: Int64 = 0i64
+        if p >= 6i64 then
+            break (bm as UInt8)
+        end
+        let has_ab: Int64 = unwrap_or(seen_res.1.get(p as UInt64), 0i64)
+        let has_ba: Int64 = unwrap_or(seen_res.2.get(p as UInt64), 0i64)
+        if has_ab + has_ba == 1i64 then
+            return Err(make_err("invalid_contract", "unpaired directed challenge edge"))
+        end
+        let next_bm: Int64 = if has_ab == 1i64 && has_ba == 1i64 then bm | (1i64 << p) else bm end
+        continue(p + 1i64, next_bm)
+    end
+    build_challenge_graph_spec(mask_idx, edge_bitmask)
+end
+
+export pure fn eligible_pair_indices(mask_idx: Int64) -> Result<Seq<Int64, 0, 6>, StatsError>
+    let _m: ControlFlags = mask_from_index(mask_idx)?
+    let out: Seq<Int64, 0, 6> = repeat max_iters 8 with i: Int64 = 0i64, acc: Seq<Int64, 0, 6> = []
+        if i >= 6i64 then
+            break acc
+        end
+        if (mask_idx & pair_a_bit(i)) != 0i64 && (mask_idx & pair_b_bit(i)) != 0i64 then
+            let r_a: Result<Seq<Int64, 0, 6>, Unit> = acc.append(i)
+            let next: Seq<Int64, 0, 6> = match r_a
+                Ok(v) -> v
+                Err(_) ->
+                    return Err(make_err("invalid_contract", "eligible pairs capacity exceeded"))
+                end
+            end
+            continue(i + 1i64, next)
+        end
+        continue(i + 1i64, acc)
+    end
+    Ok(out)
+end
+
+pure fn ordered_control_mask_indices() -> Seq<Int64, 0, 16>
+    # Canonical order sorted by (ActiveCount, MaskIndex):
+    # 0; 1,2,4,8; 3,5,6,9,10,12; 7,11,13,14; 15
+    [0i64, 1i64, 2i64, 4i64, 8i64, 3i64, 5i64, 6i64, 9i64, 10i64, 12i64, 7i64, 11i64, 13i64, 14i64, 15i64]
+end
+
+export pure fn enumerate_113_graph_specs() -> Result<Seq<ChallengeGraphSpec, 0, 128>, StatsError>
+    let order: Seq<Int64, 0, 16> = ordered_control_mask_indices()
+    let out: Seq<ChallengeGraphSpec, 0, 128> = repeat max_iters 18 with oi: Int64 = 0i64, acc: Seq<ChallengeGraphSpec, 0, 128> = []
+        if oi >= 16i64 then
+            break acc
+        end
+        let m_idx: Int64 = unwrap_or(order.get(oi as UInt64), 0i64)
+        let elig: Seq<Int64, 0, 6> = eligible_pair_indices(m_idx)?
+        let en: Int64 = elig.len() as Int64
+        let num_sub: Int64 = 1i64 << en
+        let next_acc: Seq<ChallengeGraphSpec, 0, 128> = repeat max_iters 66 with sub: Int64 = 0i64, cur: Seq<ChallengeGraphSpec, 0, 128> = acc
+            if sub >= num_sub then
+                break cur
+            end
+            let bm: Int64 = repeat max_iters 8 with bit: Int64 = 0i64, bval: Int64 = 0i64
+                if bit >= en then
+                    break bval
+                end
+                if (sub & (1i64 << bit)) != 0i64 then
+                    let pidx: Int64 = unwrap_or(elig.get(bit as UInt64), 0i64)
+                    continue(bit + 1i64, bval | (1i64 << pidx))
+                end
+                continue(bit + 1i64, bval)
+            end
+            let g: ChallengeGraphSpec = build_challenge_graph_spec(m_idx, bm as UInt8)?
+            let r_c: Result<Seq<ChallengeGraphSpec, 0, 128>, Unit> = cur.append(g)
+            let nc: Seq<ChallengeGraphSpec, 0, 128> = match r_c
+                Ok(v) -> v
+                Err(_) ->
+                    return Err(make_err("invalid_contract", "113 graph enumeration capacity exceeded"))
+                end
+            end
+            continue(sub + 1i64, nc)
+        end
+        continue(oi + 1i64, next_acc)
+    end
+    Ok(out)
+end
+
+export pure fn graph_counts_by_order(active_counts: Seq<Int64, 0, 256>, too_many: Bool) -> Result<Seq<Int64, 0, 5>, StatsError>
+    if too_many then
+        return Err(make_err("invalid_contract", "active_counts exceeds capacity 256"))
+    end
+    let n: Int64 = active_counts.len() as Int64
+    let res: (Int64, Int64, Int64, Int64, Int64) = repeat max_iters 260 with i: Int64 = 0i64, st: (Int64, Int64, Int64, Int64, Int64) = (0i64, 0i64, 0i64, 0i64, 0i64)
+        if i >= n then
+            break st
+        end
+        let ac: Int64 = unwrap_or(active_counts.get(i as UInt64), -1i64)
+        let nst: (Int64, Int64, Int64, Int64, Int64) = match ac
+            0i64 -> (st.0 + 1i64, st.1, st.2, st.3, st.4)
+            1i64 -> (st.0, st.1 + 1i64, st.2, st.3, st.4)
+            2i64 -> (st.0, st.1, st.2 + 1i64, st.3, st.4)
+            3i64 -> (st.0, st.1, st.2, st.3 + 1i64, st.4)
+            4i64 -> (st.0, st.1, st.2, st.3, st.4 + 1i64)
+            _ -> st
+        end
+        continue(i + 1i64, nst)
+    end
+    Ok([res.0, res.1, res.2, res.3, res.4])
+end
+
+export pure fn evaluate_logical_collapse_specs() -> Result<(Seq<LogicalConditionSpec, 0, 32>, Seq<ChallengeGraphSpec, 0, 32>, Seq<CollapsedPairSpec, 0, 16>, Bool), StatsError>
+    let all113: Seq<ChallengeGraphSpec, 0, 128> = enumerate_113_graph_specs()?
+    let n113: Int64 = all113.len() as Int64
+    let empty_g: ChallengeGraphSpec = build_challenge_graph_spec(0i64, 0u8)?
+    let by_id: Set<Utf8<0, 32>, 128> = repeat max_iters 130 with i: Int64 = 0i64, s: Set<Utf8<0, 32>, 128> = set_new<Utf8<0, 32>, 128>()
+        if i >= n113 then
+            break s
+        end
+        let g: ChallengeGraphSpec = unwrap_or(all113.get(i as UInt64), empty_g)
+        let r_s: Result<Set<Utf8<0, 32>, 128>, Unit> = s.add(g.design_id)
+        let ns: Set<Utf8<0, 32>, 128> = match r_s
+            Ok(v) -> v
+            Err(_) ->
+                return Err(make_err("invalid_contract", "all113 set capacity exceeded"))
+            end
+        end
+        continue(i + 1i64, ns)
+    end
+
+    let order: Seq<Int64, 0, 16> = ordered_control_mask_indices()
+    let init_st: (Seq<LogicalConditionSpec, 0, 32>, Seq<ChallengeGraphSpec, 0, 32>, Set<Utf8<0, 32>, 32>, Seq<CollapsedPairSpec, 0, 16>, Bool) = ([], [], set_new<Utf8<0, 32>, 32>(), [], true)
+    let st: (Seq<LogicalConditionSpec, 0, 32>, Seq<ChallengeGraphSpec, 0, 32>, Set<Utf8<0, 32>, 32>, Seq<CollapsedPairSpec, 0, 16>, Bool) = repeat max_iters 18 with oi: Int64 = 0i64, cur: (Seq<LogicalConditionSpec, 0, 32>, Seq<ChallengeGraphSpec, 0, 32>, Set<Utf8<0, 32>, 32>, Seq<CollapsedPairSpec, 0, 16>, Bool) = init_st
+        if oi >= 16i64 then
+            break cur
+        end
+        let m_idx: Int64 = unwrap_or(order.get(oi as UInt64), 0i64)
+        let elig: Seq<Int64, 0, 6> = eligible_pair_indices(m_idx)?
+        let en: Int64 = elig.len() as Int64
+        let bm_i64: Int64 = repeat max_iters 8 with k: Int64 = 0i64, bm: Int64 = 0i64
+            if k >= en then
+                break bm
+            end
+            let p: Int64 = unwrap_or(elig.get(k as UInt64), 0i64)
+            continue(k + 1i64, bm | (1i64 << p))
+        end
+        let complete_bm: UInt8 = bm_i64 as UInt8
+
+        let priv_g: ChallengeGraphSpec = build_challenge_graph_spec(m_idx, 0u8)?
+        let ovl_g: ChallengeGraphSpec = build_challenge_graph_spec(m_idx, complete_bm)?
+        let shared: Bool = str_eq(priv_g.design_id, ovl_g.design_id)
+        let next_col: Seq<CollapsedPairSpec, 0, 16> = if shared then
+            let cp: CollapsedPairSpec = CollapsedPairSpec {
+                mask_index: m_idx,
+                mask: priv_g.mask,
+                mask_code: priv_g.mask_code,
+                execution_key: priv_g.design_id
+            }
+            let r_cp: Result<Seq<CollapsedPairSpec, 0, 16>, Unit> = cur.3.append(cp)
+            match r_cp
+                Ok(v) -> v
+                Err(_) ->
+                    return Err(make_err("invalid_contract", "collapsed pairs capacity exceeded"))
+                end
+            end
+        else
+            cur.3
+        end
+
+        let in113_a: Bool = cur.4 && by_id.has(priv_g.design_id) && by_id.has(ovl_g.design_id)
+        let d_res_1: (Seq<ChallengeGraphSpec, 0, 32>, Set<Utf8<0, 32>, 32>) = if !cur.2.has(priv_g.design_id) then
+            let r_d: Result<Seq<ChallengeGraphSpec, 0, 32>, Unit> = cur.1.append(priv_g)
+            let nd: Seq<ChallengeGraphSpec, 0, 32> = match r_d
+                Ok(v) -> v
+                Err(_) ->
+                    return Err(make_err("invalid_contract", "distinct executions capacity exceeded"))
+                end
+            end
+            let r_s: Result<Set<Utf8<0, 32>, 32>, Unit> = cur.2.add(priv_g.design_id)
+            let ns: Set<Utf8<0, 32>, 32> = match r_s
+                Ok(v) -> v
+                Err(_) ->
+                    return Err(make_err("invalid_contract", "distinct set capacity exceeded"))
+                end
+            end
+            (nd, ns)
+        else
+            (cur.1, cur.2)
+        end
+        let d_res_2: (Seq<ChallengeGraphSpec, 0, 32>, Set<Utf8<0, 32>, 32>) = if !d_res_1.1.has(ovl_g.design_id) then
+            let r_d: Result<Seq<ChallengeGraphSpec, 0, 32>, Unit> = d_res_1.0.append(ovl_g)
+            let nd: Seq<ChallengeGraphSpec, 0, 32> = match r_d
+                Ok(v) -> v
+                Err(_) ->
+                    return Err(make_err("invalid_contract", "distinct executions capacity exceeded"))
+                end
+            end
+            let r_s: Result<Set<Utf8<0, 32>, 32>, Unit> = d_res_1.1.add(ovl_g.design_id)
+            let ns: Set<Utf8<0, 32>, 32> = match r_s
+                Ok(v) -> v
+                Err(_) ->
+                    return Err(make_err("invalid_contract", "distinct set capacity exceeded"))
+                end
+            end
+            (nd, ns)
+        else
+            d_res_1
+        end
+        let lc1: LogicalConditionSpec = LogicalConditionSpec {
+            mask_index: m_idx,
+            mask: priv_g.mask,
+            mask_code: priv_g.mask_code,
+            review_mode: "private",
+            execution_key: priv_g.design_id,
+            shared_execution: shared,
+            graph: priv_g
+        }
+        let lc2: LogicalConditionSpec = LogicalConditionSpec {
+            mask_index: m_idx,
+            mask: ovl_g.mask,
+            mask_code: ovl_g.mask_code,
+            review_mode: "overlapping",
+            execution_key: ovl_g.design_id,
+            shared_execution: shared,
+            graph: ovl_g
+        }
+        let r_c1: Result<Seq<LogicalConditionSpec, 0, 32>, Unit> = cur.0.append(lc1)
+        let c1: Seq<LogicalConditionSpec, 0, 32> = match r_c1
+            Ok(v) -> v
+            Err(_) ->
+                return Err(make_err("invalid_contract", "logical conditions capacity exceeded"))
+            end
+        end
+        let r_c2: Result<Seq<LogicalConditionSpec, 0, 32>, Unit> = c1.append(lc2)
+        let c2: Seq<LogicalConditionSpec, 0, 32> = match r_c2
+            Ok(v) -> v
+            Err(_) ->
+                return Err(make_err("invalid_contract", "logical conditions capacity exceeded"))
+            end
+        end
+        continue(oi + 1i64, (c2, d_res_2.0, d_res_2.1, next_col, in113_a))
+    end
+    Ok((st.0, st.1, st.3, st.4))
+end
+
+# ---- Bootstrap Config, Plan Validation, and Preregistered Decision Gates ----
+
+export pure fn normalize_bootstrap_config(cfg: BootstrapCfgInput) -> Result<BootstrapCfgNorm, StatsError>
+    if cfg.stratum_weights_too_many then
+        return Err(make_err("invalid_bootstrap_cfg", "stratum_weights exceeds capacity"))
+    end
+    let resamples: Int64 = if cfg.resamples == 0i64 then 10000i64 else cfg.resamples end
+    if resamples < 10000i64 || resamples > 1000000i64 then
+        return Err(make_err("invalid_bootstrap_cfg", "resamples must lie in [10000..1000000]"))
+    end
+    let alpha: F64 = if cfg.alpha == 0.0 then 0.05 else cfg.alpha end
+    if is_nan(alpha) || is_inf(alpha) || alpha <= 0.0 || alpha >= 1.0 then
+        return Err(make_err("invalid_bootstrap_cfg", "alpha must lie in (0, 1)"))
+    end
+    let fam: Int64 = if cfg.family_size == 0i64 then cfg.default_family_size else cfg.family_size end
+    if fam < 1i64 then
+        return Err(make_err("invalid_bootstrap_cfg", "family_size must be >= 1"))
+    end
+    let wn: Int64 = cfg.stratum_weight_vals.len() as Int64
+    let _ok: Bool = repeat max_iters 130 with i: Int64 = 0i64
+        if i >= wn then
+            break true
+        end
+        let w: F64 = unwrap_or(cfg.stratum_weight_vals.get(i as UInt64), 0.0)
+        if is_nan(w) || is_inf(w) || w <= 0.0 then
+            let k: Utf8<0, 256> = unwrap_or(cfg.stratum_weight_keys.get(i as UInt64), "")
+            return Err(make_err("invalid_bootstrap_cfg", str_concat("stratum weight must be positive finite for ", k)))
+        end
+        continue(i + 1i64)
+    end
+    Ok(BootstrapCfgNorm {
+        resamples: resamples,
+        alpha: alpha,
+        family_size: fam,
+        bonferroni_alpha: alpha / (fam as F64)
+    })
+end
+
+pure fn cmp_str_256(a: Utf8<0, 256>, b: Utf8<0, 256>) -> Int8
+    if a < b then
+        -1i8
+    else
+        if a > b then 1i8 else 0i8 end
+    end
+end
+
+pure fn cmp_cluster_meta(a: ClusterMetaInput, b: ClusterMetaInput) -> Int8
+    if !str_eq(a.stratum, b.stratum) then
+        return cmp_str_256(a.stratum, b.stratum)
+    end
+    cmp_str_256(a.family_id, b.family_id)
+end
+
+export pure fn build_stratified_plan(
+    metas: Seq<ClusterMetaInput, 0, 256>,
+    too_many: Bool,
+    sw_keys: Seq<Utf8<0, 256>, 0, 128>,
+    sw_vals: Seq<F64, 0, 128>
+) -> Result<StratifiedPlanOut, StatsError>
+    if too_many then
+        return Err(make_err("invalid_cluster", "cluster count exceeds capacity 256"))
+    end
+    let n: Int64 = metas.len() as Int64
+    if n == 0i64 then
+        return Err(make_err("invalid_cluster", "clusters cannot be empty"))
+    end
+    let empty_m: ClusterMetaInput = ClusterMetaInput { orig_idx: -1i64, family_id: "", family_id_too_long: false, stratum: "", stratum_too_long: false, weight: 0.0 }
+    let norm_metas: (Seq<ClusterMetaInput, 0, 256>, Set<Utf8<0, 256>, 128>) = repeat max_iters 260 with i: Int64 = 0i64, acc: Seq<ClusterMetaInput, 0, 256> = [], strata_set: Set<Utf8<0, 256>, 128> = set_new<Utf8<0, 256>, 128>(), seen_ids: Set<Utf8<0, 256>, 256> = set_new<Utf8<0, 256>, 256>()
+        if i >= n then
+            break (acc, strata_set)
+        end
+        let m: ClusterMetaInput = unwrap_or(metas.get(i as UInt64), empty_m)
+        if m.family_id_too_long || m.stratum_too_long then
+            return Err(make_err("invalid_cluster", "cluster family_id or stratum exceeds max length"))
+        end
+        if str_eq(m.family_id, "") then
+            return Err(make_err("invalid_cluster", "cluster missing family_id"))
+        end
+        if seen_ids.has(m.family_id) then
+            return Err(make_err("invalid_cluster", str_concat("duplicate family_id ", m.family_id)))
+        end
+        let r_sid: Result<Set<Utf8<0, 256>, 256>, Unit> = seen_ids.add(m.family_id)
+        let n_seen: Set<Utf8<0, 256>, 256> = match r_sid
+            Ok(v) -> v
+            Err(_) ->
+                return Err(make_err("invalid_cluster", "family_id set capacity exceeded"))
+            end
+        end
+        if is_nan(m.weight) || is_inf(m.weight) || m.weight < 0.0 then
+            return Err(make_err("invalid_cluster", str_concat("cluster weight must be non-negative finite: ", m.family_id)))
+        end
+        let nw: F64 = if m.weight == 0.0 then 1.0 else m.weight end
+        let item: ClusterMetaInput = ClusterMetaInput { ..m, weight: nw }
+        let r_acc: Result<Seq<ClusterMetaInput, 0, 256>, Unit> = acc.append(item)
+        let nacc: Seq<ClusterMetaInput, 0, 256> = match r_acc
+            Ok(v) -> v
+            Err(_) ->
+                return Err(make_err("invalid_cluster", "cluster list capacity exceeded"))
+            end
+        end
+        let nst: Set<Utf8<0, 256>, 128> = if !strata_set.has(m.stratum) then
+            let r_ss: Result<Set<Utf8<0, 256>, 128>, Unit> = strata_set.add(m.stratum)
+            match r_ss
+                Ok(v) -> v
+                Err(_) ->
+                    return Err(make_err("invalid_cluster", "distinct strata exceeds 128"))
+                end
+            end
+        else
+            strata_set
+        end
+        continue(i + 1i64, nacc, nst, n_seen)
+    end
+
+    let wn: Int64 = sw_keys.len() as Int64
+    let use_sw: Bool = wn > 0i64
+    let sw_map: Map<Utf8<0, 256>, F64, 128> = if use_sw then
+        let m_res: Map<Utf8<0, 256>, F64, 128> = repeat max_iters 130 with i: Int64 = 0i64, m: Map<Utf8<0, 256>, F64, 128> = map_new<Utf8<0, 256>, F64, 128>()
+            if i >= wn then
+                break m
+            end
+            let k: Utf8<0, 256> = unwrap_or(sw_keys.get(i as UInt64), "")
+            if !norm_metas.1.has(k) then
+                return Err(make_err("invalid_bootstrap_cfg", str_concat("stratum_weights specifies unknown stratum ", k)))
+            end
+            let v: F64 = unwrap_or(sw_vals.get(i as UInt64), 0.0)
+            let r_m: Result<Map<Utf8<0, 256>, F64, 128>, Unit> = m.put(k, v)
+            let nm: Map<Utf8<0, 256>, F64, 128> = match r_m
+                Ok(x) -> x
+                Err(_) ->
+                    return Err(make_err("invalid_bootstrap_cfg", "stratum_weights map capacity exceeded"))
+                end
+            end
+            continue(i + 1i64, nm)
+        end
+        let s_items: Seq<Utf8<0, 256>, 0, 128> = norm_metas.1.items()
+        let sn: Int64 = s_items.len() as Int64
+        let _all_ok: Bool = repeat max_iters 130 with i: Int64 = 0i64
+            if i >= sn then
+                break true
+            end
+            let s: Utf8<0, 256> = unwrap_or(s_items.get(i as UInt64), "")
+            if !m_res.has(s) then
+                return Err(make_err("invalid_bootstrap_cfg", str_concat("missing stratum weight for ", s)))
+            end
+            continue(i + 1i64)
+        end
+        m_res
+    else
+        map_new<Utf8<0, 256>, F64, 128>()
+    end
+
+    let sorted: Seq<ClusterMetaInput, 0, 256> = norm_metas.0.sort(cmp_cluster_meta)
+    let grouped: (Seq<Utf8<0, 256>, 0, 128>, Seq<StratumGroupPlan, 0, 128>, Seq<Int64, 0, 256>, Seq<F64, 0, 256>) = repeat max_iters 260 with idx: Int64 = 0i64, cur_s: Utf8<0, 256> = "", cur_cidxs: Seq<Int64, 0, 256> = [], strata: Seq<Utf8<0, 256>, 0, 128> = [], groups: Seq<StratumGroupPlan, 0, 128> = [], ord_idxs: Seq<Int64, 0, 256> = [], wts: Seq<F64, 0, 256> = [], has_cur: Bool = false
+        if idx >= n then
+            if has_cur then
+                let sw: F64 = if use_sw then sw_map.get(cur_s).unwrap_or(0.0) else 0.0 end
+                let grp: StratumGroupPlan = StratumGroupPlan { stratum: cur_s, canonical_indices: cur_cidxs, stratum_weight: sw }
+                let r_st: Result<Seq<Utf8<0, 256>, 0, 128>, Unit> = strata.append(cur_s)
+                let ns: Seq<Utf8<0, 256>, 0, 128> = match r_st
+                    Ok(v) -> v
+                    Err(_) ->
+                        return Err(make_err("invalid_cluster", "strata list capacity exceeded"))
+                    end
+                end
+                let r_gr: Result<Seq<StratumGroupPlan, 0, 128>, Unit> = groups.append(grp)
+                let ng: Seq<StratumGroupPlan, 0, 128> = match r_gr
+                    Ok(v) -> v
+                    Err(_) ->
+                        return Err(make_err("invalid_cluster", "stratum groups capacity exceeded"))
+                    end
+                end
+                break (ns, ng, ord_idxs, wts)
+            end
+            break (strata, groups, ord_idxs, wts)
+        end
+        let m: ClusterMetaInput = unwrap_or(sorted.get(idx as UInt64), empty_m)
+        let r_oi: Result<Seq<Int64, 0, 256>, Unit> = ord_idxs.append(m.orig_idx)
+        let noi: Seq<Int64, 0, 256> = match r_oi
+            Ok(v) -> v
+            Err(_) ->
+                return Err(make_err("invalid_cluster", "ordered_indices capacity exceeded"))
+            end
+        end
+        let r_wt: Result<Seq<F64, 0, 256>, Unit> = wts.append(m.weight)
+        let nwt: Seq<F64, 0, 256> = match r_wt
+            Ok(v) -> v
+            Err(_) ->
+                return Err(make_err("invalid_cluster", "weights capacity exceeded"))
+            end
+        end
+        if !has_cur then
+            continue(idx + 1i64, m.stratum, [idx], strata, groups, noi, nwt, true)
+        end
+        if str_eq(m.stratum, cur_s) then
+            let r_ci: Result<Seq<Int64, 0, 256>, Unit> = cur_cidxs.append(idx)
+            let nci: Seq<Int64, 0, 256> = match r_ci
+                Ok(v) -> v
+                Err(_) ->
+                    return Err(make_err("invalid_cluster", "group canonical_indices capacity exceeded"))
+                end
+            end
+            continue(idx + 1i64, cur_s, nci, strata, groups, noi, nwt, true)
+        end
+        let sw: F64 = if use_sw then sw_map.get(cur_s).unwrap_or(0.0) else 0.0 end
+        let grp: StratumGroupPlan = StratumGroupPlan { stratum: cur_s, canonical_indices: cur_cidxs, stratum_weight: sw }
+        let r_st: Result<Seq<Utf8<0, 256>, 0, 128>, Unit> = strata.append(cur_s)
+        let ns: Seq<Utf8<0, 256>, 0, 128> = match r_st
+            Ok(v) -> v
+            Err(_) ->
+                return Err(make_err("invalid_cluster", "strata list capacity exceeded"))
+            end
+        end
+        let r_gr: Result<Seq<StratumGroupPlan, 0, 128>, Unit> = groups.append(grp)
+        let ng: Seq<StratumGroupPlan, 0, 128> = match r_gr
+            Ok(v) -> v
+            Err(_) ->
+                return Err(make_err("invalid_cluster", "stratum groups capacity exceeded"))
+            end
+        end
+        continue(idx + 1i64, m.stratum, [idx], ns, ng, noi, nwt, true)
+    end
+
+    Ok(StratifiedPlanOut {
+        strata: grouped.0,
+        stratum_groups: grouped.1,
+        ordered_indices: grouped.2,
+        weights: grouped.3,
+        use_stratum_weights: use_sw
+    })
+end
+
+export pure fn evaluate_decision_rules(in_d: DecisionEvalInput) -> DecisionReportOut
+    let superadditive: Bool = f64_gt(in_d.surplus_ovl_lower_bonf, in_d.min_surplus_overlap) && f64_gt(in_d.ovl_joint_score, in_d.ovl_baseline)
+
+    let base_ex: Bool = f64_gt(in_d.ovl_gain_lower_bonf, in_d.min_overlap_gain)
+    let exchange_value: Bool = if in_d.has_simple_comp then
+        base_ex && in_d.simple_comp_ok && f64_gt(in_d.simple_comp_lower_bonf, 0.0)
+    else
+        base_ex
+    end
+
+    let base_res: Bool = in_d.has_damage_adv && f64_gt(in_d.damage_adv_lower_bonf, in_d.min_damage_advantage) && f64_gt(in_d.ovl_joint_score, in_d.priv_joint_score)
+    let resilience: Bool = if in_d.has_service_deficit then
+        base_res && in_d.service_deficit_ok && f64_lt(in_d.service_deficit_upper_bonf, 0.0)
+    else
+        base_res
+    end
+
+    let healthy_ok: Bool = if in_d.has_healthy_drop_key then
+        in_d.healthy_drop_ok && f64_le(in_d.healthy_drop_upper_bonf, in_d.max_healthy_drop)
+    else
+        true
+    end
+
+    let unsupported_ok: Bool = if in_d.has_unsupported_rise_key then
+        in_d.unsupported_rise_ok && f64_le(in_d.unsupported_rise_upper_bonf, in_d.max_unsupported_rise)
+    else
+        true
+    end
+
+    let rare_ok: Bool = if in_d.has_rare_summary && f64_gt(in_d.max_rare_failure_upper, 0.0) then
+        f64_le(in_d.rare_conservative_upper, in_d.max_rare_failure_upper)
+    else
+        true
+    end
+
+    DecisionReportOut {
+        superadditive: superadditive,
+        exchange_adds_value: exchange_value,
+        resilience_improved: resilience,
+        healthy_non_inferior: healthy_ok,
+        unsupported_non_worse: unsupported_ok,
+        rare_failure_gate_pass: rare_ok,
+        worth_advancing: superadditive && exchange_value && resilience && healthy_ok && unsupported_ok && rare_ok
+    }
+end
+
+pure fn pair_code(pair_idx: Int64) -> Utf8<0, 8>
+    match pair_idx
+        0i64 -> "D-N"
+        1i64 -> "D-L"
+        2i64 -> "D-C"
+        3i64 -> "N-L"
+        4i64 -> "N-C"
+        5i64 -> "L-C"
+        _ -> ""
+    end
+end
+
+pure fn cmp_edge_add(a: EdgeAdditionSpec, b: EdgeAdditionSpec) -> Int8
+    if a.prior_edge_count != b.prior_edge_count then
+        return if a.prior_edge_count < b.prior_edge_count then -1i8 else 1i8 end
+    end
+    if a.mask_index != b.mask_index then
+        return if a.mask_index < b.mask_index then -1i8 else 1i8 end
+    end
+    let ca: Utf8<0, 8> = pair_code(a.added_pair_index)
+    let cb: Utf8<0, 8> = pair_code(b.added_pair_index)
+    if ca < cb then
+        -1i8
+    else
+        if ca > cb then 1i8 else 0i8 end
+    end
+end
+
+export pure fn enumerate_edge_addition_specs() -> Result<Seq<EdgeAdditionSpec, 0, 256>, StatsError>
+    let graphs: Seq<ChallengeGraphSpec, 0, 128> = enumerate_113_graph_specs()?
+    let gn: Int64 = graphs.len() as Int64
+    let empty_g: ChallengeGraphSpec = build_challenge_graph_spec(0i64, 0u8)?
+    let by_key: Map<Utf8<0, 72>, ChallengeGraphSpec, 128> = repeat max_iters 130 with i: Int64 = 0i64, m: Map<Utf8<0, 72>, ChallengeGraphSpec, 128> = map_new<Utf8<0, 72>, ChallengeGraphSpec, 128>()
+        if i >= gn then
+            break m
+        end
+        let g: ChallengeGraphSpec = unwrap_or(graphs.get(i as UInt64), empty_g)
+        let ms: Utf8<0, 32> = int64_to_str(g.mask_index)?
+        let bs: Utf8<0, 32> = int64_to_str(g.edge_bitmask as Int64)?
+        let key: Utf8<0, 72> = str_concat(ms, str_concat(":", bs))
+        let r_m: Result<Map<Utf8<0, 72>, ChallengeGraphSpec, 128>, Unit> = m.put(key, g)
+        let nm: Map<Utf8<0, 72>, ChallengeGraphSpec, 128> = match r_m
+            Ok(v) -> v
+            Err(_) ->
+                return Err(make_err("invalid_contract", "graph key map capacity exceeded"))
+            end
+        end
+        continue(i + 1i64, nm)
+    end
+    let out: Seq<EdgeAdditionSpec, 0, 256> = repeat max_iters 130 with i: Int64 = 0i64, acc: Seq<EdgeAdditionSpec, 0, 256> = []
+        if i >= gn then
+            break acc
+        end
+        let g: ChallengeGraphSpec = unwrap_or(graphs.get(i as UInt64), empty_g)
+        let elig: Seq<Int64, 0, 6> = eligible_pair_indices(g.mask_index)?
+        let en: Int64 = elig.len() as Int64
+        let next_acc: Seq<EdgeAdditionSpec, 0, 256> = repeat max_iters 8 with ei: Int64 = 0i64, cur: Seq<EdgeAdditionSpec, 0, 256> = acc
+            if ei >= en then
+                break cur
+            end
+            let pidx: Int64 = unwrap_or(elig.get(ei as UInt64), 0i64)
+            let bit: Int64 = 1i64 << pidx
+            if ((g.edge_bitmask as Int64) & bit) != 0i64 then
+                continue(ei + 1i64, cur)
+            end
+            let next_bits: Int64 = (g.edge_bitmask as Int64) | bit
+            let ms: Utf8<0, 32> = int64_to_str(g.mask_index)?
+            let bs: Utf8<0, 32> = int64_to_str(next_bits)?
+            let key: Utf8<0, 72> = str_concat(ms, str_concat(":", bs))
+            let wg_opt: Option<ChallengeGraphSpec> = by_key.get(key)
+            if !is_some(wg_opt) then
+                continue(ei + 1i64, cur)
+            end
+            let wg: ChallengeGraphSpec = unwrap_or(wg_opt, empty_g)
+            let item: EdgeAdditionSpec = EdgeAdditionSpec {
+                mask_index: g.mask_index,
+                mask: g.mask,
+                added_pair_index: pidx,
+                prior_edge_count: g.edge_count,
+                without_edge_id: g.design_id,
+                with_edge_id: wg.design_id
+            }
+            let r_c: Result<Seq<EdgeAdditionSpec, 0, 256>, Unit> = cur.append(item)
+            let nc: Seq<EdgeAdditionSpec, 0, 256> = match r_c
+                Ok(v) -> v
+                Err(_) ->
+                    return Err(make_err("invalid_contract", "edge additions capacity exceeded"))
+                end
+            end
+            continue(ei + 1i64, nc)
+        end
+        continue(i + 1i64, next_acc)
+    end
+    Ok(out.sort(cmp_edge_add))
+end
+
+export pure fn compute_protocol_matrix_summary() -> Result<ProtocolMatrixOut, StatsError>
+    let graphs: Seq<ChallengeGraphSpec, 0, 128> = enumerate_113_graph_specs()?
+    let gn: Int64 = graphs.len() as Int64
+    let empty_g: ChallengeGraphSpec = build_challenge_graph_spec(0i64, 0u8)?
+    let acs: Seq<Int64, 0, 256> = repeat max_iters 130 with i: Int64 = 0i64, acc: Seq<Int64, 0, 256> = []
+        if i >= gn then
+            break acc
+        end
+        let g: ChallengeGraphSpec = unwrap_or(graphs.get(i as UInt64), empty_g)
+        let r_a: Result<Seq<Int64, 0, 256>, Unit> = acc.append(g.active_count)
+        let na: Seq<Int64, 0, 256> = match r_a
+            Ok(v) -> v
+            Err(_) ->
+                return Err(make_err("invalid_contract", "active_counts capacity exceeded"))
+            end
+        end
+        continue(i + 1i64, na)
+    end
+    let counts: Seq<Int64, 0, 5> = graph_counts_by_order(acs, false)?
+    let col: (Seq<LogicalConditionSpec, 0, 32>, Seq<ChallengeGraphSpec, 0, 32>, Seq<CollapsedPairSpec, 0, 16>, Bool) = evaluate_logical_collapse_specs()?
+    let lc: Int64 = col.0.len() as Int64
+    let dc: Int64 = col.1.len() as Int64
+    Ok(ProtocolMatrixOut {
+        counts_by_active: counts,
+        total_designs: gn,
+        logical_conditions: lc,
+        distinct_endpoints: dc,
+        noise_regimes: 3i64,
+        outage_subsets_6_slot: 64i64,
+        scheduled_conditions_per_world: gn * 3i64 * 64i64,
+        crossed_traces_21_logical: lc * 21i64,
+        crossed_traces_21_distinct: dc * 21i64
+    })
+end

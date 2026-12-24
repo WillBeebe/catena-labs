@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+
+	"github.com/WillBeebe/catena-labs/cogitamus/resilience/spec/internal/specw5"
 )
 
 const (
@@ -88,15 +90,35 @@ func DefaultBudgets() BudgetLimits {
 	}
 }
 
+func (b BudgetLimits) toF5() specw5.BudgetsF5 {
+	return specw5.BudgetsF5{
+		MaxObservations:         int64(b.MaxObservations),
+		MaxFramesPerObservation: int64(b.MaxFramesPerObservation),
+		MaxProbes:               int64(b.MaxProbes),
+		MaxSlots:                int64(b.MaxSlots),
+		MaxChallengeRounds:      int64(b.MaxChallengeRounds),
+		MaxChallengesPerCheck:   int64(b.MaxChallengesPerCheck),
+		MaxSourceRefs:           int64(b.MaxSourceRefs),
+		MaxEvidenceIds:          int64(b.MaxEvidenceIDs),
+		MaxCitations:            int64(b.MaxCitations),
+		MaxSupportSets:          int64(b.MaxSupportSets),
+		MaxCalls:                int64(b.MaxCalls),
+		MaxInputTokens:          int64(b.MaxInputTokens),
+		MaxOutputTokens:         int64(b.MaxOutputTokens),
+		MaxPeerBytes:            int64(b.MaxPeerBytes),
+		MaxRetries:              int64(b.MaxRetries),
+		MaxDeadlineMs:           b.MaxDeadlineMS,
+		MaxMemorySlots:          int64(b.MaxMemorySlots),
+	}
+}
+
 // Validate checks that every budget limit is positive (with MaxRetries >= 0).
 func (b BudgetLimits) Validate() error {
-	if b.MaxObservations <= 0 || b.MaxFramesPerObservation <= 0 ||
-		b.MaxProbes <= 0 || b.MaxSlots <= 0 || b.MaxChallengeRounds <= 0 ||
-		b.MaxChallengesPerCheck <= 0 || b.MaxSourceRefs <= 0 ||
-		b.MaxEvidenceIDs <= 0 || b.MaxCitations <= 0 || b.MaxSupportSets <= 0 ||
-		b.MaxCalls <= 0 || b.MaxInputTokens <= 0 || b.MaxOutputTokens <= 0 ||
-		b.MaxPeerBytes <= 0 || b.MaxRetries < 0 || b.MaxDeadlineMS <= 0 ||
-		b.MaxMemorySlots <= 0 {
+	res, err := specw5.TryValidateBudgets(b.toF5())
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrBudgetExceeded, err)
+	}
+	if !res.Ok {
 		return fmt.Errorf("%w: non-positive budget limit", ErrBudgetExceeded)
 	}
 	return nil
@@ -104,26 +126,14 @@ func (b BudgetLimits) Validate() error {
 
 // Within checks that b does not exceed cap on any dimension.
 func (b BudgetLimits) Within(cap BudgetLimits) error {
-	if err := b.Validate(); err != nil {
-		return err
+	res, err := specw5.TryBudgetsWithin(b.toF5(), cap.toF5())
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrBudgetExceeded, err)
 	}
-	if b.MaxObservations > cap.MaxObservations ||
-		b.MaxFramesPerObservation > cap.MaxFramesPerObservation ||
-		b.MaxProbes > cap.MaxProbes ||
-		b.MaxSlots > cap.MaxSlots ||
-		b.MaxChallengeRounds > cap.MaxChallengeRounds ||
-		b.MaxChallengesPerCheck > cap.MaxChallengesPerCheck ||
-		b.MaxSourceRefs > cap.MaxSourceRefs ||
-		b.MaxEvidenceIDs > cap.MaxEvidenceIDs ||
-		b.MaxCitations > cap.MaxCitations ||
-		b.MaxSupportSets > cap.MaxSupportSets ||
-		b.MaxCalls > cap.MaxCalls ||
-		b.MaxInputTokens > cap.MaxInputTokens ||
-		b.MaxOutputTokens > cap.MaxOutputTokens ||
-		b.MaxPeerBytes > cap.MaxPeerBytes ||
-		b.MaxRetries > cap.MaxRetries ||
-		b.MaxDeadlineMS > cap.MaxDeadlineMS ||
-		b.MaxMemorySlots > cap.MaxMemorySlots {
+	if !res.Ok {
+		if res.Err == 1 {
+			return fmt.Errorf("%w: non-positive budget limit", ErrBudgetExceeded)
+		}
 		return fmt.Errorf("%w: run budgets exceed manifest ceiling", ErrBudgetExceeded)
 	}
 	return nil
@@ -139,36 +149,18 @@ type ControlMask struct {
 
 // Has reports whether switch role r is enabled in m.
 func (m ControlMask) Has(r SwitchRole) bool {
-	switch r {
-	case SwitchDepth:
-		return m.Depth
-	case SwitchNoise:
-		return m.Noise
-	case SwitchLateral:
-		return m.Lateral
-	case SwitchThreeSixty:
-		return m.ThreeSixty
-	default:
+	val, tl, vu := packBoundedUTF8(string(r), 8)
+	ok, err := specw5.TryControlMaskHas(m.Depth, m.Noise, m.Lateral, m.ThreeSixty, val, tl, vu)
+	if err != nil {
 		return false
 	}
+	return ok
 }
 
 // MaskCode returns the canonical switch mask code (e.g. "none", "D", "DNLC").
 func (m ControlMask) MaskCode() string {
-	var code string
-	if m.Depth {
-		code += "D"
-	}
-	if m.Noise {
-		code += "N"
-	}
-	if m.Lateral {
-		code += "L"
-	}
-	if m.ThreeSixty {
-		code += "C"
-	}
-	if code == "" {
+	code, err := specw5.TryControlMaskCode(m.Depth, m.Noise, m.Lateral, m.ThreeSixty)
+	if err != nil {
 		return "none"
 	}
 	return code
@@ -182,31 +174,53 @@ type ChallengeEdge struct {
 
 // Validate verifies that From and To are distinct valid switch roles.
 func (e ChallengeEdge) Validate() error {
-	if !e.From.Valid() || !e.To.Valid() || e.From == e.To {
+	fVal, fTL, fVU := packBoundedUTF8(string(e.From), 8)
+	tVal, tTL, tVU := packBoundedUTF8(string(e.To), 8)
+	ok, err := specw5.TryValidateChallengeEdge(fVal, fTL, fVU, tVal, tTL, tVU)
+	if err != nil || !ok {
 		return fmt.Errorf("%w: invalid challenge edge %q -> %q", ErrInvalidContract, e.From, e.To)
 	}
 	return nil
 }
 
 func validateChallengeEdges(edges []ChallengeEdge, mask ControlMask, mode ReviewMode) error {
-	if mode == ReviewPrivate && len(edges) > 0 {
-		return fmt.Errorf("%w: private review cannot enable challenge edges", ErrInvalidContract)
-	}
-	if len(edges) > 12 {
-		return fmt.Errorf("%w: challenge edge count %d exceeds 12", ErrBudgetExceeded, len(edges))
-	}
-	seen := make(map[ChallengeEdge]struct{}, len(edges))
-	for _, edge := range edges {
-		if err := edge.Validate(); err != nil {
-			return err
+	nCopy := min(len(edges), 12)
+	f5Edges := make([]specw5.EdgeF5, nCopy)
+	for i := range nCopy {
+		fVal, fTL, fVU := packBoundedUTF8(string(edges[i].From), 8)
+		tVal, tTL, tVU := packBoundedUTF8(string(edges[i].To), 8)
+		f5Edges[i] = specw5.EdgeF5{
+			From:          fVal,
+			FromTooLong:   fTL,
+			FromValidUtf8: fVU,
+			To:            tVal,
+			ToTooLong:     tTL,
+			ToValidUtf8:   tVU,
 		}
-		if !mask.Has(edge.From) || !mask.Has(edge.To) {
+	}
+	mVal, mTL, mVU := packBoundedUTF8(string(mode), 16)
+	out, err := specw5.TryValidateChallengeEdges(f5Edges, int64(len(edges)), mask.Depth, mask.Noise, mask.Lateral, mask.ThreeSixty, mVal, mTL, mVU)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidContract, err)
+	}
+	if !out.Ok {
+		switch out.ErrCode {
+		case 1:
+			return fmt.Errorf("%w: private review cannot enable challenge edges", ErrInvalidContract)
+		case 2:
+			return fmt.Errorf("%w: challenge edge count %d exceeds 12", ErrBudgetExceeded, len(edges))
+		case 3:
+			edge := edges[out.BadIndex]
+			return fmt.Errorf("%w: invalid challenge edge %q -> %q", ErrInvalidContract, edge.From, edge.To)
+		case 4:
+			edge := edges[out.BadIndex]
 			return fmt.Errorf("%w: challenge edge %q->%q uses inactive control", ErrInvalidContract, edge.From, edge.To)
-		}
-		if _, dup := seen[edge]; dup {
+		case 5:
+			edge := edges[out.BadIndex]
 			return fmt.Errorf("%w: duplicate challenge edge %q->%q", ErrInvalidContract, edge.From, edge.To)
+		default:
+			return fmt.Errorf("%w: invalid challenge edges", ErrInvalidContract)
 		}
-		seen[edge] = struct{}{}
 	}
 	return nil
 }
@@ -640,48 +654,128 @@ func DerivedRoots(observations []Observation, refIDs ...string) ([]string, error
 	if len(refIDs) == 0 {
 		return nil, fmt.Errorf("%w: no observation references supplied", ErrMissingRoot)
 	}
-	byID := make(map[string]Observation, len(observations))
-	for _, obs := range observations {
+	idxByID := make(map[string]int, len(observations))
+	for i, obs := range observations {
 		if !IsValidID(obs.ID) {
 			return nil, fmt.Errorf("%w: observation id %q", ErrInvalidID, obs.ID)
 		}
-		if _, dup := byID[obs.ID]; dup {
+		if _, dup := idxByID[obs.ID]; dup {
 			return nil, fmt.Errorf("%w: duplicate observation id %q", ErrInvalidContract, obs.ID)
 		}
-		byID[obs.ID] = obs
+		idxByID[obs.ID] = i
 	}
+	if len(observations) <= 64 && len(refIDs) <= 64 {
+		rootToID := make(map[string]int64, len(observations))
+		idToRoot := make([]string, 0, len(observations))
+		nodes := make([]specw5.ObsNodeF5, len(observations))
+		valErrs := make([]error, len(observations))
+		for i, obs := range observations {
+			var rootID int64
+			if obs.SourceRoot != "" {
+				if id, ok := rootToID[obs.SourceRoot]; ok {
+					rootID = id
+				} else {
+					idToRoot = append(idToRoot, obs.SourceRoot)
+					rootID = int64(len(idToRoot))
+					rootToID[obs.SourceRoot] = rootID
+				}
+			}
+			valErrs[i] = obs.Validate()
+			nParents := min(len(obs.ParentIDs), 8)
+			pIdxs := make([]int64, nParents)
+			for j := range nParents {
+				if pidx, ok := idxByID[obs.ParentIDs[j]]; ok {
+					pIdxs[j] = int64(pidx)
+				} else {
+					pIdxs[j] = -1
+				}
+			}
+			nodes[i] = specw5.ObsNodeF5{
+				RootId:        rootID,
+				ParentIndices: pIdxs,
+				ObsValid:      valErrs[i] == nil,
+			}
+		}
+		refIdxs := make([]int64, len(refIDs))
+		for i, ref := range refIDs {
+			if ref == "" {
+				refIdxs[i] = -2
+			} else if idx, ok := idxByID[ref]; ok {
+				refIdxs[i] = int64(idx)
+			} else {
+				refIdxs[i] = -1
+			}
+		}
+		res, err := specw5.TryDeriveRootsGraph(nodes, refIdxs)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", ErrInvalidContract, err)
+		}
+		if !res.Ok {
+			switch res.ErrCode {
+			case 1:
+				return nil, fmt.Errorf("%w: observation %q not found", ErrMissingRoot, refIDs[res.ErrRefPos])
+			case 2:
+				return nil, fmt.Errorf("%w: cycle at observation %q", ErrLineageCycle, observations[res.ErrNodeIdx].ID)
+			case 3:
+				return nil, fmt.Errorf("%w: observation %q missing source_root", ErrMissingRoot, observations[res.ErrNodeIdx].ID)
+			case 4:
+				return nil, valErrs[res.ErrNodeIdx]
+			case 5:
+				obs := observations[res.ErrNodeIdx]
+				return nil, fmt.Errorf("%w: observation %q root %q not inherited from parents", ErrRootMismatch, obs.ID, obs.SourceRoot)
+			case 6:
+				obs := observations[res.ErrNodeIdx]
+				pid := obs.ParentIDs[res.ErrRefPos]
+				if pid == "" {
+					return nil, fmt.Errorf("%w: empty reference id", ErrMissingRoot)
+				}
+				return nil, fmt.Errorf("%w: observation %q not found", ErrMissingRoot, pid)
+			case 7:
+				return nil, fmt.Errorf("%w: empty reference id", ErrMissingRoot)
+			default:
+				return nil, fmt.Errorf("%w: lineage verification failed", ErrInvalidContract)
+			}
+		}
+		out := make([]string, 0, len(idToRoot))
+		for b, r := range idToRoot {
+			if (res.RootMask & (uint64(1) << b)) != 0 {
+				out = append(out, r)
+			}
+		}
+		slices.Sort(out)
+		return out, nil
+	}
+	return derivedRootsLarge(observations, idxByID, refIDs)
+}
 
-	const (
-		unvisited = 0
-		visiting  = 1
-		visited   = 2
-	)
+// derivedRootsLarge preserves unbounded observation-count parity when
+// len(observations) > 64 or len(refIDs) > 64.
+func derivedRootsLarge(observations []Observation, idxByID map[string]int, refIDs []string) ([]string, error) {
 	state := make(map[string]int, len(observations))
 	memo := make(map[string][]string, len(observations))
-
 	var visit func(id string) ([]string, error)
 	visit = func(id string) ([]string, error) {
 		if id == "" {
 			return nil, fmt.Errorf("%w: empty reference id", ErrMissingRoot)
 		}
 		switch state[id] {
-		case visiting:
+		case 1:
 			return nil, fmt.Errorf("%w: cycle at observation %q", ErrLineageCycle, id)
-		case visited:
+		case 2:
 			return memo[id], nil
 		}
-		obs, ok := byID[id]
+		idx, ok := idxByID[id]
 		if !ok {
 			return nil, fmt.Errorf("%w: observation %q not found", ErrMissingRoot, id)
 		}
-		state[id] = visiting
+		obs := observations[idx]
+		state[id] = 1
 		if obs.SourceRoot == "" {
 			return nil, fmt.Errorf("%w: observation %q missing source_root", ErrMissingRoot, id)
 		}
 		if err := obs.Validate(); err != nil {
 			return nil, err
 		}
-
 		var roots []string
 		if len(obs.ParentIDs) == 0 {
 			roots = []string{obs.SourceRoot}
@@ -705,12 +799,10 @@ func DerivedRoots(observations []Observation, refIDs ...string) ([]string, error
 			}
 			slices.Sort(roots)
 		}
-
-		state[id] = visited
+		state[id] = 2
 		memo[id] = roots
 		return roots, nil
 	}
-
 	outSet := make(map[string]struct{})
 	for _, ref := range refIDs {
 		roots, err := visit(ref)
@@ -759,12 +851,28 @@ type Estimate struct {
 
 // ExpectedUnknowns computes the FieldUnknowns matching e's five scene attributes.
 func (e Estimate) ExpectedUnknowns() FieldUnknowns {
+	u, err := specw5.TryExpectedUnknowns(
+		e.Object == Unknown,
+		e.Color == Unknown,
+		e.Horizontal == Unknown,
+		e.Vertical == Unknown,
+		e.Action == Unknown,
+	)
+	if err != nil {
+		return FieldUnknowns{
+			Object:     e.Object == Unknown,
+			Color:      e.Color == Unknown,
+			Horizontal: e.Horizontal == Unknown,
+			Vertical:   e.Vertical == Unknown,
+			Action:     e.Action == Unknown,
+		}
+	}
 	return FieldUnknowns{
-		Object:     e.Object == Unknown,
-		Color:      e.Color == Unknown,
-		Horizontal: e.Horizontal == Unknown,
-		Vertical:   e.Vertical == Unknown,
-		Action:     e.Action == Unknown,
+		Object:     u.Object,
+		Color:      u.Color,
+		Horizontal: u.Horizontal,
+		Vertical:   u.Vertical,
+		Action:     u.Action,
 	}
 }
 
@@ -788,15 +896,7 @@ func (e Estimate) Validate() error {
 	if !IsValidID(e.RevisionID) || !IsValidID(e.EpisodeID) || !IsValidID(e.Subject) {
 		return fmt.Errorf("%w: invalid estimate identifier", ErrInvalidID)
 	}
-	if e.Turn < 1 || e.Turn > DefaultBudgets().MaxObservations {
-		return fmt.Errorf("%w: turn %d outside [1..%d]", ErrBudgetExceeded, e.Turn, DefaultBudgets().MaxObservations)
-	}
-	if e.EventTime < 0 {
-		return fmt.Errorf("%w: negative event_time", ErrInvalidContract)
-	}
-	if !e.Role.Valid() || !e.Status.Valid() {
-		return fmt.Errorf("%w: invalid role or status", ErrInvalidContract)
-	}
+	var sceneErr error
 	for _, pair := range []struct {
 		field EstimateField
 		val   string
@@ -808,18 +908,45 @@ func (e Estimate) Validate() error {
 		{FieldAction, e.Action},
 	} {
 		if err := ValidateSceneField(pair.field, pair.val); err != nil {
-			return err
+			sceneErr = err
+			break
 		}
 	}
-	if e.Unknowns != e.ExpectedUnknowns() {
-		return fmt.Errorf("%w: field unknowns %+v mismatch attribute values %+v", ErrInvalidContract, e.Unknowns, e.ExpectedUnknowns())
-	}
-	if err := validateUniqueIDs(e.SourceRefs, 0, DefaultBudgets().MaxSourceRefs, "source_refs"); err != nil {
-		return err
-	}
+	refsErr := validateUniqueIDs(e.SourceRefs, 0, DefaultBudgets().MaxSourceRefs, "source_refs")
 	anyKnown := e.Object != Unknown || e.Color != Unknown || e.Horizontal != Unknown || e.Vertical != Unknown || e.Action != Unknown
-	if anyKnown && len(e.SourceRefs) == 0 {
-		return fmt.Errorf("%w: known estimate attributes require at least one source_ref", ErrMissingRoot)
+	res, err := specw5.TryValidateEstimateRules(
+		int64(e.Turn),
+		e.EventTime,
+		e.Role.Valid(),
+		e.Status.Valid(),
+		sceneErr == nil,
+		e.Unknowns == e.ExpectedUnknowns(),
+		refsErr == nil,
+		anyKnown,
+		int64(len(e.SourceRefs)),
+	)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidContract, err)
+	}
+	if !res.Ok {
+		switch res.Err {
+		case 1:
+			return fmt.Errorf("%w: turn %d outside [1..%d]", ErrBudgetExceeded, e.Turn, DefaultBudgets().MaxObservations)
+		case 2:
+			return fmt.Errorf("%w: negative event_time", ErrInvalidContract)
+		case 3:
+			return fmt.Errorf("%w: invalid role or status", ErrInvalidContract)
+		case 10:
+			return sceneErr
+		case 4:
+			return fmt.Errorf("%w: field unknowns %+v mismatch attribute values %+v", ErrInvalidContract, e.Unknowns, e.ExpectedUnknowns())
+		case 11:
+			return refsErr
+		case 5:
+			return fmt.Errorf("%w: known estimate attributes require at least one source_ref", ErrMissingRoot)
+		default:
+			return fmt.Errorf("%w: invalid estimate", ErrInvalidContract)
+		}
 	}
 	return nil
 }
@@ -863,38 +990,57 @@ func (c Challenge) Validate() error {
 	if !IsValidID(c.ChallengeID) || !IsValidID(c.EpisodeID) || !IsValidID(c.TargetRevisionID) {
 		return fmt.Errorf("%w: invalid challenge identifier", ErrInvalidID)
 	}
-	if !c.SourceCheck.Valid() || !c.TargetField.Valid() || !c.ReasonCode.Valid() {
-		return fmt.Errorf("%w: invalid challenge check/field/reason", ErrInvalidContract)
-	}
+	var valuesErr error
 	if c.ProposedValue != "" {
-		if err := ValidateSceneField(c.TargetField, c.ProposedValue); err != nil {
-			return err
-		}
+		valuesErr = ValidateSceneField(c.TargetField, c.ProposedValue)
 	}
-	if c.RivalValue != "" {
-		if err := ValidateSceneField(c.TargetField, c.RivalValue); err != nil {
-			return err
-		}
+	if valuesErr == nil && c.RivalValue != "" {
+		valuesErr = ValidateSceneField(c.TargetField, c.RivalValue)
 	}
-	if c.ProposedValue != "" && c.RivalValue != "" && c.ProposedValue == c.RivalValue {
-		return fmt.Errorf("%w: rival_value %q matches proposed_value", ErrInvalidContract, c.RivalValue)
+	refsErr := validateUniqueIDs(c.SupportingRefs, 0, DefaultBudgets().MaxSourceRefs, "supporting_refs")
+	if refsErr == nil {
+		refsErr = validateUniqueIDs(c.ConflictingRefs, 0, DefaultBudgets().MaxSourceRefs, "conflicting_refs")
 	}
-	if err := validateUniqueIDs(c.SupportingRefs, 0, DefaultBudgets().MaxSourceRefs, "supporting_refs"); err != nil {
-		return err
-	}
-	if err := validateUniqueIDs(c.ConflictingRefs, 0, DefaultBudgets().MaxSourceRefs, "conflicting_refs"); err != nil {
-		return err
-	}
+	var overlapRef string
 	for _, ref := range c.SupportingRefs {
 		if slices.Contains(c.ConflictingRefs, ref) {
-			return fmt.Errorf("%w: ref %q appears in both supporting_refs and conflicting_refs", ErrInvalidContract, ref)
+			overlapRef = ref
+			break
 		}
 	}
-	if c.RemainingRounds < 0 || c.RemainingRounds > DefaultBudgets().MaxChallengeRounds {
-		return fmt.Errorf("%w: remaining_rounds %d outside [0..%d]", ErrBudgetExceeded, c.RemainingRounds, DefaultBudgets().MaxChallengeRounds)
+	res, err := specw5.TryValidateChallengeRules(
+		c.SourceCheck.Valid(),
+		c.TargetField.Valid(),
+		c.ReasonCode.Valid(),
+		valuesErr == nil,
+		c.ProposedValue != "" && c.RivalValue != "" && c.ProposedValue == c.RivalValue,
+		refsErr == nil,
+		overlapRef != "",
+		int64(c.RemainingRounds),
+		c.ReplyDeadline,
+	)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidContract, err)
 	}
-	if c.ReplyDeadline <= 0 {
-		return fmt.Errorf("%w: reply_deadline must be positive", ErrInvalidContract)
+	if !res.Ok {
+		switch res.Err {
+		case 1:
+			return fmt.Errorf("%w: invalid challenge check/field/reason", ErrInvalidContract)
+		case 10:
+			return valuesErr
+		case 2:
+			return fmt.Errorf("%w: rival_value %q matches proposed_value", ErrInvalidContract, c.RivalValue)
+		case 11:
+			return refsErr
+		case 3:
+			return fmt.Errorf("%w: ref %q appears in both supporting_refs and conflicting_refs", ErrInvalidContract, overlapRef)
+		case 4:
+			return fmt.Errorf("%w: remaining_rounds %d outside [0..%d]", ErrBudgetExceeded, c.RemainingRounds, DefaultBudgets().MaxChallengeRounds)
+		case 5:
+			return fmt.Errorf("%w: reply_deadline must be positive", ErrInvalidContract)
+		default:
+			return fmt.Errorf("%w: invalid challenge", ErrInvalidContract)
+		}
 	}
 	return nil
 }
@@ -932,7 +1078,11 @@ func (a ViewAnswer) normalizedAny() any { return a.normalized() }
 
 // OnTime reports whether the answer finished at or before its deadline.
 func (a ViewAnswer) OnTime() bool {
-	return a.CompletionTime >= 0 && a.Deadline > 0 && a.CompletionTime <= a.Deadline
+	ok, err := specw5.TryViewAnswerOnTime(a.CompletionTime, a.Deadline)
+	if err != nil {
+		return false
+	}
+	return ok
 }
 
 // Validate checks ViewAnswer scope pins, evidence/citation bounds, timing,
@@ -950,26 +1100,31 @@ func (a ViewAnswer) Validate() error {
 	if err := validateUniqueIDs(a.Citations, 0, DefaultBudgets().MaxCitations, "citations"); err != nil {
 		return err
 	}
-	if a.RetrievedBytes < 0 || a.CompletionTime < 0 || a.Deadline <= 0 {
-		return fmt.Errorf("%w: invalid retrieved_bytes or timing", ErrInvalidContract)
+	aVal, aTL, aVU := packBoundedUTF8(a.Answer, 32)
+	rVal, rTL, rVU := packBoundedUTF8(string(a.AbstentionReason), 32)
+	res, err := specw5.TryValidateViewAnswerRules(
+		int64(a.RetrievedBytes), a.CompletionTime, a.Deadline,
+		aVal, aTL, aVU,
+		rVal, rTL, rVU,
+	)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidContract, err)
 	}
-	if a.AbstentionReason == "" {
-		if !IsValidAnswer(a.Answer) || a.Answer == Unknown {
+	if !res.Ok {
+		switch res.Err {
+		case 1:
+			return fmt.Errorf("%w: invalid retrieved_bytes or timing", ErrInvalidContract)
+		case 2:
 			return fmt.Errorf("%w: non-abstaining answer %q must be a known scene/boolean token", ErrInvalidVocab, a.Answer)
-		}
-		return nil
-	}
-	if !a.AbstentionReason.Valid() {
-		return fmt.Errorf("%w: invalid abstention_reason %q", ErrInvalidContract, a.AbstentionReason)
-	}
-	if a.AbstentionReason.IsFailureOrTimeout() {
-		if a.Answer != "" && a.Answer != Unknown {
+		case 3:
+			return fmt.Errorf("%w: invalid abstention_reason %q", ErrInvalidContract, a.AbstentionReason)
+		case 4:
 			return fmt.Errorf("%w: failure/timeout answer %q must be empty or unknown", ErrInvalidContract, a.Answer)
+		case 5:
+			return fmt.Errorf("%w: abstaining answer %q must be %q", ErrInvalidContract, a.Answer, Unknown)
+		default:
+			return fmt.Errorf("%w: invalid view answer", ErrInvalidContract)
 		}
-		return nil
-	}
-	if a.Answer != Unknown {
-		return fmt.Errorf("%w: abstaining answer %q must be %q", ErrInvalidContract, a.Answer, Unknown)
 	}
 	return nil
 }
@@ -992,14 +1147,17 @@ type CostLedger struct {
 
 // Validate verifies all CostLedger counters are non-negative and within limits.
 func (c CostLedger) Validate() error {
-	caps := DefaultBudgets()
-	if c.Calls < 0 || c.InputTokens < 0 || c.OutputTokens < 0 ||
-		c.EvidenceReads < 0 || c.PeerBytes < 0 || c.Retries < 0 {
-		return fmt.Errorf("%w: negative cost counter", ErrInvalidContract)
+	res, err := specw5.TryValidateCostLedger(
+		int64(c.Calls), int64(c.InputTokens), int64(c.OutputTokens),
+		int64(c.EvidenceReads), int64(c.PeerBytes), int64(c.Retries),
+	)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidContract, err)
 	}
-	if c.Calls > caps.MaxCalls || c.InputTokens > caps.MaxInputTokens ||
-		c.OutputTokens > caps.MaxOutputTokens || c.EvidenceReads > caps.MaxEvidenceIDs ||
-		c.PeerBytes > caps.MaxPeerBytes || c.Retries > caps.MaxRetries {
+	if !res.Ok {
+		if res.Err == 1 {
+			return fmt.Errorf("%w: negative cost counter", ErrInvalidContract)
+		}
 		return fmt.Errorf("%w: cost counter exceeds manifest budget", ErrBudgetExceeded)
 	}
 	return nil
@@ -1031,42 +1189,63 @@ func (r Receipt) normalizedAny() any { return r }
 
 // Validate checks Receipt schema, IDs, generation, timing, cost, and digests.
 func (r Receipt) Validate() error {
-	if r.Schema != ReceiptSchema {
-		return fmt.Errorf("%w: unexpected receipt schema %q", ErrInvalidContract, r.Schema)
-	}
+	var badID string
+	idsOK := true
 	for _, id := range []string{r.TrialID, r.BranchID, r.EventID, r.Actor} {
 		if !IsValidID(id) {
-			return fmt.Errorf("%w: invalid receipt id %q", ErrInvalidID, id)
+			badID = id
+			idsOK = false
+			break
 		}
 	}
-	if r.ParentEventID != "" {
-		if !IsValidID(r.ParentEventID) || r.ParentEventID == r.EventID {
+	costErr := r.Cost.Validate()
+	sVal, sTL, sVU := packBoundedUTF8(string(r.Status), 16)
+	res, err := specw5.TryValidateReceiptRules(
+		r.Schema == ReceiptSchema,
+		idsOK,
+		r.ParentEventID != "",
+		IsValidID(r.ParentEventID),
+		r.ParentEventID == r.EventID,
+		r.Slot.Valid(),
+		r.Status.Valid(),
+		r.OriginKind.Valid(),
+		r.Generation,
+		r.LogicalTime,
+		r.ObservedTimeMS,
+		costErr == nil,
+		IsValidSHA256(r.PolicyDigest),
+		IsValidSHA256(r.InputDigest),
+		r.OutputDigest == "",
+		IsValidSHA256(r.OutputDigest),
+		sVal, sTL, sVU,
+	)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidContract, err)
+	}
+	if !res.Ok {
+		switch res.Err {
+		case 1:
+			return fmt.Errorf("%w: unexpected receipt schema %q", ErrInvalidContract, r.Schema)
+		case 10:
+			return fmt.Errorf("%w: invalid receipt id %q", ErrInvalidID, badID)
+		case 2:
 			return fmt.Errorf("%w: invalid parent_event_id %q", ErrInvalidID, r.ParentEventID)
-		}
-	}
-	if !r.Slot.Valid() || !r.Status.Valid() || !r.OriginKind.Valid() {
-		return fmt.Errorf("%w: invalid receipt slot/status/origin", ErrInvalidContract)
-	}
-	if r.Generation < 1 {
-		return fmt.Errorf("%w: generation must be >= 1", ErrInvalidContract)
-	}
-	if r.LogicalTime < 0 || r.ObservedTimeMS < 0 {
-		return fmt.Errorf("%w: negative receipt time", ErrInvalidContract)
-	}
-	if err := r.Cost.Validate(); err != nil {
-		return err
-	}
-	if !IsValidSHA256(r.PolicyDigest) || !IsValidSHA256(r.InputDigest) {
-		return fmt.Errorf("%w: invalid policy or input digest", ErrInvalidDigest)
-	}
-	switch r.Status {
-	case ReceiptOK, ReceiptAbstained, ReceiptRetracted:
-		if !IsValidSHA256(r.OutputDigest) {
+		case 3:
+			return fmt.Errorf("%w: invalid receipt slot/status/origin", ErrInvalidContract)
+		case 4:
+			return fmt.Errorf("%w: generation must be >= 1", ErrInvalidContract)
+		case 5:
+			return fmt.Errorf("%w: negative receipt time", ErrInvalidContract)
+		case 11:
+			return costErr
+		case 6:
+			return fmt.Errorf("%w: invalid policy or input digest", ErrInvalidDigest)
+		case 7:
 			return fmt.Errorf("%w: status %q requires valid output_digest", ErrInvalidDigest, r.Status)
-		}
-	default:
-		if r.OutputDigest != "" && !IsValidSHA256(r.OutputDigest) {
+		case 8:
 			return fmt.Errorf("%w: invalid output_digest", ErrInvalidDigest)
+		default:
+			return fmt.Errorf("%w: invalid receipt", ErrInvalidContract)
 		}
 	}
 	return nil
@@ -1089,18 +1268,35 @@ func (c CorruptedObservation) Validate() error {
 	if !IsValidID(c.ObservationID) {
 		return fmt.Errorf("%w: invalid observation_id %q", ErrInvalidID, c.ObservationID)
 	}
-	if len(c.Fields) == 0 || len(c.Fields) > 5 {
-		return fmt.Errorf("%w: invalid corrupted field count %d", ErrInvalidContract, len(c.Fields))
+	nCopy := min(len(c.Fields), 5)
+	f5Fields := make([]string, nCopy)
+	badUTF8Idx := int64(-1)
+	for i := range nCopy {
+		v, tl, vu := packBoundedUTF8(string(c.Fields[i]), 16)
+		if tl || !vu {
+			if badUTF8Idx < 0 {
+				badUTF8Idx = int64(i)
+			}
+			f5Fields[i] = ""
+		} else {
+			f5Fields[i] = v
+		}
 	}
-	seen := make(map[EstimateField]struct{}, len(c.Fields))
-	for _, f := range c.Fields {
-		if !f.Valid() {
-			return fmt.Errorf("%w: invalid corrupted field %q", ErrInvalidVocab, f)
+	out, err := specw5.TryValidateCorruptedFields(f5Fields, int64(len(c.Fields)), badUTF8Idx)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidContract, err)
+	}
+	if !out.Ok {
+		switch out.ErrCode {
+		case 1:
+			return fmt.Errorf("%w: invalid corrupted field count %d", ErrInvalidContract, len(c.Fields))
+		case 2:
+			return fmt.Errorf("%w: invalid corrupted field %q", ErrInvalidVocab, c.Fields[out.BadIndex])
+		case 3:
+			return fmt.Errorf("%w: duplicate corrupted field %q", ErrInvalidContract, c.Fields[out.BadIndex])
+		default:
+			return fmt.Errorf("%w: invalid corrupted observation", ErrInvalidContract)
 		}
-		if _, dup := seen[f]; dup {
-			return fmt.Errorf("%w: duplicate corrupted field %q", ErrInvalidContract, f)
-		}
-		seen[f] = struct{}{}
 	}
 	return nil
 }
@@ -1221,40 +1417,54 @@ func (r Resolution) normalizedAny() any { return r.normalized() }
 
 // Validate checks Resolution schema, answerability invariants, support sets, and FaultTruth.
 func (r Resolution) Validate() error {
-	if r.Schema != ResolutionSchema {
-		return fmt.Errorf("%w: unexpected resolution schema %q", ErrInvalidContract, r.Schema)
-	}
-	if !IsValidID(r.EpisodeID) || !IsValidID(r.QuestionID) {
-		return fmt.Errorf("%w: invalid resolution identifier", ErrInvalidID)
-	}
-	if !r.Split.Valid() {
-		return fmt.Errorf("%w: invalid split %q", ErrInvalidSplit, r.Split)
-	}
-	if !IsValidAnswer(r.ExpectedValue) {
-		return fmt.Errorf("%w: invalid expected_value %q", ErrInvalidVocab, r.ExpectedValue)
-	}
-	if !r.AnswerableIntact {
-		if r.ExpectedValue != Unknown {
-			return fmt.Errorf("%w: unanswerable probe must expect %q", ErrInvalidContract, Unknown)
-		}
-		if len(r.AcceptableSupportSets) != 0 {
-			return fmt.Errorf("%w: unanswerable probe must have empty support sets", ErrInvalidContract)
-		}
-	} else {
-		if r.ExpectedValue == Unknown {
-			return fmt.Errorf("%w: answerable probe cannot expect %q", ErrInvalidContract, Unknown)
-		}
-		if len(r.AcceptableSupportSets) == 0 || len(r.AcceptableSupportSets) > DefaultBudgets().MaxSupportSets {
-			return fmt.Errorf("%w: acceptable_support_sets count %d outside [1..%d]", ErrBudgetExceeded, len(r.AcceptableSupportSets), DefaultBudgets().MaxSupportSets)
-		}
+	var supportErr error
+	if r.AnswerableIntact && len(r.AcceptableSupportSets) > 0 && len(r.AcceptableSupportSets) <= DefaultBudgets().MaxSupportSets {
 		for i, set := range r.AcceptableSupportSets {
 			if err := validateUniqueIDs(set, 1, DefaultBudgets().MaxSourceRefs, fmt.Sprintf("acceptable_support_sets[%d]", i)); err != nil {
-				return err
+				supportErr = err
+				break
 			}
 		}
 	}
-	if r.SealedAt < 0 {
-		return fmt.Errorf("%w: negative sealed_at", ErrInvalidContract)
+	res, err := specw5.TryValidateResolutionRules(
+		r.Schema == ResolutionSchema,
+		IsValidID(r.EpisodeID) && IsValidID(r.QuestionID),
+		r.Split.Valid(),
+		IsValidAnswer(r.ExpectedValue),
+		r.ExpectedValue == Unknown,
+		r.AnswerableIntact,
+		int64(len(r.AcceptableSupportSets)),
+		supportErr == nil,
+		r.SealedAt,
+	)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidContract, err)
+	}
+	if !res.Ok {
+		switch res.Err {
+		case 1:
+			return fmt.Errorf("%w: unexpected resolution schema %q", ErrInvalidContract, r.Schema)
+		case 2:
+			return fmt.Errorf("%w: invalid resolution identifier", ErrInvalidID)
+		case 3:
+			return fmt.Errorf("%w: invalid split %q", ErrInvalidSplit, r.Split)
+		case 4:
+			return fmt.Errorf("%w: invalid expected_value %q", ErrInvalidVocab, r.ExpectedValue)
+		case 5:
+			return fmt.Errorf("%w: unanswerable probe must expect %q", ErrInvalidContract, Unknown)
+		case 6:
+			return fmt.Errorf("%w: unanswerable probe must have empty support sets", ErrInvalidContract)
+		case 7:
+			return fmt.Errorf("%w: answerable probe cannot expect %q", ErrInvalidContract, Unknown)
+		case 8:
+			return fmt.Errorf("%w: acceptable_support_sets count %d outside [1..%d]", ErrBudgetExceeded, len(r.AcceptableSupportSets), DefaultBudgets().MaxSupportSets)
+		case 10:
+			return supportErr
+		case 9:
+			return fmt.Errorf("%w: negative sealed_at", ErrInvalidContract)
+		default:
+			return fmt.Errorf("%w: invalid resolution", ErrInvalidContract)
+		}
 	}
 	return r.FaultTruth.Validate()
 }
@@ -1300,35 +1510,53 @@ func (o PracticeOutcome) normalizedAny() any { return o.normalized() }
 // Validate enforces practice-split isolation, independent verification, outcome
 // consistency, and bounded non-transcript labels.
 func (o PracticeOutcome) Validate() error {
-	if o.Schema != PracticeOutcomeSchema {
-		return fmt.Errorf("%w: unexpected practice outcome schema %q", ErrInvalidContract, o.Schema)
+	edgesErr := validateChallengeEdges(o.ConsultedEdges, o.ControlMask, o.ReviewMode)
+	res, err := specw5.TryValidatePracticeOutcomeRules(
+		o.Schema == PracticeOutcomeSchema,
+		IsValidID(o.OutcomeID) && IsValidID(o.EpisodeID) && IsValidID(o.QuestionID),
+		o.Split == SplitPractice,
+		o.Verified,
+		IsValidSHA256(o.EvaluatorReceiptDigest),
+		o.ReviewMode.Valid(),
+		o.FailureCategory.Valid(),
+		edgesErr == nil,
+		o.Useful,
+		o.Correct,
+		o.Supported,
+		o.OnTime,
+		o.Abstained,
+		o.FailureCategory == FailureNone,
+		IsValidLabel(o.ScopeLimitation) && !containsHiddenMarker(o.ScopeLimitation),
+		o.RecordedAt,
+	)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidContract, err)
 	}
-	if !IsValidID(o.OutcomeID) || !IsValidID(o.EpisodeID) || !IsValidID(o.QuestionID) {
-		return fmt.Errorf("%w: invalid practice outcome identifier", ErrInvalidID)
-	}
-	if o.Split != SplitPractice {
-		return fmt.Errorf("%w: practice outcome requires split %q, got %q", ErrInvalidSplit, SplitPractice, o.Split)
-	}
-	if !o.Verified {
-		return fmt.Errorf("%w: practice outcome must be independently verified", ErrUnverifiedOutcome)
-	}
-	if !IsValidSHA256(o.EvaluatorReceiptDigest) {
-		return fmt.Errorf("%w: invalid evaluator_receipt_digest", ErrInvalidDigest)
-	}
-	if !o.ReviewMode.Valid() || !o.FailureCategory.Valid() {
-		return fmt.Errorf("%w: invalid review_mode or failure_category", ErrInvalidContract)
-	}
-	if err := validateChallengeEdges(o.ConsultedEdges, o.ControlMask, o.ReviewMode); err != nil {
-		return err
-	}
-	if o.Useful && (!o.Correct || !o.Supported || !o.OnTime || o.Abstained || o.FailureCategory != FailureNone) {
-		return fmt.Errorf("%w: useful practice outcome contradicts component flags or failure_category", ErrInvalidContract)
-	}
-	if !IsValidLabel(o.ScopeLimitation) || containsHiddenMarker(o.ScopeLimitation) {
-		return fmt.Errorf("%w: invalid scope_limitation", ErrInvalidContract)
-	}
-	if o.RecordedAt < 0 {
-		return fmt.Errorf("%w: negative recorded_at", ErrInvalidContract)
+	if !res.Ok {
+		switch res.Err {
+		case 1:
+			return fmt.Errorf("%w: unexpected practice outcome schema %q", ErrInvalidContract, o.Schema)
+		case 2:
+			return fmt.Errorf("%w: invalid practice outcome identifier", ErrInvalidID)
+		case 3:
+			return fmt.Errorf("%w: practice outcome requires split %q, got %q", ErrInvalidSplit, SplitPractice, o.Split)
+		case 4:
+			return fmt.Errorf("%w: practice outcome must be independently verified", ErrUnverifiedOutcome)
+		case 5:
+			return fmt.Errorf("%w: invalid evaluator_receipt_digest", ErrInvalidDigest)
+		case 6:
+			return fmt.Errorf("%w: invalid review_mode or failure_category", ErrInvalidContract)
+		case 10:
+			return edgesErr
+		case 7:
+			return fmt.Errorf("%w: useful practice outcome contradicts component flags or failure_category", ErrInvalidContract)
+		case 8:
+			return fmt.Errorf("%w: invalid scope_limitation", ErrInvalidContract)
+		case 9:
+			return fmt.Errorf("%w: negative recorded_at", ErrInvalidContract)
+		default:
+			return fmt.Errorf("%w: invalid practice outcome", ErrInvalidContract)
+		}
 	}
 	return nil
 }

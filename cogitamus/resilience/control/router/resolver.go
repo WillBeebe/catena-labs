@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/WillBeebe/catena-labs/cogitamus/resilience/control/router/internal/routerw5"
 	"github.com/WillBeebe/catena-labs/cogitamus/resilience/fari"
 	"github.com/WillBeebe/catena-labs/cogitamus/resilience/spec"
 )
@@ -21,12 +22,12 @@ var estimateFields = []spec.EstimateField{
 // or model identity), final proposals, and bounded optional turn history.
 // It carries zero worker, model, treatment, fault, or answer-key labels.
 type BlindedResolveInput struct {
-	EpisodeID     string             `json:"episode_id"`
-	Turn          int                `json:"turn"`
-	ReferenceTime int64              `json:"reference_time,omitempty"`
-	Observations  []spec.Observation `json:"observations"`
-	Primary       *spec.Estimate     `json:"primary,omitempty"`
-	Alternate     *spec.Estimate     `json:"alternate,omitempty"`
+	EpisodeID      string             `json:"episode_id"`
+	Turn           int                `json:"turn"`
+	ReferenceTime  int64              `json:"reference_time,omitempty"`
+	Observations   []spec.Observation `json:"observations"`
+	Primary        *spec.Estimate     `json:"primary,omitempty"`
+	Alternate      *spec.Estimate     `json:"alternate,omitempty"`
 	Proposals      []spec.Challenge   `json:"proposals"`
 	PriorPrimary   []spec.Estimate    `json:"prior_primary,omitempty"`
 	PriorAlternate []spec.Estimate    `json:"prior_alternate,omitempty"`
@@ -61,7 +62,7 @@ type BlindedResolution struct {
 }
 
 // BlindedResolver implements the deterministic, label-free reference resolver
-// backed by fari.ResolveRoute and spec.DerivedRoots.
+// backed by routerw5 and spec.DerivedRoots.
 type BlindedResolver struct{}
 
 // NewBlindedResolver constructs a stateless deterministic BlindedResolver.
@@ -69,15 +70,15 @@ func NewBlindedResolver() *BlindedResolver {
 	return &BlindedResolver{}
 }
 
-// ResolveBounded evaluates in deterministically using fari.ResolveRoute and
+// ResolveBounded evaluates in deterministically using routerw5 and
 // spec.DerivedRoots with zero worker, model, or treatment labels.
 func (r *BlindedResolver) ResolveBounded(in BlindedResolveInput) (BlindedResolution, error) {
 	return ResolveBounded(in)
 }
 
 // ResolveBounded validates bounded inputs and resolves all five scene attributes
-// deterministically via fari.ResolveRoute and spec.DerivedRoots without any
-// worker, model, or treatment labels.
+// deterministically via routerw5 and spec.DerivedRoots without any worker,
+// model, or treatment labels.
 func ResolveBounded(in BlindedResolveInput) (BlindedResolution, error) {
 	budgets := in.Budgets
 	if budgets == (spec.BudgetLimits{}) {
@@ -190,7 +191,7 @@ func ResolveBounded(in BlindedResolveInput) (BlindedResolution, error) {
 	allUsedRefs := make(map[string]struct{})
 
 	for _, field := range estimateFields {
-		fr := resolveBlindedField(
+		fr, err := resolveBlindedField(
 			in.Turn,
 			in.ReferenceTime,
 			in.Observations,
@@ -201,6 +202,9 @@ func ResolveBounded(in BlindedResolveInput) (BlindedResolution, error) {
 			proposals,
 			field,
 		)
+		if err != nil {
+			return BlindedResolution{}, err
+		}
 		fieldResults = append(fieldResults, fr)
 		resolvedValues[field] = fr.Value
 		if fr.Outcome != fari.ResolveUnknown {
@@ -277,6 +281,97 @@ func validateBlindedEstimate(est spec.Estimate, episodeID string, turn int, want
 	return nil
 }
 
+type fieldValueInterner struct {
+	field   spec.EstimateField
+	strToID map[string]uint16
+	idToStr []string
+}
+
+func newFieldValueInterner(field spec.EstimateField) *fieldValueInterner {
+	fi := &fieldValueInterner{
+		field:   field,
+		strToID: map[string]uint16{"": 0, spec.Unknown: 0},
+		idToStr: []string{spec.Unknown},
+	}
+	switch field {
+	case spec.FieldHorizontal:
+		for _, tok := range []string{"left", "center", "right"} {
+			fi.intern(tok)
+		}
+	case spec.FieldVertical:
+		for _, tok := range []string{"top", "center", "bottom"} {
+			fi.intern(tok)
+		}
+	}
+	return fi
+}
+
+func (fi *fieldValueInterner) intern(v string) uint16 {
+	if id, ok := fi.strToID[v]; ok {
+		return id
+	}
+	id := uint16(len(fi.idToStr))
+	fi.strToID[v] = id
+	fi.idToStr = append(fi.idToStr, v)
+	return id
+}
+
+func (fi *fieldValueInterner) decode(id uint16) string {
+	if int(id) >= len(fi.idToStr) {
+		return spec.Unknown
+	}
+	return fi.idToStr[id]
+}
+
+func encodeFieldCode(field spec.EstimateField) uint8 {
+	switch field {
+	case spec.FieldObject:
+		return 0
+	case spec.FieldColor:
+		return 1
+	case spec.FieldHorizontal:
+		return 2
+	case spec.FieldVertical:
+		return 3
+	case spec.FieldAction:
+		return 4
+	default:
+		return 255
+	}
+}
+
+func encodeFrameCode(frame fari.CoordinateFrame) uint8 {
+	if !frame.Valid() {
+		return 255
+	}
+	return fari.EncodeFrame(string(frame))
+}
+
+func buildNoiseWindowInput(turn int, priorByTurn map[int]spec.Estimate, field spec.EstimateField, interner *fieldValueInterner) routerw5.NoiseWindowInput {
+	prev, hasPrev := priorByTurn[turn-1]
+	curr, hasCurr := priorByTurn[turn]
+	next, hasNext := priorByTurn[turn+1]
+	win := routerw5.NoiseWindowInput{
+		HasPrev: hasPrev,
+		HasCurr: hasCurr,
+		HasNext: hasNext,
+	}
+	if hasPrev {
+		win.PrevVal = interner.intern(estimateFieldValue(prev, field))
+	}
+	if hasCurr {
+		win.CurrVal = interner.intern(estimateFieldValue(curr, field))
+	}
+	if hasNext {
+		win.NextVal = interner.intern(estimateFieldValue(next, field))
+	}
+	if hasPrev && hasCurr && hasNext {
+		win.SameSubject = prev.Subject == curr.Subject && curr.Subject == next.Subject
+		win.WindowSpan = int64(next.Turn - prev.Turn)
+	}
+	return win
+}
+
 func resolveBlindedField(
 	turn int,
 	refTime int64,
@@ -287,178 +382,99 @@ func resolveBlindedField(
 	priorByRoleTurn map[spec.EstimateRole]map[int]spec.Estimate,
 	proposals []spec.Challenge,
 	field spec.EstimateField,
-) ResolvedField {
-	pVal := spec.Unknown
+) (ResolvedField, error) {
 	primRefs, primFrame, primLineageOK := checkEstimateRefs(observations, obsByID, prim, turn, refTime)
-	if prim != nil && primLineageOK {
-		pVal = estimateFieldValue(*prim, field)
-		if !primFrame.Valid() {
-			pVal = spec.Unknown
-			primLineageOK = false
-		}
-	}
-
-	aVal := spec.Unknown
-	altSubjectMatch := prim == nil || alt == nil || alt.Subject == prim.Subject
 	altRefs, altFrame, altLineageOK := checkEstimateRefs(observations, obsByID, alt, turn, refTime)
-	if alt != nil && altSubjectMatch && altLineageOK {
-		aVal = estimateFieldValue(*alt, field)
-	}
-	aCompat := aVal != spec.Unknown && fari.IsFrameCompatibleWithMain(altFrame, field)
+	altSubjectMatch := prim == nil || alt == nil || alt.Subject == prim.Subject
 
-	// Filter proposals targeting this field and a known baseline revision.
+	interner := newFieldValueInterner(field)
+	var primValID, altValID uint16
+	if prim != nil {
+		primValID = interner.intern(estimateFieldValue(*prim, field))
+	}
+	if alt != nil {
+		altValID = interner.intern(estimateFieldValue(*alt, field))
+	}
+
 	var fieldProposals []spec.Challenge
+	var proposalSupportRefs [][]string
+	var f5Proposals []routerw5.FieldProposalInput
 	for _, ch := range proposals {
-		if ch.TargetField != field {
+		if ch.TargetField != field || !matchesBaselineRevision(ch.TargetRevisionID, prim, alt) {
 			continue
 		}
-		if !matchesBaselineRevision(ch.TargetRevisionID, prim, alt) {
-			continue
+		validSupportRefs, supportRoots := usableProposalRefs(observations, obsByID, ch.SupportingRefs, refTime)
+		suppH, suppV := false, false
+		for _, ref := range validSupportRefs {
+			fr := fari.CoordinateFrame(obsByID[ref].CoordinateFrame)
+			if fr.IsMirroredHorizontal() {
+				suppH = true
+			}
+			if fr.IsMirroredVertical() {
+				suppV = true
+			}
 		}
 		fieldProposals = append(fieldProposals, ch)
+		proposalSupportRefs = append(proposalSupportRefs, validSupportRefs)
+		f5Proposals = append(f5Proposals, routerw5.FieldProposalInput{
+			ReasonCode:          fari.EncodeReason(string(ch.ReasonCode)),
+			TargetsPrimary:      prim != nil && ch.TargetRevisionID == prim.RevisionID,
+			TargetsAlternate:    alt != nil && ch.TargetRevisionID == alt.RevisionID,
+			ProposedNonEmpty:    ch.ProposedValue != "",
+			ProposedVal:         interner.intern(ch.ProposedValue),
+			SupportCount:        uint32(len(validSupportRefs)),
+			SupportHasRoots:     len(supportRoots) > 0,
+			SupportHasMirroredH: suppH,
+			SupportHasMirroredV: suppV,
+			HasConflictingRef:   hasKnownRef(obsByID, ch.ConflictingRefs),
+		})
+	}
+	if len(f5Proposals) > 32 {
+		return ResolvedField{}, fmt.Errorf("%w: field %s proposal count %d exceeds 32", spec.ErrBudgetExceeded, field, len(f5Proposals))
 	}
 
-	// Inspect Depth invalidation signals, contradictions, and evidenced repairs.
-	primaryInvalidated := false
-	altInvalidated := false
-	contradictionSeen := false
-	contradictionRefs := make(map[string]struct{})
-	mirroredAlignedToPrim := false
-	repairValues := make(map[string]struct{})
+	eval, err := routerw5.TryEvaluateFieldProposals(routerw5.BlindedFieldInput{
+		FieldCode:       encodeFieldCode(field),
+		HasPrimary:      prim != nil,
+		PrimLineageOk:   primLineageOK,
+		PrimFrame:       encodeFrameCode(primFrame),
+		PrimVal:         primValID,
+		HasAlternate:    alt != nil,
+		AltSubjectMatch: altSubjectMatch,
+		AltLineageOk:    altLineageOK,
+		AltFrame:        encodeFrameCode(altFrame),
+		AltVal:          altValID,
+		PrimWindow:      buildNoiseWindowInput(turn, priorByRoleTurn[spec.RolePrimary], field, interner),
+		AltWindow:       buildNoiseWindowInput(turn, priorByRoleTurn[spec.RoleAlternate], field, interner),
+		Proposals:       f5Proposals,
+	})
+	if err != nil {
+		return ResolvedField{}, fmt.Errorf("%w: %v", ErrInvalidConfig, err)
+	}
+
 	repairRefs := make(map[string]struct{})
-
-	targetsPrimary := func(targetID string) bool {
-		return prim != nil && targetID == prim.RevisionID
-	}
-	targetsAlternate := func(targetID string) bool {
-		return alt != nil && targetID == alt.RevisionID
-	}
-
-	for _, ch := range fieldProposals {
-		validSupportRefs, supportRoots := usableProposalRefs(observations, obsByID, ch.SupportingRefs, refTime)
-		hasConflictingRef := hasKnownRef(obsByID, ch.ConflictingRefs)
-
-		switch ch.ReasonCode {
-		case spec.ReasonLineageBreak, spec.ReasonSubjectMismatch, spec.ReasonStaleReference, spec.ReasonAxisMismatch:
-			if len(validSupportRefs) > 0 || hasConflictingRef {
-				if targetsAlternate(ch.TargetRevisionID) {
-					altInvalidated = true
-				} else if targetsPrimary(ch.TargetRevisionID) {
-					primaryInvalidated = true
-					contradictionSeen = true
-				}
-				for _, r := range validSupportRefs {
-					contradictionRefs[r] = struct{}{}
-				}
-			}
-		case spec.ReasonMissingDependency:
-			if pVal == spec.Unknown {
-				for _, r := range validSupportRefs {
-					contradictionRefs[r] = struct{}{}
-				}
-			}
-		case spec.ReasonPeerContradiction, spec.ReasonUnresolvedRival, spec.ReasonRivalExplanation,
-			spec.ReasonReferentShift, spec.ReasonReversedOrder:
-			if len(validSupportRefs) > 0 {
-				contradictionSeen = true
-				for _, r := range validSupportRefs {
-					contradictionRefs[r] = struct{}{}
-				}
-			}
-		case spec.ReasonMirroredFrame:
-			if len(validSupportRefs) == 0 || ch.ProposedValue == "" || ch.ProposedValue == spec.Unknown {
-				continue
-			}
-			if !supportsMirroredFrame(obsByID, validSupportRefs, altFrame, field, aVal, ch.ProposedValue) {
-				continue
-			}
-			if pVal != spec.Unknown && ch.ProposedValue == pVal && len(supportRoots) > 0 {
-				mirroredAlignedToPrim = true
-				for _, r := range validSupportRefs {
-					repairRefs[r] = struct{}{}
-				}
-				continue
-			}
-			repairValues[ch.ProposedValue] = struct{}{}
-			for _, r := range validSupportRefs {
+	contradictionRefs := make(map[string]struct{})
+	for i := range fieldProposals {
+		bit := uint32(1) << uint32(i)
+		if (eval.UsedRepairMask & bit) != 0 {
+			for _, r := range proposalSupportRefs[i] {
 				repairRefs[r] = struct{}{}
 			}
-		case spec.ReasonFlickerRepair:
-			if len(validSupportRefs) == 0 || ch.ProposedValue == "" || ch.ProposedValue == spec.Unknown {
-				continue
-			}
-			targetRole := spec.RolePrimary
-			targetVal := pVal
-			if targetsAlternate(ch.TargetRevisionID) {
-				targetRole = spec.RoleAlternate
-				targetVal = aVal
-			}
-			if !supportsFlickerRepair(turn, priorByRoleTurn[targetRole], field, targetVal, ch.ProposedValue, validSupportRefs) {
-				continue
-			}
-			repairValues[ch.ProposedValue] = struct{}{}
-			for _, r := range validSupportRefs {
-				repairRefs[r] = struct{}{}
-			}
-		case spec.ReasonCorroboration:
-			if len(validSupportRefs) > 0 && pVal != spec.Unknown && aVal != spec.Unknown && !aCompat {
-				if supportsMirroredFrame(obsByID, validSupportRefs, altFrame, field, aVal, pVal) &&
-					(ch.ProposedValue == "" || ch.ProposedValue == pVal) {
-					mirroredAlignedToPrim = true
-					for _, r := range validSupportRefs {
-						repairRefs[r] = struct{}{}
-					}
-				}
+		}
+		if (eval.UsedContraMask & bit) != 0 {
+			for _, r := range proposalSupportRefs[i] {
+				contradictionRefs[r] = struct{}{}
 			}
 		}
 	}
 
-	if primaryInvalidated {
-		pVal = spec.Unknown
-	}
-	if altInvalidated {
-		aVal = spec.Unknown
-		aCompat = false
-	}
-
-	primaryKnown := pVal != spec.Unknown
-	altKnown := aVal != spec.Unknown
-
-	agrees := false
-	if primaryKnown && altKnown {
-		if aCompat {
-			agrees = pVal == aVal
-		} else if mirroredAlignedToPrim {
-			agrees = true
-		}
-	}
-	if primaryKnown && altKnown && !agrees {
-		contradictionSeen = true
-	}
-
-	evidencedRepair := len(repairValues) > 0
-	conflictResolved := false
-	repairVal := spec.Unknown
-	if len(repairValues) == 1 {
-		for v := range repairValues {
-			repairVal = v
-		}
-		conflictResolved = true
-		// An unresolved contradiction against a non-mirrored rival (e.g., color conflict)
-		// cannot be overridden by an unrelated repair.
-		if contradictionSeen && !repairExplainsContradiction(fieldProposals, repairVal, pVal, aVal, altFrame, field) {
-			conflictResolved = false
-		}
-	}
-
-	// Build candidate supporting refs for origin-deduplicated lineage evaluation.
 	candidateSet := make(map[string]struct{})
-	if primaryKnown {
+	if eval.PrimaryKnown {
 		for _, r := range primRefs {
 			candidateSet[r] = struct{}{}
 		}
 	}
-	if altKnown {
+	if eval.AltKnown {
 		for _, r := range altRefs {
 			candidateSet[r] = struct{}{}
 		}
@@ -475,70 +491,58 @@ func resolveBlindedField(
 	var distinctRoots int
 	lineageValid := false
 	if len(candidateRefs) > 0 {
-		var err error
-		roots, err = spec.DerivedRoots(observations, candidateRefs...)
-		if err == nil && len(roots) > 0 {
+		var rootErr error
+		roots, rootErr = spec.DerivedRoots(observations, candidateRefs...)
+		if rootErr == nil && len(roots) > 0 {
 			distinctRoots = len(roots)
 			lineageValid = true
 		}
 	}
 
-	// When a supported contradiction invalidates primary without an alternate or
-	// resolved repair, prevent ResolveRoute from accepting uncorroborated primary.
-	routeAltKnown := altKnown
-	routeAgrees := agrees
-	if contradictionSeen && !conflictResolved && !mirroredAlignedToPrim && primaryKnown && !altKnown {
-		routeAltKnown = true
-		routeAgrees = false
+	final, err := routerw5.TryFinalizeFieldResolution(eval, lineageValid, uint64(distinctRoots))
+	if err != nil {
+		return ResolvedField{}, fmt.Errorf("%w: %v", ErrInvalidConfig, err)
 	}
 
-	outcome := fari.Resolve(fari.ResolveRouteInput{
-		ValidLineage:     lineageValid,
-		DistinctRoots:    uint64(distinctRoots),
-		PrimaryKnown:     primaryKnown,
-		AltKnown:         routeAltKnown,
-		AltCompatible:    aCompat,
-		Agrees:           routeAgrees,
-		EvidencedRepair:  evidencedRepair,
-		ConflictResolved: conflictResolved,
-	})
+	outcome := fari.ResolveUnknown
+	switch final.OutcomeCode {
+	case 1:
+		outcome = fari.ResolvePrimary
+	case 2:
+		outcome = fari.ResolveAlternate
+	case 3:
+		outcome = fari.ResolveRepaired
+	}
 
 	out := ResolvedField{
 		Field:            field,
-		Value:            spec.Unknown,
+		Value:            interner.decode(final.ValueId),
 		Outcome:          outcome,
 		DistinctRoots:    distinctRoots,
 		Roots:            nonNilStrings(roots),
 		LineageValid:     lineageValid,
-		ConflictDetected: contradictionSeen,
-		ConflictResolved: conflictResolved || mirroredAlignedToPrim,
+		ConflictDetected: final.ConflictDetected,
+		ConflictResolved: final.ConflictResolved,
 	}
 
 	switch outcome {
 	case fari.ResolvePrimary:
-		out.Value = pVal
 		out.UsedRefs = deduplicateDerivedRefs(observations, obsByID, primRefs)
 	case fari.ResolveAlternate:
-		out.Value = aVal
 		out.UsedRefs = deduplicateDerivedRefs(observations, obsByID, altRefs)
 	case fari.ResolveRepaired:
-		out.Value = repairVal
 		used := sortedSetKeys(repairRefs)
-		if prim != nil && pVal != spec.Unknown {
-			for _, r := range primRefs {
-				used = append(used, r)
-			}
-		} else if alt != nil && aVal != spec.Unknown {
-			for _, r := range altRefs {
-				used = append(used, r)
-			}
+		if final.UsePrimRefs {
+			used = append(used, primRefs...)
+		} else if final.UseAltRefs {
+			used = append(used, altRefs...)
 		}
 		out.UsedRefs = deduplicateDerivedRefs(observations, obsByID, uniqueSorted(used))
 	default:
-		out.Outcome = fari.ResolveUnknown
+		out.Value = spec.Unknown
 		out.UsedRefs = []string{}
 	}
-	return out
+	return out, nil
 }
 
 func checkEstimateRefs(
@@ -616,119 +620,6 @@ func matchesBaselineRevision(targetID string, prim, alt *spec.Estimate) bool {
 		return true
 	}
 	return false
-}
-
-func supportsMirroredFrame(
-	obsByID map[string]spec.Observation,
-	supportRefs []string,
-	altFrame fari.CoordinateFrame,
-	field spec.EstimateField,
-	aVal string,
-	proposed string,
-) bool {
-	mirrored := false
-	for _, ref := range supportRefs {
-		frame := fari.CoordinateFrame(obsByID[ref].CoordinateFrame)
-		switch field {
-		case spec.FieldHorizontal:
-			if frame.IsMirroredHorizontal() {
-				mirrored = true
-			}
-		case spec.FieldVertical:
-			if frame.IsMirroredVertical() {
-				mirrored = true
-			}
-		}
-	}
-	if !mirrored {
-		return false
-	}
-	if aVal == spec.Unknown {
-		return true
-	}
-	switch field {
-	case spec.FieldHorizontal:
-		if altFrame.IsMirroredHorizontal() {
-			return fari.AlignHorizontalToMain(altFrame, aVal) == proposed
-		}
-	case spec.FieldVertical:
-		if altFrame.IsMirroredVertical() {
-			return fari.AlignVerticalToMain(altFrame, aVal) == proposed
-		}
-	}
-	return false
-}
-
-func supportsFlickerRepair(
-	turn int,
-	priorByTurn map[int]spec.Estimate,
-	field spec.EstimateField,
-	pVal string,
-	proposed string,
-	supportRefs []string,
-) bool {
-	if field != spec.FieldHorizontal && field != spec.FieldVertical {
-		return false
-	}
-	prev, hasPrev := priorByTurn[turn-1]
-	curr, hasCurr := priorByTurn[turn]
-	next, hasNext := priorByTurn[turn+1]
-
-	if hasPrev && hasCurr && hasNext {
-		prevVal := estimateFieldValue(prev, field)
-		nextVal := estimateFieldValue(next, field)
-		currVal := pVal
-		if currVal == spec.Unknown {
-			currVal = estimateFieldValue(curr, field)
-		}
-		verdict := fari.ClassifyNoise(fari.NoiseRouteInput{
-			SameSubject: prev.Subject == curr.Subject && curr.Subject == next.Subject,
-			WindowSpan:  uint64(next.Turn - prev.Turn),
-			MaxSpan:     2,
-			PrevKnown:   prevVal != spec.Unknown,
-			CurrKnown:   currVal != spec.Unknown,
-			NextKnown:   nextVal != spec.Unknown,
-			PrevEqCurr:  prevVal == currVal,
-			PrevEqNext:  prevVal == nextVal,
-			CurrEqNext:  currVal == nextVal,
-		})
-		return verdict == fari.NoiseFlickerRepair && proposed == prevVal
-	}
-	if hasPrev {
-		prevVal := estimateFieldValue(prev, field)
-		if prevVal == spec.Unknown || proposed != prevVal {
-			return false
-		}
-	}
-	return len(supportRefs) >= 2 && proposed != pVal
-}
-
-func repairExplainsContradiction(
-	proposals []spec.Challenge,
-	repairVal string,
-	pVal string,
-	aVal string,
-	altFrame fari.CoordinateFrame,
-	field spec.EstimateField,
-) bool {
-	for _, ch := range proposals {
-		switch ch.ReasonCode {
-		case spec.ReasonPeerContradiction, spec.ReasonUnresolvedRival, spec.ReasonRivalExplanation:
-			if ch.ProposedValue != "" && ch.ProposedValue != repairVal {
-				// If the contradiction was solely an unaligned mirrored alternate reading,
-				// a mirrored-frame repair resolves it; otherwise it stays conflicted.
-				if !(field == spec.FieldHorizontal && altFrame.IsMirroredHorizontal() &&
-					ch.ProposedValue == aVal && fari.AlignHorizontalToMain(altFrame, aVal) == repairVal) &&
-					!(field == spec.FieldVertical && altFrame.IsMirroredVertical() &&
-						ch.ProposedValue == aVal && fari.AlignVerticalToMain(altFrame, aVal) == repairVal) {
-					return false
-				}
-			}
-		case spec.ReasonLineageBreak, spec.ReasonSubjectMismatch, spec.ReasonStaleReference, spec.ReasonAxisMismatch:
-			return false
-		}
-	}
-	return pVal == spec.Unknown || pVal != repairVal || aVal == spec.Unknown || repairVal != spec.Unknown
 }
 
 func deduplicateDerivedRefs(observations []spec.Observation, obsByID map[string]spec.Observation, refs []string) []string {

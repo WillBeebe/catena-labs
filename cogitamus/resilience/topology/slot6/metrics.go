@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/WillBeebe/catena-labs/cogitamus/resilience/spec"
+	"github.com/WillBeebe/catena-labs/cogitamus/resilience/topology/slot6/internal/slot6w5"
 )
 
 const (
@@ -222,117 +223,40 @@ type shortestPathStats struct {
 	edgeLoads           map[[2]int]float64
 }
 
-func computeShortestPathsAndBetweenness(adjList [SlotCount][]int, online [SlotCount]bool) shortestPathStats {
-	var surviving []int
-	for v := range SlotCount {
-		if online[v] {
-			surviving = append(surviving, v)
-		}
+func computeShortestPathsAndBetweennessChecked(adjList [SlotCount][]int, online [SlotCount]bool) (shortestPathStats, error) {
+	res, err := slot6w5.TryComputeShortestPathsAndBetweenness(adjListBits(adjList), onlineBits(online))
+	if err != nil {
+		return shortestPathStats{}, fmt.Errorf("%w: fari5 shortest_paths: %v", ErrInvalidTopology, err)
 	}
-	n := len(surviving)
-	totalPairs := n * (n - 1) / 2
-	edgeLoads := make(map[[2]int]float64)
-	if n < 2 {
-		return shortestPathStats{
-			totalSurvivingPairs: totalPairs,
-			edgeLoads:           edgeLoads,
-		}
+	if !res.Ok {
+		return shortestPathStats{}, fmt.Errorf("%w: fari5 shortest_paths: %s", ErrInvalidTopology, res.Err)
 	}
-
-	var betw [SlotCount]float64
-	reachableOrdered := 0
-	sumDistOrdered := 0
-	diameter := 0
-
-	for _, s := range surviving {
-		var stack []int
-		var preds [SlotCount][]int
-		var sigma [SlotCount]int
-		var dist [SlotCount]int
-		for i := range dist {
-			dist[i] = -1
-		}
-		sigma[s] = 1
-		dist[s] = 0
-		queue := []int{s}
-
-		for len(queue) > 0 {
-			v := queue[0]
-			queue = queue[1:]
-			stack = append(stack, v)
-			for _, w := range adjList[v] {
-				if !online[w] {
-					continue
-				}
-				if dist[w] < 0 {
-					dist[w] = dist[v] + 1
-					queue = append(queue, w)
-				}
-				if dist[w] == dist[v]+1 {
-					sigma[w] += sigma[v]
-					preds[w] = append(preds[w], v)
-				}
-			}
-		}
-
-		for _, v := range surviving {
-			if v != s && dist[v] > 0 {
-				reachableOrdered++
-				sumDistOrdered += dist[v]
-				if dist[v] > diameter {
-					diameter = dist[v]
-				}
-			}
-		}
-
-		var delta [SlotCount]float64
-		for i := len(stack) - 1; i >= 0; i-- {
-			w := stack[i]
-			for _, v := range preds[w] {
-				coeff := (float64(sigma[v]) / float64(sigma[w])) * (1.0 + delta[w])
-				edgeKey := [2]int{min(v, w), max(v, w)}
-				edgeLoads[edgeKey] += coeff
-				delta[v] += coeff
-			}
-			if w != s {
-				betw[w] += delta[w]
-			}
-		}
+	sp := res.Val
+	edgeLoads := make(map[[2]int]float64, len(sp.EdgeLoads.Entries))
+	for _, entry := range sp.EdgeLoads.Entries {
+		u := int(entry.Key / SlotCount)
+		v := int(entry.Key % SlotCount)
+		edgeLoads[[2]int{u, v}] = entry.Val
 	}
-
-	// Undirected pairs were traversed twice (s->t and t->s).
-	for i := range SlotCount {
-		betw[i] = normalizeZero(betw[i] / 2.0)
-	}
-	for k, v := range edgeLoads {
-		edgeLoads[k] = normalizeZero(v / 2.0)
-	}
-
-	reachablePairs := reachableOrdered / 2
-	totalPathLength := sumDistOrdered / 2
-	meanSP := 0.0
-	if reachablePairs > 0 {
-		meanSP = float64(totalPathLength) / float64(reachablePairs)
-	}
-
-	maxBetw := 0.0
-	for _, v := range surviving {
-		if betw[v] > maxBetw {
-			maxBetw = betw[v]
-		}
-	}
-
 	return shortestPathStats{
-		totalSurvivingPairs: totalPairs,
-		reachablePairs:      reachablePairs,
-		disconnectedPairs:   totalPairs - reachablePairs,
-		totalPathLength:     totalPathLength,
-		diameter:            diameter,
-		meanShortestPath:    normalizeZero(meanSP),
-		betweenness:         betw,
-		maxBetweenness:      normalizeZero(maxBetw),
+		totalSurvivingPairs: int(sp.TotalSurvivingPairs),
+		reachablePairs:      int(sp.ReachablePairs),
+		disconnectedPairs:   int(sp.DisconnectedPairs),
+		totalPathLength:     int(sp.TotalPathLength),
+		diameter:            int(sp.Diameter),
+		meanShortestPath:    sp.MeanShortestPath,
+		betweenness:         vec6FloatToArray(sp.Betweenness),
+		maxBetweenness:      sp.MaxBetweenness,
 		edgeLoads:           edgeLoads,
+	}, nil
+}
+
+func computeShortestPathsAndBetweenness(adjList [SlotCount][]int, online [SlotCount]bool) shortestPathStats {
+	sp, err := computeShortestPathsAndBetweennessChecked(adjList, online)
+	if err != nil {
+		panic(err)
 	}
+	return sp
 }
 
 func evaluateTaskService(t *Topology, conn ConnectivityReport, online [SlotCount]bool, tasks []TaskSpec) TaskServiceReport {
@@ -539,7 +463,10 @@ func evaluateCapacityMetrics(
 			v := conn.SurvivingVertices[j]
 			flow := 0.0
 			if conn.Reachable[u][v] {
-				flow = edmondsKarpMaxFlow(t.adjMat, online, u, v, linkCap)
+				flow, err = edmondsKarpMaxFlow(t.adjMat, online, u, v, linkCap)
+				if err != nil {
+					return CapacityMetrics{}, err
+				}
 				if !hasReachable || flow < minCutReachable {
 					minCutReachable = flow
 					hasReachable = true
@@ -791,70 +718,23 @@ func pairShortestPathEdgeLoads(adjList [SlotCount][]int, online [SlotCount]bool,
 	return out
 }
 
-func edmondsKarpMaxFlow(adjMat [SlotCount][SlotCount]bool, online [SlotCount]bool, s, t int, linkCap float64) float64 {
+func edmondsKarpMaxFlow(adjMat [SlotCount][SlotCount]bool, online [SlotCount]bool, s, t int, linkCap float64) (float64, error) {
 	if s == t || !online[s] || !online[t] || linkCap <= 0 {
-		return 0.0
+		return 0.0, nil
 	}
-	var rem [SlotCount][SlotCount]float64
-	for u := range SlotCount {
-		if !online[u] {
-			continue
-		}
-		for v := u + 1; v < SlotCount; v++ {
-			if online[v] && adjMat[u][v] {
-				rem[u][v] = linkCap
-				rem[v][u] = linkCap
-			}
-		}
+	res, err := slot6w5.TryEdmondsKarpResidualMinCut(adjMatBits(adjMat), onlineBits(online), int64(s), int64(t), linkCap)
+	if err != nil {
+		return 0.0, fmt.Errorf("%w: fari5 edmonds_karp: %v", ErrInvalidCapacity, err)
 	}
-
-	totalFlow := 0.0
-	for {
-		var parent [SlotCount]int
-		for i := range parent {
-			parent[i] = -1
-		}
-		parent[s] = s
-		queue := []int{s}
-		found := false
-
-		for len(queue) > 0 && !found {
-			u := queue[0]
-			queue = queue[1:]
-			for v := range SlotCount {
-				if online[v] && parent[v] == -1 && rem[u][v] > flowEpsilon {
-					parent[v] = u
-					if v == t {
-						found = true
-						break
-					}
-					queue = append(queue, v)
-				}
-			}
-		}
-		if !found {
-			break
-		}
-
-		bottleneck := math.Inf(1)
-		for v := t; v != s; v = parent[v] {
-			u := parent[v]
-			if rem[u][v] < bottleneck {
-				bottleneck = rem[u][v]
-			}
-		}
-		for v := t; v != s; v = parent[v] {
-			u := parent[v]
-			rem[u][v] -= bottleneck
-			rem[v][u] += bottleneck
-		}
-		totalFlow += bottleneck
+	if !res.Ok {
+		return 0.0, fmt.Errorf("%w: fari5 edmonds_karp: %s", ErrInvalidCapacity, res.Err)
 	}
-	return normalizeZero(totalFlow)
+	return res.Val.MaxFlow, nil
 }
 
 // ResidualMinCut computes the exact s-t minimum cut capacity via residual
-// reachability after Edmonds-Karp, supporting independent Max-Flow == Min-Cut verification.
+// reachability after Edmonds-Karp using the Fari 5 slot6w5 kernel, supporting
+// independent Max-Flow == Min-Cut verification.
 func ResidualMinCut(t *Topology, offlineMask uint8, s, dst int, linkCap float64) (maxFlow, minCut float64, err error) {
 	if t == nil {
 		return 0, 0, fmt.Errorf("%w: nil Topology", ErrInvalidTopology)
@@ -872,89 +752,14 @@ func ResidualMinCut(t *Topology, offlineMask uint8, s, dst int, linkCap float64)
 	if !online[s] || !online[dst] {
 		return 0, 0, nil
 	}
-
-	var capMat, rem [SlotCount][SlotCount]float64
-	for u := range SlotCount {
-		if !online[u] {
-			continue
-		}
-		for v := u + 1; v < SlotCount; v++ {
-			if online[v] && t.adjMat[u][v] {
-				capMat[u][v] = linkCap
-				capMat[v][u] = linkCap
-				rem[u][v] = linkCap
-				rem[v][u] = linkCap
-			}
-		}
+	res, err := slot6w5.TryEdmondsKarpResidualMinCut(adjMatBits(t.adjMat), onlineBits(online), int64(s), int64(dst), linkCap)
+	if err != nil {
+		return 0, 0, fmt.Errorf("%w: fari5 residual_min_cut: %v", ErrInvalidCapacity, err)
 	}
-
-	totalFlow := 0.0
-	for {
-		var parent [SlotCount]int
-		for i := range parent {
-			parent[i] = -1
-		}
-		parent[s] = s
-		queue := []int{s}
-		found := false
-		for len(queue) > 0 && !found {
-			u := queue[0]
-			queue = queue[1:]
-			for v := range SlotCount {
-				if online[v] && parent[v] == -1 && rem[u][v] > flowEpsilon {
-					parent[v] = u
-					if v == dst {
-						found = true
-						break
-					}
-					queue = append(queue, v)
-				}
-			}
-		}
-		if !found {
-			break
-		}
-		bottleneck := math.Inf(1)
-		for v := dst; v != s; v = parent[v] {
-			u := parent[v]
-			if rem[u][v] < bottleneck {
-				bottleneck = rem[u][v]
-			}
-		}
-		for v := dst; v != s; v = parent[v] {
-			u := parent[v]
-			rem[u][v] -= bottleneck
-			rem[v][u] += bottleneck
-		}
-		totalFlow += bottleneck
+	if !res.Ok {
+		return 0, 0, fmt.Errorf("%w: fari5 residual_min_cut: %s", ErrInvalidCapacity, res.Err)
 	}
-
-	var inS [SlotCount]bool
-	inS[s] = true
-	q := []int{s}
-	for len(q) > 0 {
-		u := q[0]
-		q = q[1:]
-		for v := range SlotCount {
-			if online[v] && !inS[v] && rem[u][v] > flowEpsilon {
-				inS[v] = true
-				q = append(q, v)
-			}
-		}
-	}
-
-	cutCap := 0.0
-	for u := range SlotCount {
-		if !online[u] || !inS[u] {
-			continue
-		}
-		for v := range SlotCount {
-			if online[v] && !inS[v] && capMat[u][v] > 0 {
-				cutCap += capMat[u][v]
-			}
-		}
-	}
-	return normalizeZero(totalFlow), normalizeZero(cutCap), nil
+	return res.Val.MaxFlow, res.Val.MinCut, nil
 }
 
 // EvaluateSubset computes the full structural, serviceability, and Native vs
@@ -978,7 +783,10 @@ func EvaluateSubset(t *Topology, offlineMask uint8, cfg CapacityConfig, tasks []
 	if err != nil {
 		return SubsetEvaluation{}, err
 	}
-	sp := computeShortestPathsAndBetweenness(t.adjList, online)
+	sp, err := computeShortestPathsAndBetweennessChecked(t.adjList, online)
+	if err != nil {
+		return SubsetEvaluation{}, err
+	}
 
 	var busiestDegSlot spec.SlotID
 	busiestDeg := 0

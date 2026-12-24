@@ -95,23 +95,35 @@ func GenerateSeeded5RegularRewire(seed uint64) (*Graph, error) {
 	}
 
 	// Build temporary adjacency lists to verify connectivity and distinctness from base.
-	isConnected := func() bool {
+	isConnected := func() (bool, error) {
 		var adjList [TrefoilVertexCount][]int
 		for _, e := range edges {
 			adjList[e.U] = append(adjList[e.U], e.V)
 			adjList[e.V] = append(adjList[e.V], e.U)
 		}
-		return traverseBFS(&adjList, allAlive).Connected
+		res, err := traverseBFSChecked(&adjList, allAlive)
+		if err != nil {
+			return false, err
+		}
+		return res.Connected, nil
 	}
 
-	for !isConnected() && attempts < maxRewireAttemptSteps*2 {
+	conn, err := isConnected()
+	if err != nil {
+		return nil, err
+	}
+	for !conn && attempts < maxRewireAttemptSteps*2 {
 		attempts++
 		if trySwap() {
 			accepted++
 		}
+		conn, err = isConnected()
+		if err != nil {
+			return nil, err
+		}
 	}
 
-	if !isConnected() {
+	if !conn {
 		return nil, fmt.Errorf("%w: seed %d failed to stay connected after %d attempts", ErrRewireFailed, seed, attempts)
 	}
 

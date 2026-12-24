@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strings"
 	"slices"
+	"strings"
+
+	"github.com/WillBeebe/catena-labs/cogitamus/resilience/spec/internal/specw5"
 )
 
 const (
@@ -183,45 +185,58 @@ func (m Manifest) normalizedAny() any { return m.normalized() }
 
 // Validate checks internal structural validity of Manifest.
 func (m Manifest) Validate() error {
-	if m.Schema != ManifestSchema {
-		return fmt.Errorf("%w: unexpected manifest schema %q", ErrManifestMismatch, m.Schema)
+	boundaryOK := m.VerificationBoundary.ChallengeNoGrants &&
+		m.VerificationBoundary.ChallengeNoSelfOriginCount &&
+		m.VerificationBoundary.ViewAnswerNoWorkerIDs &&
+		m.VerificationBoundary.ViewAnswerNoAnswerKey &&
+		m.VerificationBoundary.ViewAnswerNoFaultLabels &&
+		m.VerificationBoundary.ResolutionEvaluatorOnly &&
+		m.VerificationBoundary.PracticeOutcomeSplit == SplitPractice &&
+		m.VerificationBoundary.PracticeOutcomeRequiresVerified
+	res, err := specw5.TryValidateManifestRules(
+		m.Schema == ManifestSchema,
+		m.ContractVersion == ContractVersion,
+		IsValidID(m.BaseRevision),
+		m.Historical.Schema == HistoricalManifestSchema,
+		m.Historical.ManifestPath == HistoricalManifestPath,
+		IsValidSHA256(m.Historical.ManifestSHA256),
+		int64(m.Historical.FileCount),
+		int64(len(m.Historical.Sources)),
+		int64(len(m.Models)),
+		int64(len(m.SplitOwnership)),
+		slices.Equal(m.EventOrder, defaultEventOrder),
+		IsValidID(m.LogicalTimeUnit) && IsValidID(m.WallTimeUnit),
+		boundaryOK,
+	)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrManifestMismatch, err)
 	}
-	if m.ContractVersion != ContractVersion {
-		return fmt.Errorf("%w: unexpected contract_version %q", ErrManifestMismatch, m.ContractVersion)
+	if !res.Ok {
+		switch res.Err {
+		case 1:
+			return fmt.Errorf("%w: unexpected manifest schema %q", ErrManifestMismatch, m.Schema)
+		case 2:
+			return fmt.Errorf("%w: unexpected contract_version %q", ErrManifestMismatch, m.ContractVersion)
+		case 3:
+			return fmt.Errorf("%w: invalid base_revision", ErrInvalidID)
+		case 4:
+			return fmt.Errorf("%w: invalid historical pin", ErrManifestMismatch)
+		case 5:
+			return fmt.Errorf("%w: invalid models or split_ownership bounds", ErrManifestMismatch)
+		case 6:
+			return fmt.Errorf("%w: invalid event_order", ErrManifestMismatch)
+		case 7:
+			return fmt.Errorf("%w: invalid time unit", ErrInvalidID)
+		case 8:
+			if err := m.Budgets.Validate(); err != nil {
+				return err
+			}
+			return fmt.Errorf("%w: weakened verification boundary", ErrManifestMismatch)
+		default:
+			return fmt.Errorf("%w: invalid manifest", ErrManifestMismatch)
+		}
 	}
-	if !IsValidID(m.BaseRevision) {
-		return fmt.Errorf("%w: invalid base_revision", ErrInvalidID)
-	}
-	if m.Historical.Schema != HistoricalManifestSchema ||
-		m.Historical.ManifestPath != HistoricalManifestPath ||
-		!IsValidSHA256(m.Historical.ManifestSHA256) ||
-		m.Historical.FileCount <= 0 ||
-		len(m.Historical.Sources) == 0 || len(m.Historical.Sources) > DefaultBudgets().MaxSlots {
-		return fmt.Errorf("%w: invalid historical pin", ErrManifestMismatch)
-	}
-	if len(m.Models) == 0 || len(m.Models) > DefaultBudgets().MaxSlots || len(m.SplitOwnership) != 5 {
-		return fmt.Errorf("%w: invalid models or split_ownership bounds", ErrManifestMismatch)
-	}
-	if !slices.Equal(m.EventOrder, defaultEventOrder) {
-		return fmt.Errorf("%w: invalid event_order", ErrManifestMismatch)
-	}
-	if !IsValidID(m.LogicalTimeUnit) || !IsValidID(m.WallTimeUnit) {
-		return fmt.Errorf("%w: invalid time unit", ErrInvalidID)
-	}
-	if err := m.Budgets.Validate(); err != nil {
-		return err
-	}
-	if !m.VerificationBoundary.ChallengeNoGrants ||
-		!m.VerificationBoundary.ChallengeNoSelfOriginCount ||
-		!m.VerificationBoundary.ViewAnswerNoWorkerIDs ||
-		!m.VerificationBoundary.ViewAnswerNoAnswerKey ||
-		!m.VerificationBoundary.ViewAnswerNoFaultLabels ||
-		!m.VerificationBoundary.ResolutionEvaluatorOnly ||
-		m.VerificationBoundary.PracticeOutcomeSplit != SplitPractice ||
-		!m.VerificationBoundary.PracticeOutcomeRequiresVerified {
-		return fmt.Errorf("%w: weakened verification boundary", ErrManifestMismatch)
-	}
-	return nil
+	return m.Budgets.Validate()
 }
 
 // CanonicalJSON validates m and returns its deterministic canonical JSON bytes.

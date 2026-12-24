@@ -1,0 +1,700 @@
+fari 5
+export application synthw5
+
+# Pure split namespace metadata, seed/ID disjointness checks, coordinate-frame
+# reflection and view projection, and PublicProbe/TurnTruth/ProbeTruth/WorldTruth
+# validation rules for cogitamus/resilience/world/synth.
+
+export record SplitMeta
+    ok: Bool
+    split: Utf8<0, 32>
+    code: Utf8<0, 8>
+    min_seed: UInt64
+    max_seed: UInt64
+    seed_range_label: Utf8<0, 32>
+    scene_family: Utf8<0, 32>
+    objects: Seq<Utf8<0, 24>, 0, 16>
+    alpha_frames: Seq<Utf8<0, 32>, 0, 8>
+    beta_frames: Seq<Utf8<0, 32>, 0, 8>
+end
+
+export record SplitCheckOutcome
+    ok: Bool
+    code: Utf8<0, 32>
+    split_code: Utf8<0, 8>
+    min_seed: UInt64
+    max_seed: UInt64
+end
+
+export record SplitLookupOutcome
+    found: Bool
+    split: Utf8<0, 32>
+end
+
+export record ViewCoordInput
+    view: Utf8<0, 16>
+    turn: Int64
+    physical_frame: Utf8<0, 32>
+    twin_mode: Bool
+    primary_horiz: Utf8<0, 16>
+    primary_vert: Utf8<0, 16>
+    secondary_horiz: Utf8<0, 16>
+    secondary_vert: Utf8<0, 16>
+end
+
+export record ViewCoordOutput
+    primary_horiz: Utf8<0, 16>
+    primary_vert: Utf8<0, 16>
+    secondary_horiz: Utf8<0, 16>
+    secondary_vert: Utf8<0, 16>
+end
+
+export record PublicProbeInput
+    probe_id: Utf8<0, 128>
+    probe_id_too_long: Bool
+    probe_id_valid_utf8: Bool
+    question_id: Utf8<0, 128>
+    question_id_too_long: Bool
+    question_id_valid_utf8: Bool
+    turn: Int64
+    target_field: Utf8<0, 24>
+    target_field_too_long: Bool
+    target_field_valid_utf8: Bool
+    answer_kind: Utf8<0, 24>
+    answer_kind_too_long: Bool
+    answer_kind_valid_utf8: Bool
+    prompt_len: Int64
+    max_input_tokens: Int64
+    deadline_tick: Int64
+    max_deadline_ms: Int64
+end
+
+export record TurnTruthInput
+    turn: Int64
+    event_time: Int64
+    primary_valid: Bool
+    secondary_valid: Bool
+    primary_object: Utf8<0, 32>
+    secondary_object: Utf8<0, 32>
+    alpha_transform: Utf8<0, 32>
+    alpha_transform_too_long: Bool
+    alpha_transform_valid_utf8: Bool
+    beta_transform: Utf8<0, 32>
+    beta_transform_too_long: Bool
+    beta_transform_valid_utf8: Bool
+end
+
+export record ProbeTruthInput
+    probe_id: Utf8<0, 128>
+    probe_id_too_long: Bool
+    probe_id_valid_utf8: Bool
+    question_id: Utf8<0, 128>
+    question_id_too_long: Bool
+    question_id_valid_utf8: Bool
+    kind: Utf8<0, 16>
+    kind_too_long: Bool
+    kind_valid_utf8: Bool
+    expected_value_valid: Bool
+    expected_is_unknown: Bool
+    answerable_intact: Bool
+    requires_late_obs: Bool
+    required_turns: Seq<Int64, 0, 16>
+    support_set_count: Int64
+    support_set_lens: Seq<Int64, 0, 16>
+end
+
+export record ProbeSummaryItem
+    kind: Utf8<0, 16>
+    requires_late_obs: Bool
+end
+
+export record BreakdownOutcome
+    ok: Bool
+    code: Utf8<0, 32>
+    direct_count: Int64
+    lookup_count: Int64
+    join_count: Int64
+    absent_count: Int64
+    late_count: Int64
+    late_direct: Int64
+    late_lookup: Int64
+    late_join: Int64
+end
+
+export record ValidationOutcome
+    ok: Bool
+    code: Utf8<0, 32>
+    bad_index: Int64
+end
+
+fn is_ascii_alnum(sc: UInt32) -> Bool
+    let is_lower: Bool = sc >= 97 and sc <= 122
+    let is_upper: Bool = sc >= 65 and sc <= 90
+    let is_digit: Bool = sc >= 48 and sc <= 57
+    is_lower or is_upper or is_digit
+end
+
+fn is_valid_id_scalar(sc: UInt32, first: Bool) -> Bool
+    if is_ascii_alnum(sc) then
+        return true
+    end
+    if first then
+        return false
+    end
+    if sc == 46 or sc == 95 or sc == 45 or sc == 58 or sc == 47 then
+        return true
+    end
+    false
+end
+
+export fn is_valid_id(s: Utf8<0, 128>, too_long: Bool, valid_utf8: Bool) -> Bool
+    if too_long or not valid_utf8 then
+        return false
+    end
+    let blen: UInt64 = str_byte_len(s)
+    if blen == 0 or blen > 128 then
+        return false
+    end
+    let slen: UInt64 = str_scalar_len(s)
+    let mut i: UInt64 = 0
+    repeat max_iters 129
+        if i >= slen then
+            break
+        end
+        let sc: UInt32 = match str_scalar_at(s, i)
+            Some(v) -> v
+            None -> 0
+        end
+        if not is_valid_id_scalar(sc, i == 0) then
+            return false
+        end
+        i = i + 1
+    end
+    true
+end
+
+export fn is_valid_view_id(v: Utf8<0, 16>, too_long: Bool, valid_utf8: Bool) -> Bool
+    if too_long or not valid_utf8 then
+        return false
+    end
+    v == "alpha" or v == "beta"
+end
+
+export fn is_valid_probe_kind(k: Utf8<0, 16>, too_long: Bool, valid_utf8: Bool) -> Bool
+    if too_long or not valid_utf8 then
+        return false
+    end
+    k == "direct" or k == "lookup" or k == "join" or k == "absent"
+end
+
+fn is_valid_non_unknown_frame(f: Utf8<0, 32>, too_long: Bool, valid_utf8: Bool) -> Bool
+    if too_long or not valid_utf8 then
+        return false
+    end
+    f == "main_camera" or f == "alternate_camera" or f == "mirrored_horizontal" or f == "mirrored_vertical" or f == "rotated_180" or f == "world"
+end
+
+fn is_valid_estimate_field(f: Utf8<0, 24>, too_long: Bool, valid_utf8: Bool) -> Bool
+    if too_long or not valid_utf8 then
+        return false
+    end
+    f == "object" or f == "color" or f == "horizontal" or f == "vertical" or f == "action"
+end
+
+fn is_valid_answer_kind(k: Utf8<0, 24>, too_long: Bool, valid_utf8: Bool) -> Bool
+    if too_long or not valid_utf8 then
+        return false
+    end
+    k == "object" or k == "color" or k == "horizontal" or k == "vertical" or k == "action" or k == "boolean"
+end
+
+export fn lookup_split_meta(split: Utf8<0, 32>, too_long: Bool, valid_utf8: Bool) -> SplitMeta
+    if too_long or not valid_utf8 then
+        return SplitMeta {
+            ok: false,
+            split: "",
+            code: "",
+            min_seed: 0,
+            max_seed: 0,
+            seed_range_label: "",
+            scene_family: "",
+            objects: [],
+            alpha_frames: [],
+            beta_frames: []
+        }
+    end
+    if split == "development" then
+        return SplitMeta {
+            ok: true,
+            split: "development",
+            code: "dev",
+            min_seed: 1152921504606846976,
+            max_seed: 2305843009213693951,
+            seed_range_label: "dev-0x1000-0x1fff",
+            scene_family: "fam-dev-tabletop",
+            objects: ["cup", "mug", "glass", "bottle", "can", "bowl", "plate", "spoon", "fork", "knife"],
+            alpha_frames: ["main_camera"],
+            beta_frames: ["mirrored_horizontal", "alternate_camera"]
+        }
+    end
+    if split == "practice" then
+        return SplitMeta {
+            ok: true,
+            split: "practice",
+            code: "prc",
+            min_seed: 2305843009213693952,
+            max_seed: 3458764513820540927,
+            seed_range_label: "prc-0x2000-0x2fff",
+            scene_family: "fam-prc-desk",
+            objects: ["book", "notebook", "paper", "pen", "pencil", "card", "keys", "wallet", "bag", "backpack"],
+            alpha_frames: ["main_camera"],
+            beta_frames: ["mirrored_horizontal", "alternate_camera", "rotated_180"]
+        }
+    end
+    if split == "selection" then
+        return SplitMeta {
+            ok: true,
+            split: "selection",
+            code: "sel",
+            min_seed: 3458764513820540928,
+            max_seed: 4611686018427387903,
+            seed_range_label: "sel-0x3000-0x3fff",
+            scene_family: "fam-sel-media",
+            objects: ["phone", "tablet", "laptop", "monitor", "keyboard", "mouse", "headphones", "microphone", "speaker", "remote"],
+            alpha_frames: ["main_camera"],
+            beta_frames: ["mirrored_horizontal", "rotated_180", "alternate_camera"]
+        }
+    end
+    if split == "confirmation" then
+        return SplitMeta {
+            ok: true,
+            split: "confirmation",
+            code: "cnf",
+            min_seed: 4611686018427387904,
+            max_seed: 5764607523034234879,
+            seed_range_label: "cnf-0x4000-0x4fff",
+            scene_family: "fam-cnf-room",
+            objects: ["chair", "desk", "table", "couch", "lamp", "clock", "screen", "plant", "flower", "box"],
+            alpha_frames: ["main_camera"],
+            beta_frames: ["mirrored_horizontal", "rotated_180", "alternate_camera"]
+        }
+    end
+    if split == "replication" then
+        return SplitMeta {
+            ok: true,
+            split: "replication",
+            code: "rep",
+            min_seed: 5764607523034234880,
+            max_seed: 6917529027641081855,
+            seed_range_label: "rep-0x5000-0x5fff",
+            scene_family: "fam-rep-workbench",
+            objects: ["toy", "ball", "tool", "guitar", "watch", "cable", "charger", "controller", "hat", "glasses"],
+            alpha_frames: ["world", "main_camera"],
+            beta_frames: ["mirrored_vertical", "rotated_180"]
+        }
+    end
+    SplitMeta {
+        ok: false,
+        split: "",
+        code: "",
+        min_seed: 0,
+        max_seed: 0,
+        seed_range_label: "",
+        scene_family: "",
+        objects: [],
+        alpha_frames: [],
+        beta_frames: []
+    }
+end
+
+export fn validate_split_seed(split: Utf8<0, 32>, split_too_long: Bool, split_valid_utf8: Bool, seed: UInt64) -> SplitCheckOutcome
+    let meta: SplitMeta = lookup_split_meta(split, split_too_long, split_valid_utf8)
+    if not meta.ok then
+        return SplitCheckOutcome { ok: false, code: "invalid_split", split_code: "", min_seed: 0, max_seed: 0 }
+    end
+    if seed < meta.min_seed or seed > meta.max_seed then
+        return SplitCheckOutcome { ok: false, code: "seed_out_of_range", split_code: meta.code, min_seed: meta.min_seed, max_seed: meta.max_seed }
+    end
+    SplitCheckOutcome { ok: true, code: "ok", split_code: meta.code, min_seed: meta.min_seed, max_seed: meta.max_seed }
+end
+
+export fn validate_split_id(split: Utf8<0, 32>, split_too_long: Bool, split_valid_utf8: Bool, id: Utf8<0, 128>, id_too_long: Bool, id_valid_utf8: Bool) -> SplitCheckOutcome
+    let meta: SplitMeta = lookup_split_meta(split, split_too_long, split_valid_utf8)
+    if not meta.ok then
+        return SplitCheckOutcome { ok: false, code: "invalid_split", split_code: "", min_seed: 0, max_seed: 0 }
+    end
+    if not is_valid_id(id, id_too_long, id_valid_utf8) then
+        return SplitCheckOutcome { ok: false, code: "invalid_id", split_code: meta.code, min_seed: meta.min_seed, max_seed: meta.max_seed }
+    end
+    let mut has_marker: Bool = false
+    if meta.code == "dev" then
+        has_marker = str_contains(id, "-dev-")
+    end
+    if meta.code == "prc" then
+        has_marker = str_contains(id, "-prc-")
+    end
+    if meta.code == "sel" then
+        has_marker = str_contains(id, "-sel-")
+    end
+    if meta.code == "cnf" then
+        has_marker = str_contains(id, "-cnf-")
+    end
+    if meta.code == "rep" then
+        has_marker = str_contains(id, "-rep-")
+    end
+    if not has_marker then
+        return SplitCheckOutcome { ok: false, code: "missing_split_namespace", split_code: meta.code, min_seed: meta.min_seed, max_seed: meta.max_seed }
+    end
+    SplitCheckOutcome { ok: true, code: "ok", split_code: meta.code, min_seed: meta.min_seed, max_seed: meta.max_seed }
+end
+
+export fn split_from_id(id: Utf8<0, 128>, id_too_long: Bool, id_valid_utf8: Bool) -> SplitLookupOutcome
+    if id_too_long or not id_valid_utf8 then
+        return SplitLookupOutcome { found: false, split: "" }
+    end
+    if str_contains(id, "-dev-") then
+        return SplitLookupOutcome { found: true, split: "development" }
+    end
+    if str_contains(id, "-prc-") then
+        return SplitLookupOutcome { found: true, split: "practice" }
+    end
+    if str_contains(id, "-sel-") then
+        return SplitLookupOutcome { found: true, split: "selection" }
+    end
+    if str_contains(id, "-cnf-") then
+        return SplitLookupOutcome { found: true, split: "confirmation" }
+    end
+    if str_contains(id, "-rep-") then
+        return SplitLookupOutcome { found: true, split: "replication" }
+    end
+    SplitLookupOutcome { found: false, split: "" }
+end
+
+export fn transform_lineage_for_frame(frame: Utf8<0, 32>, too_long: Bool, valid_utf8: Bool) -> Seq<Utf8<0, 32>, 0, 4>
+    if too_long or not valid_utf8 then
+        return ["raw_capture"]
+    end
+    if frame == "world" then
+        return ["raw_capture", "world_align"]
+    end
+    if frame == "alternate_camera" then
+        return ["raw_capture", "perspective_shift"]
+    end
+    if frame == "mirrored_horizontal" then
+        return ["raw_capture", "mirror_horizontal"]
+    end
+    if frame == "mirrored_vertical" then
+        return ["raw_capture", "mirror_vertical"]
+    end
+    if frame == "rotated_180" then
+        return ["raw_capture", "rotate_180"]
+    end
+    ["raw_capture"]
+end
+
+fn reflect_horiz(val: Utf8<0, 16>) -> Utf8<0, 16>
+    if val == "left" then
+        return "right"
+    end
+    if val == "right" then
+        return "left"
+    end
+    if val == "center" then
+        return "center"
+    end
+    "unknown"
+end
+
+fn reflect_vert(val: Utf8<0, 16>) -> Utf8<0, 16>
+    if val == "top" then
+        return "bottom"
+    end
+    if val == "bottom" then
+        return "top"
+    end
+    if val == "center" then
+        return "center"
+    end
+    "unknown"
+end
+
+export fn transform_horiz_for_view(frame: Utf8<0, 32>, val: Utf8<0, 16>) -> Utf8<0, 16>
+    if frame == "mirrored_horizontal" or frame == "rotated_180" then
+        return reflect_horiz(val)
+    end
+    val
+end
+
+export fn transform_vert_for_view(frame: Utf8<0, 32>, val: Utf8<0, 16>) -> Utf8<0, 16>
+    if frame == "mirrored_vertical" or frame == "rotated_180" then
+        return reflect_vert(val)
+    end
+    val
+end
+
+export fn project_view_coords(req: ViewCoordInput) -> ViewCoordOutput
+    let mut ph: Utf8<0, 16> = transform_horiz_for_view(req.physical_frame, req.primary_horiz)
+    let mut pv: Utf8<0, 16> = transform_vert_for_view(req.physical_frame, req.primary_vert)
+    let mut sh: Utf8<0, 16> = transform_horiz_for_view(req.physical_frame, req.secondary_horiz)
+    let mut sv: Utf8<0, 16> = transform_vert_for_view(req.physical_frame, req.secondary_vert)
+
+    if req.twin_mode and req.view == "alpha" then
+        ph = "unknown"
+        sh = "unknown"
+    end
+    if req.turn == 2 then
+        if req.view == "alpha" then
+            pv = "unknown"
+        else
+            sv = "unknown"
+        end
+    end
+    if req.turn == 5 then
+        if req.view == "alpha" then
+            sv = "unknown"
+        else
+            pv = "unknown"
+        end
+    end
+    ViewCoordOutput {
+        primary_horiz: ph,
+        primary_vert: pv,
+        secondary_horiz: sh,
+        secondary_vert: sv
+    }
+end
+
+export fn validate_public_probe(req: PublicProbeInput) -> ValidationOutcome
+    if not is_valid_id(req.probe_id, req.probe_id_too_long, req.probe_id_valid_utf8) then
+        return ValidationOutcome { ok: false, code: "invalid_probe_id", bad_index: -1 }
+    end
+    if not is_valid_id(req.question_id, req.question_id_too_long, req.question_id_valid_utf8) then
+        return ValidationOutcome { ok: false, code: "invalid_probe_id", bad_index: -1 }
+    end
+    if req.turn < 1 or req.turn > 6 then
+        return ValidationOutcome { ok: false, code: "invalid_turn", bad_index: -1 }
+    end
+    if not is_valid_estimate_field(req.target_field, req.target_field_too_long, req.target_field_valid_utf8) then
+        return ValidationOutcome { ok: false, code: "invalid_target_field", bad_index: -1 }
+    end
+    if not is_valid_answer_kind(req.answer_kind, req.answer_kind_too_long, req.answer_kind_valid_utf8) then
+        return ValidationOutcome { ok: false, code: "invalid_answer_kind", bad_index: -1 }
+    end
+    if req.prompt_len <= 0 or req.prompt_len > req.max_input_tokens then
+        return ValidationOutcome { ok: false, code: "invalid_prompt_length", bad_index: -1 }
+    end
+    if req.deadline_tick <= 0 or req.deadline_tick > req.max_deadline_ms then
+        return ValidationOutcome { ok: false, code: "invalid_deadline_tick", bad_index: -1 }
+    end
+    ValidationOutcome { ok: true, code: "ok", bad_index: -1 }
+end
+
+export fn validate_turn_truth(req: TurnTruthInput) -> ValidationOutcome
+    if req.turn < 1 or req.turn > 6 then
+        return ValidationOutcome { ok: false, code: "invalid_turn", bad_index: -1 }
+    end
+    if req.event_time <= 0 then
+        return ValidationOutcome { ok: false, code: "invalid_event_time", bad_index: -1 }
+    end
+    if not req.primary_valid then
+        return ValidationOutcome { ok: false, code: "invalid_primary_entity", bad_index: -1 }
+    end
+    if not req.secondary_valid then
+        return ValidationOutcome { ok: false, code: "invalid_secondary_entity", bad_index: -1 }
+    end
+    if req.primary_object == req.secondary_object then
+        return ValidationOutcome { ok: false, code: "shared_entity_object", bad_index: -1 }
+    end
+    if not is_valid_non_unknown_frame(req.alpha_transform, req.alpha_transform_too_long, req.alpha_transform_valid_utf8) then
+        return ValidationOutcome { ok: false, code: "invalid_physical_transform", bad_index: -1 }
+    end
+    if not is_valid_non_unknown_frame(req.beta_transform, req.beta_transform_too_long, req.beta_transform_valid_utf8) then
+        return ValidationOutcome { ok: false, code: "invalid_physical_transform", bad_index: -1 }
+    end
+    ValidationOutcome { ok: true, code: "ok", bad_index: -1 }
+end
+
+export fn validate_probe_truth(req: ProbeTruthInput) -> ValidationOutcome
+    if not is_valid_id(req.probe_id, req.probe_id_too_long, req.probe_id_valid_utf8) then
+        return ValidationOutcome { ok: false, code: "invalid_probe_truth_id", bad_index: -1 }
+    end
+    if not is_valid_id(req.question_id, req.question_id_too_long, req.question_id_valid_utf8) then
+        return ValidationOutcome { ok: false, code: "invalid_probe_truth_id", bad_index: -1 }
+    end
+    if not is_valid_probe_kind(req.kind, req.kind_too_long, req.kind_valid_utf8) then
+        return ValidationOutcome { ok: false, code: "invalid_probe_kind", bad_index: -1 }
+    end
+    if not req.expected_value_valid then
+        return ValidationOutcome { ok: false, code: "invalid_expected_value", bad_index: -1 }
+    end
+    if req.kind == "absent" then
+        if req.answerable_intact or req.requires_late_obs or not req.expected_is_unknown or req.support_set_count != 0 then
+            return ValidationOutcome { ok: false, code: "invalid_absent_probe", bad_index: -1 }
+        end
+        return ValidationOutcome { ok: true, code: "ok", bad_index: -1 }
+    end
+    if not req.answerable_intact or req.expected_is_unknown or req.support_set_count == 0 then
+        return ValidationOutcome { ok: false, code: "invalid_answerable_probe", bad_index: -1 }
+    end
+    let nturns: UInt64 = seq_len(req.required_turns)
+    if nturns == 0 then
+        return ValidationOutcome { ok: false, code: "missing_required_turns", bad_index: -1 }
+    end
+    let mut has_late: Bool = false
+    let mut i: UInt64 = 0
+    repeat max_iters 17
+        if i >= nturns then
+            break
+        end
+        let t: Int64 = match seq_get(req.required_turns, i)
+            Some(v) -> v
+            None -> 0
+        end
+        if t < 1 or t > 6 then
+            return ValidationOutcome { ok: false, code: "invalid_required_turn", bad_index: (i as Int64) }
+        end
+        if t >= 3 then
+            has_late = true
+        end
+        i = i + 1
+    end
+    if req.requires_late_obs != has_late then
+        return ValidationOutcome { ok: false, code: "late_obs_mismatch", bad_index: -1 }
+    end
+    if req.kind == "join" then
+        let nsets: UInt64 = seq_len(req.support_set_lens)
+        let mut j: UInt64 = 0
+        repeat max_iters 17
+            if j >= nsets then
+                break
+            end
+            let sl: Int64 = match seq_get(req.support_set_lens, j)
+                Some(v) -> v
+                None -> 0
+            end
+            if sl < 2 then
+                return ValidationOutcome { ok: false, code: "join_requires_two_sources", bad_index: (j as Int64) }
+            end
+            j = j + 1
+        end
+    end
+    ValidationOutcome { ok: true, code: "ok", bad_index: -1 }
+end
+
+export fn validate_probe_breakdown(items: Seq<ProbeSummaryItem, 0, 16>) -> BreakdownOutcome
+    let n: UInt64 = seq_len(items)
+    let mut direct_c: Int64 = 0
+    let mut lookup_c: Int64 = 0
+    let mut join_c: Int64 = 0
+    let mut absent_c: Int64 = 0
+    let mut late_c: Int64 = 0
+    let mut late_d: Int64 = 0
+    let mut late_l: Int64 = 0
+    let mut late_j: Int64 = 0
+
+    let mut i: UInt64 = 0
+    repeat max_iters 17
+        if i >= n then
+            break
+        end
+        let it: ProbeSummaryItem = match seq_get(items, i)
+            Some(v) -> v
+            None -> ProbeSummaryItem { kind: "", requires_late_obs: false }
+        end
+        if it.kind == "direct" then
+            direct_c = direct_c + 1
+            if it.requires_late_obs then
+                late_d = late_d + 1
+            end
+        end
+        if it.kind == "lookup" then
+            lookup_c = lookup_c + 1
+            if it.requires_late_obs then
+                late_l = late_l + 1
+            end
+        end
+        if it.kind == "join" then
+            join_c = join_c + 1
+            if it.requires_late_obs then
+                late_j = late_j + 1
+            end
+        end
+        if it.kind == "absent" then
+            absent_c = absent_c + 1
+        end
+        if it.requires_late_obs then
+            late_c = late_c + 1
+        end
+        i = i + 1
+    end
+
+    if direct_c != 2 or lookup_c != 2 or join_c != 4 or absent_c != 2 then
+        return BreakdownOutcome {
+            ok: false,
+            code: "invalid_kind_breakdown",
+            direct_count: direct_c,
+            lookup_count: lookup_c,
+            join_count: join_c,
+            absent_count: absent_c,
+            late_count: late_c,
+            late_direct: late_d,
+            late_lookup: late_l,
+            late_join: late_j
+        }
+    end
+    if late_c != 4 or late_d != 1 or late_l != 1 or late_j != 2 then
+        return BreakdownOutcome {
+            ok: false,
+            code: "invalid_late_breakdown",
+            direct_count: direct_c,
+            lookup_count: lookup_c,
+            join_count: join_c,
+            absent_count: absent_c,
+            late_count: late_c,
+            late_direct: late_d,
+            late_lookup: late_l,
+            late_join: late_j
+        }
+    end
+    BreakdownOutcome {
+        ok: true,
+        code: "ok",
+        direct_count: direct_c,
+        lookup_count: lookup_c,
+        join_count: join_c,
+        absent_count: absent_c,
+        late_count: late_c,
+        late_direct: late_d,
+        late_lookup: late_l,
+        late_join: late_j
+    }
+end
+
+export fn validate_support_set_timing(requires_late: Bool, set_has_late: Seq<Bool, 0, 16>) -> ValidationOutcome
+    let n: UInt64 = seq_len(set_has_late)
+    let mut every_has_late: Bool = true
+    let mut any_has_late: Bool = false
+    let mut i: UInt64 = 0
+    repeat max_iters 17
+        if i >= n then
+            break
+        end
+        let late: Bool = match seq_get(set_has_late, i)
+            Some(v) -> v
+            None -> false
+        end
+        if not late then
+            every_has_late = false
+        else
+            any_has_late = true
+        end
+        i = i + 1
+    end
+    if requires_late and not every_has_late then
+        return ValidationOutcome { ok: false, code: "late_probe_early_support", bad_index: -1 }
+    end
+    if not requires_late and any_has_late then
+        return ValidationOutcome { ok: false, code: "early_probe_cites_late_turns", bad_index: -1 }
+    end
+    ValidationOutcome { ok: true, code: "ok", bad_index: -1 }
+end

@@ -166,7 +166,10 @@ func EvaluateSubsetLoss(g *Graph, removed []int, capMode CapacityMode) (SubsetLo
 		minDeg = 0
 	}
 
-	bet := computeBrandesBetweenness(&g.adj, alive)
+	bet, err := computeBrandesBetweennessChecked(&g.adj, alive)
+	if err != nil {
+		return SubsetLossRecord{}, err
+	}
 	maxBetV := -1
 	maxBetLoad := -1.0
 	for v := range TrefoilVertexCount {
@@ -182,7 +185,11 @@ func EvaluateSubsetLoss(g *Graph, removed []int, capMode CapacityMode) (SubsetLo
 		maxBetLoad = 0
 	}
 
-	bridges, _ := computeBridgesAndArticulation(&g.adj, alive)
+	ba, err := computeBridgesAndArticulationChecked(&g.adj, alive)
+	if err != nil {
+		return SubsetLossRecord{}, err
+	}
+	bridges := int(ba.Bridges)
 
 	st := HealthyWorkloadState(g)
 	for _, v := range normRemoved {
@@ -349,7 +356,11 @@ func RunExhaustiveLossCatalog(g *Graph, capMode CapacityMode) (*LossCatalog, err
 		}
 	}
 
-	exactKappa, minCut := ComputeExactVertexConnectivity(g)
+	ek, err := computeExactVertexConnectivityChecked(g)
+	if err != nil {
+		return nil, err
+	}
+	exactKappa, minCut := ek.kappa, ek.cut
 	if !allThrough4Connected && verifiedLowerBound != exactKappa {
 		return nil, fmt.Errorf("%w: exhaustive cut size %d != exact kappa %d", ErrTraversalMismatch, verifiedLowerBound, exactKappa)
 	}
@@ -454,7 +465,11 @@ func DemonstrateFiveNeighborCuts(g *Graph, capMode CapacityMode) (FiveNeighborCu
 		}
 	}
 
-	kappa, _ := ComputeExactVertexConnectivity(g)
+	ek, err := computeExactVertexConnectivityChecked(g)
+	if err != nil {
+		return FiveNeighborCutSweep{}, err
+	}
+	kappa := ek.kappa
 	return FiveNeighborCutSweep{
 		GraphName:          g.Name,
 		PrimaryCut:         cuts[0],

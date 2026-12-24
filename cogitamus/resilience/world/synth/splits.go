@@ -11,9 +11,11 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/WillBeebe/catena-labs/cogitamus/resilience/fari"
 	"github.com/WillBeebe/catena-labs/cogitamus/resilience/spec"
+	"github.com/WillBeebe/catena-labs/cogitamus/resilience/world/synth/internal/synthw5"
 )
 
 // SplitMetadata pins the disjoint seed range, ID namespace prefix, scene
@@ -30,87 +32,21 @@ type SplitMetadata struct {
 	BetaFrames     []fari.CoordinateFrame
 }
 
-type splitDefinition struct {
-	meta        SplitMetadata
-	objects     []string
-	alphaFrames []fari.CoordinateFrame
-	betaFrames  []fari.CoordinateFrame
-}
-
-var splitDefinitions = map[spec.WorldSplit]splitDefinition{
-	spec.SplitDevelopment: {
-		meta: SplitMetadata{
-			Split:          spec.SplitDevelopment,
-			Code:           "dev",
-			MinSeed:        0x1000_0000_0000_0000,
-			MaxSeed:        0x1FFF_FFFF_FFFF_FFFF,
-			SeedRangeLabel: "dev-0x1000-0x1fff",
-			SceneFamily:    "fam-dev-tabletop",
-		},
-		objects:     []string{"cup", "mug", "glass", "bottle", "can", "bowl", "plate", "spoon", "fork", "knife"},
-		alphaFrames: []fari.CoordinateFrame{fari.FrameMainCamera},
-		betaFrames:  []fari.CoordinateFrame{fari.FrameMirroredHorizontal, fari.FrameAlternateCamera},
-	},
-	spec.SplitPractice: {
-		meta: SplitMetadata{
-			Split:          spec.SplitPractice,
-			Code:           "prc",
-			MinSeed:        0x2000_0000_0000_0000,
-			MaxSeed:        0x2FFF_FFFF_FFFF_FFFF,
-			SeedRangeLabel: "prc-0x2000-0x2fff",
-			SceneFamily:    "fam-prc-desk",
-		},
-		objects:     []string{"book", "notebook", "paper", "pen", "pencil", "card", "keys", "wallet", "bag", "backpack"},
-		alphaFrames: []fari.CoordinateFrame{fari.FrameMainCamera},
-		betaFrames:  []fari.CoordinateFrame{fari.FrameMirroredHorizontal, fari.FrameAlternateCamera, fari.FrameRotated180},
-	},
-	spec.SplitSelection: {
-		meta: SplitMetadata{
-			Split:          spec.SplitSelection,
-			Code:           "sel",
-			MinSeed:        0x3000_0000_0000_0000,
-			MaxSeed:        0x3FFF_FFFF_FFFF_FFFF,
-			SeedRangeLabel: "sel-0x3000-0x3fff",
-			SceneFamily:    "fam-sel-media",
-		},
-		objects:     []string{"phone", "tablet", "laptop", "monitor", "keyboard", "mouse", "headphones", "microphone", "speaker", "remote"},
-		alphaFrames: []fari.CoordinateFrame{fari.FrameMainCamera},
-		betaFrames:  []fari.CoordinateFrame{fari.FrameMirroredHorizontal, fari.FrameRotated180, fari.FrameAlternateCamera},
-	},
-	spec.SplitConfirmation: {
-		meta: SplitMetadata{
-			Split:          spec.SplitConfirmation,
-			Code:           "cnf",
-			MinSeed:        0x4000_0000_0000_0000,
-			MaxSeed:        0x4FFF_FFFF_FFFF_FFFF,
-			SeedRangeLabel: "cnf-0x4000-0x4fff",
-			SceneFamily:    "fam-cnf-room",
-		},
-		objects:     []string{"chair", "desk", "table", "couch", "lamp", "clock", "screen", "plant", "flower", "box"},
-		alphaFrames: []fari.CoordinateFrame{fari.FrameMainCamera},
-		betaFrames:  []fari.CoordinateFrame{fari.FrameMirroredHorizontal, fari.FrameRotated180, fari.FrameAlternateCamera},
-	},
-	spec.SplitReplication: {
-		meta: SplitMetadata{
-			Split:          spec.SplitReplication,
-			Code:           "rep",
-			MinSeed:        0x5000_0000_0000_0000,
-			MaxSeed:        0x5FFF_FFFF_FFFF_FFFF,
-			SeedRangeLabel: "rep-0x5000-0x5fff",
-			SceneFamily:    "fam-rep-workbench",
-		},
-		objects:     []string{"toy", "ball", "tool", "guitar", "watch", "cable", "charger", "controller", "hat", "glasses"},
-		alphaFrames: []fari.CoordinateFrame{fari.FrameWorld, fari.FrameMainCamera},
-		betaFrames:  []fari.CoordinateFrame{fari.FrameMirroredVertical, fari.FrameRotated180},
-	},
-}
-
 var allSplits = []spec.WorldSplit{
 	spec.SplitDevelopment,
 	spec.SplitPractice,
 	spec.SplitSelection,
 	spec.SplitConfirmation,
 	spec.SplitReplication,
+}
+
+func boundUTF8(s string, maxBytes int) (bounded string, tooLong bool, validUTF8 bool) {
+	validUTF8 = utf8.ValidString(s)
+	tooLong = len(s) > maxBytes
+	if validUTF8 && !tooLong {
+		bounded = s
+	}
+	return bounded, tooLong, validUTF8
 }
 
 // AllSplits returns a defensive slice of all five supported WorldSplit values.
@@ -121,74 +57,102 @@ func AllSplits() []spec.WorldSplit {
 // SplitNamespace returns the disjoint seed, ID, scene-family, and object
 // metadata assigned to split.
 func SplitNamespace(split spec.WorldSplit) (SplitMetadata, error) {
-	def, ok := splitDefinitions[split]
-	if !ok {
+	s, tooLong, validUTF8 := boundUTF8(string(split), 32)
+	meta, err := synthw5.TryLookupSplitMeta(s, tooLong, validUTF8)
+	if err != nil {
+		return SplitMetadata{}, fmt.Errorf("%w: %v", spec.ErrInvalidSplit, err)
+	}
+	if !meta.Ok {
 		return SplitMetadata{}, fmt.Errorf("%w: %q", spec.ErrInvalidSplit, split)
 	}
-	out := def.meta
-	out.Objects = slices.Clone(def.objects)
-	out.AlphaFrames = slices.Clone(def.alphaFrames)
-	out.BetaFrames = slices.Clone(def.betaFrames)
-	return out, nil
+	alpha := make([]fari.CoordinateFrame, len(meta.AlphaFrames))
+	for i, f := range meta.AlphaFrames {
+		alpha[i] = fari.CoordinateFrame(f)
+	}
+	beta := make([]fari.CoordinateFrame, len(meta.BetaFrames))
+	for i, f := range meta.BetaFrames {
+		beta[i] = fari.CoordinateFrame(f)
+	}
+	return SplitMetadata{
+		Split:          spec.WorldSplit(meta.Split),
+		Code:           meta.Code,
+		MinSeed:        meta.MinSeed,
+		MaxSeed:        meta.MaxSeed,
+		SeedRangeLabel: meta.SeedRangeLabel,
+		SceneFamily:    meta.SceneFamily,
+		Objects:        slices.Clone(meta.Objects),
+		AlphaFrames:    alpha,
+		BetaFrames:     beta,
+	}, nil
 }
 
 // ValidateSplitSeed verifies that seed lies strictly inside split's disjoint
 // uint64 seed range.
 func ValidateSplitSeed(split spec.WorldSplit, seed uint64) error {
-	def, ok := splitDefinitions[split]
-	if !ok {
-		return fmt.Errorf("%w: %q", spec.ErrInvalidSplit, split)
+	s, tooLong, validUTF8 := boundUTF8(string(split), 32)
+	out, err := synthw5.TryValidateSplitSeed(s, tooLong, validUTF8, seed)
+	if err != nil {
+		return fmt.Errorf("%w: %v", spec.ErrInvalidSplit, err)
 	}
-	if seed < def.meta.MinSeed || seed > def.meta.MaxSeed {
+	if out.Ok {
+		return nil
+	}
+	if out.Code == "seed_out_of_range" {
 		return fmt.Errorf("%w: seed 0x%016x outside %s range [0x%016x..0x%016x]",
-			spec.ErrInvalidSplit, seed, split, def.meta.MinSeed, def.meta.MaxSeed)
+			spec.ErrInvalidSplit, seed, split, out.MinSeed, out.MaxSeed)
 	}
-	return nil
+	return fmt.Errorf("%w: %q", spec.ErrInvalidSplit, split)
 }
 
 // ValidateSplitID verifies that id carries split's disjoint namespace prefix
 // segment (e.g., "<kind>-<splitcode>-<hex>").
 func ValidateSplitID(split spec.WorldSplit, id string) error {
-	def, ok := splitDefinitions[split]
-	if !ok {
+	s, sLong, sUTF8 := boundUTF8(string(split), 32)
+	idStr, idLong, idUTF8 := boundUTF8(id, spec.MaxIDLen)
+	out, err := synthw5.TryValidateSplitId(s, sLong, sUTF8, idStr, idLong, idUTF8)
+	if err != nil {
+		return fmt.Errorf("%w: %v", spec.ErrInvalidSplit, err)
+	}
+	if out.Ok {
+		return nil
+	}
+	switch out.Code {
+	case "invalid_id":
+		return fmt.Errorf("%w: %q", spec.ErrInvalidID, id)
+	case "missing_split_namespace":
+		return fmt.Errorf("%w: id %q missing split namespace %q", spec.ErrInvalidSplit, id, out.SplitCode)
+	default:
 		return fmt.Errorf("%w: %q", spec.ErrInvalidSplit, split)
 	}
-	if !spec.IsValidID(id) {
-		return fmt.Errorf("%w: %q", spec.ErrInvalidID, id)
-	}
-	marker := "-" + def.meta.Code + "-"
-	if !strings.Contains(id, marker) {
-		return fmt.Errorf("%w: id %q missing split namespace %q", spec.ErrInvalidSplit, id, def.meta.Code)
-	}
-	return nil
 }
 
 // SplitFromID infers the WorldSplit from an opaque split-namespaced ID.
 func SplitFromID(id string) (spec.WorldSplit, bool) {
-	for _, s := range allSplits {
-		def := splitDefinitions[s]
-		if strings.Contains(id, "-"+def.meta.Code+"-") {
-			return s, true
+	idStr, idLong, idUTF8 := boundUTF8(id, spec.MaxIDLen)
+	if idLong || !idUTF8 {
+		for _, s := range allSplits {
+			meta, err := SplitNamespace(s)
+			if err == nil && strings.Contains(id, "-"+meta.Code+"-") {
+				return s, true
+			}
 		}
+		return "", false
 	}
-	return "", false
+	out, err := synthw5.TrySplitFromId(idStr, idLong, idUTF8)
+	if err != nil {
+		panic(fmt.Sprintf("synthw5.TrySplitFromId: %v", err))
+	}
+	if !out.Found {
+		return "", false
+	}
+	return spec.WorldSplit(out.Split), true
 }
 
 func transformLineageForFrame(frame fari.CoordinateFrame) []string {
-	switch frame {
-	case fari.FrameMainCamera, fari.FrameUnknown:
-		return []string{"raw_capture"}
-	case fari.FrameWorld:
-		return []string{"raw_capture", "world_align"}
-	case fari.FrameAlternateCamera:
-		return []string{"raw_capture", "perspective_shift"}
-	case fari.FrameMirroredHorizontal:
-		return []string{"raw_capture", "mirror_horizontal"}
-	case fari.FrameMirroredVertical:
-		return []string{"raw_capture", "mirror_vertical"}
-	case fari.FrameRotated180:
-		return []string{"raw_capture", "rotate_180"}
-	default:
-		return []string{"raw_capture"}
+	fStr, fLong, fUTF8 := boundUTF8(string(frame), 32)
+	out, err := synthw5.TryTransformLineageForFrame(fStr, fLong, fUTF8)
+	if err != nil {
+		panic(fmt.Sprintf("synthw5.TryTransformLineageForFrame: %v", err))
 	}
+	return slices.Clone(out)
 }

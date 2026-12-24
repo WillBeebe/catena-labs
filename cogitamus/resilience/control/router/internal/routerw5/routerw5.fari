@@ -1,0 +1,877 @@
+fari 5
+export application routerw5
+
+profile name "routerw5_lib" max_loop_steps 65536 max_alloc_bytes 1048576 max_call_depth 32
+
+export record UndirectedPair
+  a: UInt8
+  b: UInt8
+end
+
+export record DirectedEdge
+  from_role: UInt8
+  to_role: UInt8
+end
+
+export record GraphEntry
+  index: UInt32
+  mask_bits: UInt8
+  undirected_bits: UInt8
+  active_count: UInt8
+  edge_count: UInt8
+  is_overlapping_mode: Bool
+  is_private_endpoint: Bool
+  is_overlapping_endpoint: Bool
+end
+
+export choice GraphLookupError
+  GraphErrNone
+  GraphErrTooManyEdges
+  GraphErrInvalidEdge
+  GraphErrInactiveControl
+  GraphErrDuplicateEdge
+  GraphErrMissingReverse
+  GraphErrNotFound
+end
+
+export record GraphLookupResult
+  ok: Bool
+  err_kind: GraphLookupError
+  err_index: UInt32
+  err_from: UInt8
+  err_to: UInt8
+  graph_index: UInt32
+end
+
+export record LogicalConditionEntry
+  logical_index: UInt32
+  mask_bits: UInt8
+  is_overlapping: Bool
+  distinct_graph_index: UInt32
+  shared_with_private: Bool
+end
+
+export record LogicalConditionsSummary
+  entries: Seq<LogicalConditionEntry, 0, 32>
+  distinct_count: UInt32
+end
+
+export choice PlanErrorKind
+  PlanErrNone
+  PlanErrPrivateHasEdges
+  PlanErrTooManyEdges
+  PlanErrInvalidEdge
+  PlanErrInactiveControl
+  PlanErrDuplicateEdge
+end
+
+export record PlanValidationResult
+  ok: Bool
+  err_kind: PlanErrorKind
+  err_index: UInt32
+end
+
+export record OfflineRule
+  slot: UInt8
+  from_turn: Int64
+end
+
+export choice OfflineValidationError
+  OfflineErrNone
+  OfflineErrInvalidSlot
+  OfflineErrNegativeTurn
+  OfflineErrDuplicateSlot
+end
+
+export record OfflineValidationResult
+  ok: Bool
+  err_kind: OfflineValidationError
+  err_index: UInt32
+end
+
+export record SlotRosterInit
+  slot: UInt8
+  enabled: Bool
+  online: Bool
+  suppressed: Bool
+  status_code: UInt8
+  calls: Int64
+  evidence_reads: Int64
+end
+
+export record Pass1ItemMeta
+  item_index: UInt32
+  src_role: UInt8
+  remaining_rounds: Int64
+  canonical_bytes: Int64
+end
+
+export record Pass2DeliveryItem
+  recipient_role: UInt8
+  item_index: UInt32
+  next_remaining_rounds: Int64
+end
+
+export record Pass2RoleTotals
+  role: UInt8
+  inbound_count: Int64
+  inbound_bytes: Int64
+end
+
+export record Pass2DeliveryPlan
+  ok: Bool
+  overflow_role: UInt8
+  overflow_bytes: Int64
+  deliveries: Seq<Pass2DeliveryItem, 0, 128>
+  totals: Seq<Pass2RoleTotals, 0, 4>
+end
+
+export record NoiseWindowInput
+  has_prev: Bool
+  has_curr: Bool
+  has_next: Bool
+  same_subject: Bool
+  window_span: Int64
+  prev_val: UInt16
+  curr_val: UInt16
+  next_val: UInt16
+end
+
+export record FieldProposalInput
+  reason_code: UInt8
+  targets_primary: Bool
+  targets_alternate: Bool
+  proposed_non_empty: Bool
+  proposed_val: UInt16
+  support_count: UInt32
+  support_has_roots: Bool
+  support_has_mirrored_h: Bool
+  support_has_mirrored_v: Bool
+  has_conflicting_ref: Bool
+end
+
+export record BlindedFieldInput
+  field_code: UInt8
+  has_primary: Bool
+  prim_lineage_ok: Bool
+  prim_frame: UInt8
+  prim_val: UInt16
+  has_alternate: Bool
+  alt_subject_match: Bool
+  alt_lineage_ok: Bool
+  alt_frame: UInt8
+  alt_val: UInt16
+  prim_window: NoiseWindowInput
+  alt_window: NoiseWindowInput
+  proposals: Seq<FieldProposalInput, 0, 32>
+end
+
+export record FieldProposalEval
+  p_val_eff: UInt16
+  a_val_eff: UInt16
+  a_compat: Bool
+  primary_known: Bool
+  alt_known: Bool
+  agrees: Bool
+  contradiction_seen: Bool
+  mirrored_aligned_to_prim: Bool
+  evidenced_repair: Bool
+  conflict_resolved: Bool
+  repair_val: UInt16
+  used_repair_mask: UInt32
+  used_contra_mask: UInt32
+end
+
+export record FieldResolutionFinal
+  outcome_code: UInt8
+  value_id: UInt16
+  use_prim_refs: Bool
+  use_alt_refs: Bool
+  use_repair_refs: Bool
+  conflict_detected: Bool
+  conflict_resolved: Bool
+end
+
+record ProposalAcc
+  prim_inv: Bool
+  alt_inv: Bool
+  contra: Bool
+  mir_align: Bool
+  has_rep: Bool
+  rep_conf: Bool
+  rep_val: UInt16
+  used_rep_mask: UInt32
+  used_con_mask: UInt32
+end
+
+export pure fn mask_has(mask_bits: UInt8, role: UInt8) -> Bool
+  if role >= 4u8 then false else ((mask_bits >> role) & 1u8) != 0u8 end
+end
+
+export pure fn mask_popcount(mask_bits: UInt8) -> UInt8
+  (mask_bits & 1u8) + ((mask_bits >> 1u8) & 1u8) + ((mask_bits >> 2u8) & 1u8) + ((mask_bits >> 3u8) & 1u8)
+end
+
+export pure fn slot_in_mask(slot_bits: UInt8, slot: UInt8) -> Bool
+  if slot >= 6u8 then false else ((slot_bits >> slot) & 1u8) != 0u8 end
+end
+
+export pure fn pair_by_index(idx: UInt8) -> UndirectedPair
+  match idx
+    0u8 -> UndirectedPair { a: 0u8, b: 1u8 }
+    1u8 -> UndirectedPair { a: 0u8, b: 2u8 }
+    2u8 -> UndirectedPair { a: 0u8, b: 3u8 }
+    3u8 -> UndirectedPair { a: 1u8, b: 2u8 }
+    4u8 -> UndirectedPair { a: 1u8, b: 3u8 }
+    _ -> UndirectedPair { a: 2u8, b: 3u8 }
+  end
+end
+
+export pure fn pair_index_of(r1: UInt8, r2: UInt8) -> Option<UInt8>
+  if r1 >= 4u8 || r2 >= 4u8 || r1 == r2 then
+    None<UInt8>()
+  else
+    let lo: UInt8 = if r1 < r2 then r1 else r2 end
+    let hi: UInt8 = if r1 < r2 then r2 else r1 end
+    match (lo * 4u8) + hi
+      1u8 -> Some(0u8)
+      2u8 -> Some(1u8)
+      3u8 -> Some(2u8)
+      6u8 -> Some(3u8)
+      7u8 -> Some(4u8)
+      _ -> Some(5u8)
+    end
+  end
+end
+
+export pure fn canonical_undirected_edge(r1: UInt8, r2: UInt8) -> Option<UndirectedPair>
+  if r1 >= 4u8 || r2 >= 4u8 || r1 == r2 then
+    None<UndirectedPair>()
+  else
+    if r1 < r2 then Some(UndirectedPair { a: r1, b: r2 }) else Some(UndirectedPair { a: r2, b: r1 }) end
+  end
+end
+
+export pure fn enumerate_masks() -> Seq<UInt8, 16, 16>
+  [0u8, 1u8, 2u8, 4u8, 8u8, 3u8, 5u8, 9u8, 6u8, 10u8, 12u8, 7u8, 11u8, 13u8, 14u8, 15u8]
+end
+
+pure fn count_6bits(bits: UInt8) -> UInt8
+  (bits & 1u8) + ((bits >> 1u8) & 1u8) + ((bits >> 2u8) & 1u8) + ((bits >> 3u8) & 1u8) + ((bits >> 4u8) & 1u8) + ((bits >> 5u8) & 1u8)
+end
+
+pure fn empty_graph_entry() -> GraphEntry
+  GraphEntry { index: 0u32, mask_bits: 255u8, undirected_bits: 255u8, active_count: 0u8, edge_count: 0u8, is_overlapping_mode: false, is_private_endpoint: false, is_overlapping_endpoint: false }
+end
+
+pure fn expand_subset_bits(eligible: Seq<UInt8, 0, 6>, subset_bits: UInt32) -> UInt8
+  let n: UInt64 = eligible.len()
+  repeat max_iters 8 with mut i: UInt64 = 0u64, mut out: UInt8 = 0u8 do
+    if i >= n then break out end
+    if ((subset_bits >> (i as UInt32)) & 1u32) != 0u32 then
+      let pidx: UInt8 = eligible.get(i).unwrap_or(0u8)
+      out = out | (1u8 << pidx)
+    end
+    i = i + 1u64
+    continue
+  end
+end
+
+pure fn collect_eligible_pairs(mask_bits: UInt8) -> Result<Seq<UInt8, 0, 6>, Unit>
+  let out: Seq<UInt8, 0, 6> = repeat max_iters 8 with mut pi: UInt8 = 0u8, mut el: Seq<UInt8, 0, 6> = [] do
+    if pi >= 6u8 then break el end
+    let pr: UndirectedPair = pair_by_index(pi)
+    if mask_has(mask_bits, pr.a) && mask_has(mask_bits, pr.b) then
+      let next_r: Result<Seq<UInt8, 0, 6>, Unit> = el.append(pi)
+      el = next_r?
+    end
+    pi = pi + 1u8
+    continue
+  end
+  Ok(out)
+end
+
+export pure fn enumerate_all_graphs() -> Result<Seq<GraphEntry, 0, 113>, Unit>
+  let masks: Seq<UInt8, 16, 16> = enumerate_masks()
+  let out: Seq<GraphEntry, 0, 113> = repeat max_iters 18 with mut mi: UInt64 = 0u64, mut gidx: UInt32 = 0u32, mut acc: Seq<GraphEntry, 0, 113> = [] do
+    if mi >= 16u64 then break acc end
+    let mask_bits: UInt8 = masks.get(mi).unwrap_or(0u8)
+    let active_count: UInt8 = mask_popcount(mask_bits)
+    let max_edges: UInt8 = if active_count <= 1u8 then 0u8 else (active_count * (active_count - 1u8)) / 2u8 end
+    let eligible: Seq<UInt8, 0, 6> = collect_eligible_pairs(mask_bits)?
+    let subsets: UInt32 = 1u32 << (eligible.len() as UInt32)
+    let next_pair: (UInt32, Seq<GraphEntry, 0, 113>) = repeat max_iters 66 with mut sb: UInt32 = 0u32, mut cur_idx: UInt32 = gidx, mut cur_acc: Seq<GraphEntry, 0, 113> = acc do
+      if sb >= subsets then break (cur_idx, cur_acc) end
+      let ubits: UInt8 = expand_subset_bits(eligible, sb)
+      let ecount: UInt8 = count_6bits(ubits)
+      let entry: GraphEntry = GraphEntry {
+        index: cur_idx,
+        mask_bits: mask_bits,
+        undirected_bits: ubits,
+        active_count: active_count,
+        edge_count: ecount,
+        is_overlapping_mode: ecount > 0u8,
+        is_private_endpoint: ecount == 0u8,
+        is_overlapping_endpoint: ecount == max_edges
+      }
+      let app_r: Result<Seq<GraphEntry, 0, 113>, Unit> = cur_acc.append(entry)
+      cur_acc = app_r?
+      cur_idx = cur_idx + 1u32
+      sb = sb + 1u32
+      continue
+    end
+    gidx = next_pair.0
+    acc = next_pair.1
+    mi = mi + 1u64
+    continue
+  end
+  Ok(out)
+end
+
+pure fn lookup_graph_after_scan(mask_bits: UInt8, dir_mask: UInt16) -> Result<GraphLookupResult, Unit>
+  let sym: (Bool, UInt8, UInt8, UInt8) = repeat max_iters 18 with mut k: UInt8 = 0u8, mut ubits: UInt8 = 0u8 do
+    if k >= 16u8 then break (true, 0u8, 0u8, ubits) end
+    let f: UInt8 = k / 4u8
+    let t: UInt8 = k % 4u8
+    if (dir_mask & (1u16 << (k as UInt16))) != 0u16 then
+      let rbit: UInt16 = 1u16 << (((t as UInt16) * 4u16) + (f as UInt16))
+      if (dir_mask & rbit) == 0u16 then break (false, f, t, ubits) end
+      ubits = match pair_index_of(f, t)
+        Some(pidx) -> ubits | (1u8 << pidx)
+        None -> ubits
+      end
+    end
+    k = k + 1u8
+    continue
+  end
+  if !sym.0 then
+    Ok(GraphLookupResult { ok: false, err_kind: GraphLookupError.GraphErrMissingReverse, err_index: 0u32, err_from: sym.1, err_to: sym.2, graph_index: 0u32 })
+  else
+    let want_ubits: UInt8 = sym.3
+    let graphs: Seq<GraphEntry, 0, 113> = enumerate_all_graphs()?
+    let glen: UInt64 = graphs.len()
+    let found: GraphLookupResult = repeat max_iters 115 with mut gi: UInt64 = 0u64 do
+      if gi >= glen then
+        break GraphLookupResult { ok: false, err_kind: GraphLookupError.GraphErrNotFound, err_index: 0u32, err_from: 0u8, err_to: 0u8, graph_index: 0u32 }
+      end
+      let g: GraphEntry = graphs.get(gi).unwrap_or(empty_graph_entry())
+      if g.mask_bits == mask_bits && g.undirected_bits == want_ubits then
+        break GraphLookupResult { ok: true, err_kind: GraphLookupError.GraphErrNone, err_index: 0u32, err_from: 0u8, err_to: 0u8, graph_index: g.index }
+      end
+      gi = gi + 1u64
+      continue
+    end
+    Ok(found)
+  end
+end
+
+export pure fn lookup_graph_by_mask_and_edges(mask_bits: UInt8, edges: Seq<DirectedEdge, 0, 16>) -> Result<GraphLookupResult, Unit>
+  let n: UInt64 = edges.len()
+  if n > 12u64 then
+    Ok(GraphLookupResult { ok: false, err_kind: GraphLookupError.GraphErrTooManyEdges, err_index: 0u32, err_from: 255u8, err_to: 255u8, graph_index: 0u32 })
+  else
+    let scan: (GraphLookupError, UInt32, UInt8, UInt8, UInt16) = repeat max_iters 18 with mut i: UInt64 = 0u64, mut dir_mask: UInt16 = 0u16 do
+      if i >= n then break (GraphLookupError.GraphErrNone, 0u32, 0u8, 0u8, dir_mask) end
+      let e: DirectedEdge = edges.get(i).unwrap_or(DirectedEdge { from_role: 255u8, to_role: 255u8 })
+      if e.from_role >= 4u8 || e.to_role >= 4u8 || e.from_role == e.to_role then
+        break (GraphLookupError.GraphErrInvalidEdge, i as UInt32, e.from_role, e.to_role, dir_mask)
+      end
+      if !mask_has(mask_bits, e.from_role) || !mask_has(mask_bits, e.to_role) then
+        break (GraphLookupError.GraphErrInactiveControl, i as UInt32, e.from_role, e.to_role, dir_mask)
+      end
+      let bit: UInt16 = 1u16 << (((e.from_role as UInt16) * 4u16) + (e.to_role as UInt16))
+      if (dir_mask & bit) != 0u16 then
+        break (GraphLookupError.GraphErrDuplicateEdge, i as UInt32, e.from_role, e.to_role, dir_mask)
+      end
+      dir_mask = dir_mask | bit
+      i = i + 1u64
+      continue
+    end
+    match scan.0
+      GraphLookupError.GraphErrNone -> lookup_graph_after_scan(mask_bits, scan.4)
+      _ -> Ok(GraphLookupResult { ok: false, err_kind: scan.0, err_index: scan.1, err_from: scan.2, err_to: scan.3, graph_index: 0u32 })
+    end
+  end
+end
+
+pure fn find_endpoint_graph_index(graphs: Seq<GraphEntry, 0, 113>, mask_bits: UInt8, want_overlap: Bool) -> UInt32
+  let glen: UInt64 = graphs.len()
+  repeat max_iters 115 with mut i: UInt64 = 0u64 do
+    if i >= glen then break 0u32 end
+    let g: GraphEntry = graphs.get(i).unwrap_or(empty_graph_entry())
+    if g.mask_bits == mask_bits && ((!want_overlap && g.is_private_endpoint) || (want_overlap && g.is_overlapping_endpoint)) then
+      break g.index
+    end
+    i = i + 1u64
+    continue
+  end
+end
+
+export pure fn enumerate_logical_conditions() -> Result<LogicalConditionsSummary, Unit>
+  let graphs: Seq<GraphEntry, 0, 113> = enumerate_all_graphs()?
+  let masks: Seq<UInt8, 16, 16> = enumerate_masks()
+  let built: (Seq<LogicalConditionEntry, 0, 32>, Set<UInt32, 32>) = repeat max_iters 34 with mut idx: UInt32 = 0u32, mut out: Seq<LogicalConditionEntry, 0, 32> = [], mut seen: Set<UInt32, 32> = set_new<UInt32, 32>() do
+    if idx >= 32u32 then break (out, seen) end
+    let is_ov: Bool = idx >= 16u32
+    let mi: UInt64 = if is_ov then (idx - 16u32) as UInt64 else idx as UInt64 end
+    let mask_bits: UInt8 = masks.get(mi).unwrap_or(0u8)
+    let gidx: UInt32 = find_endpoint_graph_index(graphs, mask_bits, is_ov)
+    let out_r: Result<Seq<LogicalConditionEntry, 0, 32>, Unit> = out.append(LogicalConditionEntry {
+      logical_index: idx,
+      mask_bits: mask_bits,
+      is_overlapping: is_ov,
+      distinct_graph_index: gidx,
+      shared_with_private: is_ov && mask_popcount(mask_bits) <= 1u8
+    })
+    let seen_r: Result<Set<UInt32, 32>, Unit> = seen.add(gidx)
+    out = out_r?
+    seen = seen_r?
+    idx = idx + 1u32
+    continue
+  end
+  Ok(LogicalConditionsSummary { entries: built.0, distinct_count: built.1.len() as UInt32 })
+end
+
+export pure fn filter_challenge_edges(is_overlapping: Bool, mask_bits: UInt8, offline_slot_bits: UInt8, edges: Seq<DirectedEdge, 0, 64>) -> Result<Seq<DirectedEdge, 0, 12>, Unit>
+  if !is_overlapping || edges.len() == 0u64 then
+    Ok([])
+  else
+    let n: UInt64 = edges.len()
+    let dir_mask: UInt16 = repeat max_iters 66 with mut i: UInt64 = 0u64, mut dm: UInt16 = 0u16 do
+      if i >= n then break dm end
+      let e: DirectedEdge = edges.get(i).unwrap_or(DirectedEdge { from_role: 255u8, to_role: 255u8 })
+      if e.from_role < 4u8 && e.to_role < 4u8 && e.from_role != e.to_role then
+        if mask_has(mask_bits, e.from_role) && mask_has(mask_bits, e.to_role) then
+          if !slot_in_mask(offline_slot_bits, e.from_role + 2u8) && !slot_in_mask(offline_slot_bits, e.to_role + 2u8) then
+            dm = dm | (1u16 << (((e.from_role as UInt16) * 4u16) + (e.to_role as UInt16)))
+          end
+        end
+      end
+      i = i + 1u64
+      continue
+    end
+    let out: Seq<DirectedEdge, 0, 12> = repeat max_iters 18 with mut k: UInt8 = 0u8, mut acc: Seq<DirectedEdge, 0, 12> = [] do
+      if k >= 16u8 then break acc end
+      let f: UInt8 = k / 4u8
+      let t: UInt8 = k % 4u8
+      if f != t && ((dir_mask >> (k as UInt16)) & 1u16) != 0u16 then
+        let acc_r: Result<Seq<DirectedEdge, 0, 12>, Unit> = acc.append(DirectedEdge { from_role: f, to_role: t })
+        acc = acc_r?
+      end
+      k = k + 1u8
+      continue
+    end
+    Ok(out)
+  end
+end
+
+export pure fn validate_routing_plan(mask_bits: UInt8, is_private: Bool, edges: Seq<DirectedEdge, 0, 16>) -> PlanValidationResult
+  let n: UInt64 = edges.len()
+  if is_private && n > 0u64 then
+    PlanValidationResult { ok: false, err_kind: PlanErrorKind.PlanErrPrivateHasEdges, err_index: 0u32 }
+  else
+    if n > 12u64 then
+      PlanValidationResult { ok: false, err_kind: PlanErrorKind.PlanErrTooManyEdges, err_index: 0u32 }
+    else
+      repeat max_iters 18 with mut i: UInt64 = 0u64, mut dm: UInt16 = 0u16 do
+        if i >= n then break PlanValidationResult { ok: true, err_kind: PlanErrorKind.PlanErrNone, err_index: 0u32 } end
+        let e: DirectedEdge = edges.get(i).unwrap_or(DirectedEdge { from_role: 255u8, to_role: 255u8 })
+        if e.from_role >= 4u8 || e.to_role >= 4u8 || e.from_role == e.to_role then
+          break PlanValidationResult { ok: false, err_kind: PlanErrorKind.PlanErrInvalidEdge, err_index: i as UInt32 }
+        end
+        if !mask_has(mask_bits, e.from_role) || !mask_has(mask_bits, e.to_role) then
+          break PlanValidationResult { ok: false, err_kind: PlanErrorKind.PlanErrInactiveControl, err_index: i as UInt32 }
+        end
+        let bit: UInt16 = 1u16 << (((e.from_role as UInt16) * 4u16) + (e.to_role as UInt16))
+        if (dm & bit) != 0u16 then
+          break PlanValidationResult { ok: false, err_kind: PlanErrorKind.PlanErrDuplicateEdge, err_index: i as UInt32 }
+        end
+        dm = dm | bit
+        i = i + 1u64
+        continue
+      end
+    end
+  end
+end
+
+export pure fn validate_offline_schedule(rules: Seq<OfflineRule, 0, 16>) -> OfflineValidationResult
+  let n: UInt64 = rules.len()
+  repeat max_iters 18 with mut i: UInt64 = 0u64, mut seen: UInt8 = 0u8 do
+    if i >= n then break OfflineValidationResult { ok: true, err_kind: OfflineValidationError.OfflineErrNone, err_index: 0u32 } end
+    let r: OfflineRule = rules.get(i).unwrap_or(OfflineRule { slot: 255u8, from_turn: 0i64 })
+    if r.slot >= 6u8 then
+      break OfflineValidationResult { ok: false, err_kind: OfflineValidationError.OfflineErrInvalidSlot, err_index: i as UInt32 }
+    end
+    if r.from_turn < 0i64 then
+      break OfflineValidationResult { ok: false, err_kind: OfflineValidationError.OfflineErrNegativeTurn, err_index: i as UInt32 }
+    end
+    let sbit: UInt8 = 1u8 << r.slot
+    if (seen & sbit) != 0u8 then
+      break OfflineValidationResult { ok: false, err_kind: OfflineValidationError.OfflineErrDuplicateSlot, err_index: i as UInt32 }
+    end
+    seen = seen | sbit
+    i = i + 1u64
+    continue
+  end
+end
+
+export pure fn offline_bits_at_turn(rules: Seq<OfflineRule, 0, 32>, turn: Int64) -> UInt8
+  let n: UInt64 = rules.len()
+  repeat max_iters 34 with mut i: UInt64 = 0u64, mut bits: UInt8 = 0u8 do
+    if i >= n then break bits end
+    let r: OfflineRule = rules.get(i).unwrap_or(OfflineRule { slot: 255u8, from_turn: 0i64 })
+    if r.slot < 6u8 && (r.from_turn <= 1i64 || turn >= r.from_turn) then
+      bits = bits | (1u8 << r.slot)
+    end
+    i = i + 1u64
+    continue
+  end
+end
+
+export pure fn build_initial_roster(
+  mask_bits: UInt8,
+  offline_bits: UInt8,
+  suppressed_obs_bits: UInt8,
+  has_primary: Bool,
+  prim_refs_count: Int64,
+  has_alternate: Bool,
+  alt_refs_count: Int64
+) -> Result<Seq<SlotRosterInit, 0, 6>, Unit>
+  let out: Seq<SlotRosterInit, 0, 6> = repeat max_iters 8 with mut s: UInt8 = 0u8, mut acc: Seq<SlotRosterInit, 0, 6> = [] do
+    if s >= 6u8 then break acc end
+    let is_obs: Bool = s == 0u8 || s == 1u8
+    let off: Bool = slot_in_mask(offline_bits, s)
+    let enabled: Bool = if is_obs then true else mask_has(mask_bits, s - 2u8) end
+    let base_supp: Bool = slot_in_mask(suppressed_obs_bits, s)
+    let base_status: UInt8 = if off then 4u8 else if !enabled then 5u8 else 0u8 end end
+    let ctrl_supp: Bool = if off && enabled && !is_obs then true else base_supp end
+    let final_supp: Bool = if s == 0u8 && off && has_primary then true else if s == 1u8 && off && has_alternate then true else ctrl_supp end end
+    let final_status: UInt8 = if s == 0u8 && !off && !has_primary then 1u8 else if s == 1u8 && !off && !has_alternate then 1u8 else base_status end end
+    let calls: Int64 = if (s == 0u8 && !off && has_primary) || (s == 1u8 && !off && has_alternate) then 1i64 else 0i64 end
+    let reads: Int64 = if s == 0u8 && !off && has_primary then prim_refs_count else if s == 1u8 && !off && has_alternate then alt_refs_count else 0i64 end end
+    let acc_r: Result<Seq<SlotRosterInit, 0, 6>, Unit> = acc.append(SlotRosterInit { slot: s, enabled: enabled, online: !off, suppressed: final_supp, status_code: final_status, calls: calls, evidence_reads: reads })
+    acc = acc_r?
+    s = s + 1u8
+    continue
+  end
+  Ok(out)
+end
+
+export pure fn plan_pass2_deliveries(
+  is_overlapping: Bool,
+  active_edge_dir_mask: UInt16,
+  role_active_mask: UInt8,
+  max_peer_bytes: Int64,
+  pass1_items: Seq<Pass1ItemMeta, 0, 32>
+) -> Result<Pass2DeliveryPlan, Unit>
+  let n_items: UInt64 = pass1_items.len()
+  let plan: Pass2DeliveryPlan = repeat max_iters 6 with mut dst: UInt8 = 0u8, mut deliveries: Seq<Pass2DeliveryItem, 0, 128> = [], mut totals: Seq<Pass2RoleTotals, 0, 4> = [] do
+    if dst >= 4u8 then
+      break Pass2DeliveryPlan { ok: true, overflow_role: 255u8, overflow_bytes: 0i64, deliveries: deliveries, totals: totals }
+    end
+    if !mask_has(role_active_mask, dst) then
+      dst = dst + 1u8
+      continue
+    end
+    if !is_overlapping then
+      let tot_r: Result<Seq<Pass2RoleTotals, 0, 4>, Unit> = totals.append(Pass2RoleTotals { role: dst, inbound_count: 0i64, inbound_bytes: 0i64 })
+      totals = tot_r?
+      dst = dst + 1u8
+      continue
+    end
+    let step: (Int64, Int64, Seq<Pass2DeliveryItem, 0, 128>) = repeat max_iters 6 with mut src: UInt8 = 0u8, mut cnt: Int64 = 0i64, mut bytes: Int64 = 0i64, mut dels: Seq<Pass2DeliveryItem, 0, 128> = deliveries do
+      if src >= 4u8 then break (cnt, bytes, dels) end
+      let ebit: UInt16 = 1u16 << (((src as UInt16) * 4u16) + (dst as UInt16))
+      if src != dst && (active_edge_dir_mask & ebit) != 0u16 then
+        let inner: (Int64, Int64, Seq<Pass2DeliveryItem, 0, 128>) = repeat max_iters 34 with mut ii: UInt64 = 0u64, mut icnt: Int64 = cnt, mut ibytes: Int64 = bytes, mut idels: Seq<Pass2DeliveryItem, 0, 128> = dels do
+          if ii >= n_items then break (icnt, ibytes, idels) end
+          let it: Pass1ItemMeta = pass1_items.get(ii).unwrap_or(Pass1ItemMeta { item_index: 0u32, src_role: 255u8, remaining_rounds: 0i64, canonical_bytes: 0i64 })
+          if it.src_role == src && it.remaining_rounds > 0i64 then
+            let idels_r: Result<Seq<Pass2DeliveryItem, 0, 128>, Unit> = idels.append(Pass2DeliveryItem { recipient_role: dst, item_index: it.item_index, next_remaining_rounds: it.remaining_rounds - 1i64 })
+            idels = idels_r?
+            icnt = icnt + 1i64
+            ibytes = ibytes + it.canonical_bytes
+          end
+          ii = ii + 1u64
+          continue
+        end
+        cnt = inner.0
+        bytes = inner.1
+        dels = inner.2
+      end
+      src = src + 1u8
+      continue
+    end
+    if step.1 > max_peer_bytes then
+      break Pass2DeliveryPlan { ok: false, overflow_role: dst, overflow_bytes: step.1, deliveries: [], totals: [] }
+    end
+    deliveries = step.2
+    let tot_r: Result<Seq<Pass2RoleTotals, 0, 4>, Unit> = totals.append(Pass2RoleTotals { role: dst, inbound_count: step.0, inbound_bytes: step.1 })
+    totals = tot_r?
+    dst = dst + 1u8
+    continue
+  end
+  Ok(plan)
+end
+
+pure fn frame_is_valid(f: UInt8) -> Bool
+  f <= 6u8
+end
+
+pure fn frame_is_mirrored_h(f: UInt8) -> Bool
+  f == 3u8 || f == 5u8
+end
+
+pure fn frame_is_mirrored_v(f: UInt8) -> Bool
+  f == 4u8 || f == 5u8
+end
+
+pure fn frame_compatible_with_main(frame: UInt8, field_code: UInt8) -> Bool
+  if !frame_is_valid(frame) || frame == 0u8 then
+    false
+  else
+    match field_code
+      2u8 -> !frame_is_mirrored_h(frame)
+      3u8 -> !frame_is_mirrored_v(frame)
+      _ -> field_code <= 4u8
+    end
+  end
+end
+
+pure fn reflect_axis_token(v: UInt16) -> UInt16
+  match v
+    1u16 -> 3u16
+    3u16 -> 1u16
+    2u16 -> 2u16
+    _ -> 0u16
+  end
+end
+
+pure fn align_axis_to_main(frame: UInt8, field_code: UInt8, val: UInt16) -> UInt16
+  if val < 1u16 || val > 3u16 || !frame_is_valid(frame) || frame == 0u8 then
+    0u16
+  else
+    if field_code == 2u8 && frame_is_mirrored_h(frame) then
+      reflect_axis_token(val)
+    else
+      if field_code == 3u8 && frame_is_mirrored_v(frame) then reflect_axis_token(val) else val end
+    end
+  end
+end
+
+pure fn supports_mirrored_frame_check(field_code: UInt8, alt_frame: UInt8, a_val: UInt16, proposed: UInt16, supp_h: Bool, supp_v: Bool) -> Bool
+  let mirrored: Bool = if field_code == 2u8 then supp_h else if field_code == 3u8 then supp_v else false end end
+  if !mirrored then
+    false
+  else
+    if a_val == 0u16 then
+      true
+    else
+      if field_code == 2u8 && frame_is_mirrored_h(alt_frame) then
+        align_axis_to_main(alt_frame, 2u8, a_val) == proposed
+      else
+        if field_code == 3u8 && frame_is_mirrored_v(alt_frame) then align_axis_to_main(alt_frame, 3u8, a_val) == proposed else false end
+      end
+    end
+  end
+end
+
+pure fn supports_flicker_repair_check(field_code: UInt8, win: NoiseWindowInput, target_val: UInt16, proposed: UInt16, support_count: UInt32) -> Bool
+  if field_code != 2u8 && field_code != 3u8 then
+    false
+  else
+    if win.has_prev && win.has_curr && win.has_next then
+      let curr_v: UInt16 = if target_val == 0u16 then win.curr_val else target_val end
+      let ok_span: Bool = win.same_subject && win.window_span > 0i64 && win.window_span <= 2i64
+      let ok_known: Bool = win.prev_val != 0u16 && curr_v != 0u16 && win.next_val != 0u16
+      let is_flicker: Bool = ok_span && ok_known && win.prev_val != curr_v && win.prev_val == win.next_val
+      is_flicker && proposed == win.prev_val
+    else
+      if win.has_prev && (win.prev_val == 0u16 || proposed != win.prev_val) then
+        false
+      else
+        support_count >= 2u32 && proposed != target_val
+      end
+    end
+  end
+end
+
+pure fn empty_proposal() -> FieldProposalInput
+  FieldProposalInput { reason_code: 0u8, targets_primary: false, targets_alternate: false, proposed_non_empty: false, proposed_val: 0u16, support_count: 0u32, support_has_roots: false, support_has_mirrored_h: false, support_has_mirrored_v: false, has_conflicting_ref: false }
+end
+
+pure fn repair_explains_contradiction_check(proposals: Seq<FieldProposalInput, 0, 32>, repair_val: UInt16, p_val: UInt16, a_val: UInt16, alt_frame: UInt8, field_code: UInt8) -> Bool
+  let n: UInt64 = proposals.len()
+  let ok_all: Bool = repeat max_iters 34 with mut i: UInt64 = 0u64, mut ok: Bool = true do
+    if i >= n || !ok then break ok end
+    let ch: FieldProposalInput = proposals.get(i).unwrap_or(empty_proposal())
+    if ch.reason_code == 12u8 || ch.reason_code == 18u8 || ch.reason_code == 15u8 then
+      if ch.proposed_non_empty && ch.proposed_val != repair_val then
+        let eh: Bool = field_code == 2u8 && frame_is_mirrored_h(alt_frame) && ch.proposed_val == a_val && align_axis_to_main(alt_frame, 2u8, a_val) == repair_val
+        let ev: Bool = field_code == 3u8 && frame_is_mirrored_v(alt_frame) && ch.proposed_val == a_val && align_axis_to_main(alt_frame, 3u8, a_val) == repair_val
+        if !eh && !ev then
+          ok = false
+        end
+      end
+    else
+      if ch.reason_code == 3u8 || ch.reason_code == 4u8 || ch.reason_code == 5u8 || ch.reason_code == 2u8 then
+        ok = false
+      end
+    end
+    i = i + 1u64
+    continue
+  end
+  ok_all && (p_val == 0u16 || p_val != repair_val || a_val == 0u16 || repair_val != 0u16)
+end
+
+pure fn add_repair_value(acc: ProposalAcc, val: UInt16) -> ProposalAcc
+  if !acc.has_rep then
+    ProposalAcc { ..acc, has_rep: true, rep_val: val }
+  else
+    if acc.rep_val != val then ProposalAcc { ..acc, rep_conf: true } else acc end
+  end
+end
+
+pure fn step_proposal(in: BlindedFieldInput, p_val: UInt16, a_val: UInt16, a_compat: Bool, acc: ProposalAcc, ch: FieldProposalInput, idx: UInt64) -> ProposalAcc
+  let rc: UInt8 = ch.reason_code
+  let bit: UInt32 = 1u32 << (idx as UInt32)
+  if rc == 3u8 || rc == 4u8 || rc == 5u8 || rc == 2u8 then
+    if ch.support_count > 0u32 || ch.has_conflicting_ref then
+      let next_alt_inv: Bool = acc.alt_inv || ch.targets_alternate
+      let next_prim_inv: Bool = acc.prim_inv || (!ch.targets_alternate && ch.targets_primary)
+      let next_contra: Bool = acc.contra || (!ch.targets_alternate && ch.targets_primary)
+      let next_con_mask: UInt32 = if ch.support_count > 0u32 then acc.used_con_mask | bit else acc.used_con_mask end
+      ProposalAcc { ..acc, prim_inv: next_prim_inv, alt_inv: next_alt_inv, contra: next_contra, used_con_mask: next_con_mask }
+    else
+      acc
+    end
+  else
+    if rc == 1u8 then
+      if p_val == 0u16 && ch.support_count > 0u32 then
+        ProposalAcc { ..acc, used_con_mask: acc.used_con_mask | bit }
+      else
+        acc
+      end
+    else
+      if rc == 12u8 || rc == 18u8 || rc == 15u8 || rc == 16u8 || rc == 17u8 then
+        if ch.support_count > 0u32 then
+          ProposalAcc { ..acc, contra: true, used_con_mask: acc.used_con_mask | bit }
+        else
+          acc
+        end
+      else
+        if rc == 14u8 then
+          let ok_mir: Bool = ch.support_count > 0u32 && ch.proposed_non_empty && ch.proposed_val != 0u16 && supports_mirrored_frame_check(in.field_code, in.alt_frame, a_val, ch.proposed_val, ch.support_has_mirrored_h, ch.support_has_mirrored_v)
+          if !ok_mir then
+            acc
+          else
+            if p_val != 0u16 && ch.proposed_val == p_val && ch.support_has_roots then
+              ProposalAcc { ..acc, mir_align: true, used_rep_mask: acc.used_rep_mask | bit }
+            else
+              let added: ProposalAcc = add_repair_value(acc, ch.proposed_val)
+              ProposalAcc { ..added, used_rep_mask: added.used_rep_mask | bit }
+            end
+          end
+        else
+          if rc == 9u8 then
+            let win: NoiseWindowInput = if ch.targets_alternate then in.alt_window else in.prim_window end
+            let tval: UInt16 = if ch.targets_alternate then a_val else p_val end
+            let ok_fl: Bool = ch.support_count > 0u32 && ch.proposed_non_empty && ch.proposed_val != 0u16 && supports_flicker_repair_check(in.field_code, win, tval, ch.proposed_val, ch.support_count)
+            if !ok_fl then
+              acc
+            else
+              let added: ProposalAcc = add_repair_value(acc, ch.proposed_val)
+              ProposalAcc { ..added, used_rep_mask: added.used_rep_mask | bit }
+            end
+          else
+            if rc == 11u8 then
+              let ok_corr: Bool = ch.support_count > 0u32 && p_val != 0u16 && a_val != 0u16 && !a_compat && supports_mirrored_frame_check(in.field_code, in.alt_frame, a_val, p_val, ch.support_has_mirrored_h, ch.support_has_mirrored_v) && (!ch.proposed_non_empty || ch.proposed_val == p_val)
+              if ok_corr then
+                ProposalAcc { ..acc, mir_align: true, used_rep_mask: acc.used_rep_mask | bit }
+              else
+                acc
+              end
+            else
+              acc
+            end
+          end
+        end
+      end
+    end
+  end
+end
+
+export pure fn evaluate_field_proposals(in: BlindedFieldInput) -> FieldProposalEval
+  let p_val_init: UInt16 = if in.has_primary && in.prim_lineage_ok && frame_is_valid(in.prim_frame) then in.prim_val else 0u16 end
+  let a_val_init: UInt16 = if in.has_alternate && in.alt_subject_match && in.alt_lineage_ok then in.alt_val else 0u16 end
+  let a_compat_init: Bool = a_val_init != 0u16 && frame_compatible_with_main(in.alt_frame, in.field_code)
+  let init_acc: ProposalAcc = ProposalAcc { prim_inv: false, alt_inv: false, contra: false, mir_align: false, has_rep: false, rep_conf: false, rep_val: 0u16, used_rep_mask: 0u32, used_con_mask: 0u32 }
+  let agg: ProposalAcc = fold in.proposals init init_acc max_steps 34 |acc, ch, idx|
+    fold_continue(step_proposal(in, p_val_init, a_val_init, a_compat_init, acc, ch, idx))
+  end
+  let p_val_eff: UInt16 = if agg.prim_inv then 0u16 else p_val_init end
+  let a_val_eff: UInt16 = if agg.alt_inv then 0u16 else a_val_init end
+  let a_compat_eff: Bool = if agg.alt_inv then false else a_compat_init end
+  let primary_known: Bool = p_val_eff != 0u16
+  let alt_known: Bool = a_val_eff != 0u16
+  let agrees: Bool = if primary_known && alt_known then if a_compat_eff then p_val_eff == a_val_eff else agg.mir_align end else false end
+  let contra_seen: Bool = agg.contra || (primary_known && alt_known && !agrees)
+  let single_repair: Bool = agg.has_rep && !agg.rep_conf
+  let repair_val_out: UInt16 = if single_repair then agg.rep_val else 0u16 end
+  let conflict_resolved: Bool = if single_repair then if contra_seen then repair_explains_contradiction_check(in.proposals, repair_val_out, p_val_eff, a_val_eff, in.alt_frame, in.field_code) else true end else false end
+  FieldProposalEval {
+    p_val_eff: p_val_eff,
+    a_val_eff: a_val_eff,
+    a_compat: a_compat_eff,
+    primary_known: primary_known,
+    alt_known: alt_known,
+    agrees: agrees,
+    contradiction_seen: contra_seen,
+    mirrored_aligned_to_prim: agg.mir_align,
+    evidenced_repair: agg.has_rep,
+    conflict_resolved: conflict_resolved,
+    repair_val: repair_val_out,
+    used_repair_mask: agg.used_rep_mask,
+    used_contra_mask: agg.used_con_mask
+  }
+end
+
+export pure fn finalize_field_resolution(eval: FieldProposalEval, lineage_valid: Bool, distinct_roots: UInt64) -> FieldResolutionFinal
+  let blocked_uncorroborated: Bool = eval.contradiction_seen && !eval.conflict_resolved && !eval.mirrored_aligned_to_prim && eval.primary_known && !eval.alt_known
+  let route_alt_known: Bool = if blocked_uncorroborated then true else eval.alt_known end
+  let route_agrees: Bool = if blocked_uncorroborated then false else eval.agrees end
+  let outcome: UInt8 = if !lineage_valid || distinct_roots == 0u64 then
+    0u8
+  else
+    if eval.evidenced_repair && eval.conflict_resolved then
+      3u8
+    else
+      if eval.primary_known && !route_alt_known then
+        1u8
+      else
+        if eval.primary_known && route_alt_known && route_agrees then
+          1u8
+        else
+          if !eval.primary_known && route_alt_known && eval.a_compat then 2u8 else 0u8 end
+        end
+      end
+    end
+  end
+  let value_id: UInt16 = match outcome
+    1u8 -> eval.p_val_eff
+    2u8 -> eval.a_val_eff
+    3u8 -> eval.repair_val
+    _ -> 0u16
+  end
+  let use_prim: Bool = outcome == 1u8 || (outcome == 3u8 && eval.primary_known)
+  let use_alt: Bool = outcome == 2u8 || (outcome == 3u8 && !eval.primary_known && eval.alt_known)
+  FieldResolutionFinal {
+    outcome_code: outcome,
+    value_id: value_id,
+    use_prim_refs: use_prim,
+    use_alt_refs: use_alt,
+    use_repair_refs: outcome == 3u8,
+    conflict_detected: eval.contradiction_seen,
+    conflict_resolved: eval.conflict_resolved || eval.mirrored_aligned_to_prim
+  }
+end

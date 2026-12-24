@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/WillBeebe/catena-labs/cogitamus/resilience/control/viewpoint/internal/viewpointw5"
 	"github.com/WillBeebe/catena-labs/cogitamus/resilience/fari"
 	"github.com/WillBeebe/catena-labs/cogitamus/resilience/spec"
 )
@@ -51,125 +52,61 @@ type RivalExplanation struct {
 }
 
 // ConstructRival builds a rival coordinate/referent/order explanation for field
-// using fari.ReflectHorizontal, fari.ReflectVertical, fari.AlignHorizontalToMain,
-// and fari.AlignVerticalToMain without cross-axis leakage.
+// using viewpointw5 reflection/alignment rules without cross-axis leakage.
 func ConstructRival(
 	field spec.EstimateField,
 	primVal, altVal string,
 	primFrame, altFrame fari.CoordinateFrame,
 ) RivalExplanation {
+	codec := newFieldValueCodec(field)
+	pID := codec.intern(primVal)
+	aID := codec.intern(altVal)
+	aAxisValid := true
+	if field == spec.FieldHorizontal {
+		aAxisValid = fari.IsValidHorizontal(altVal)
+	} else if field == spec.FieldVertical {
+		aAxisValid = fari.IsValidVertical(altVal)
+	}
+	dec, err := viewpointw5.TryConstructRival(
+		encodeFieldCode(field),
+		pID,
+		aID,
+		aAxisValid,
+		encodeFrameCode(primFrame),
+		encodeFrameCode(altFrame),
+		isOppositeAction(primVal, altVal),
+	)
+	if err != nil {
+		panic(err)
+	}
 	rev := RivalExplanation{
-		Field:          field,
-		PrimaryValue:   primVal,
-		AlternateValue: altVal,
-		PrimaryFrame:   primFrame,
-		AlternateFrame: altFrame,
+		Kind:                  decodeRivalKind(dec.Kind),
+		Field:                 field,
+		PrimaryValue:          primVal,
+		AlternateValue:        altVal,
+		PrimaryFrame:          primFrame,
+		AlternateFrame:        altFrame,
+		ExplicitFrameMetadata: dec.ExplicitFrameMeta,
+		Outcome:               decodeRivalOutcome(dec.Outcome),
+		ReasonCode:            decodeChallengeReason(dec.ReasonCode),
 	}
-
-	switch field {
-	case spec.FieldHorizontal, spec.FieldVertical:
-		return constructSpatialRival(rev, field, primVal, altVal, primFrame, altFrame)
-
-	case spec.FieldObject:
-		rev.Kind = RivalReferentShift
-		rev.DiscriminatingTest = "check tracked subject and object identity across estimates and observation lineage"
-		if primVal != spec.Unknown && altVal != spec.Unknown && primVal != altVal {
-			rev.Outcome = RivalFailedClosed
-			rev.ReasonCode = spec.ReasonReferentShift
-		} else {
-			rev.Outcome = RivalConfirmed
-		}
-		return rev
-
-	case spec.FieldAction:
-		rev.Kind = RivalReversedOrder
-		rev.DiscriminatingTest = "check explicit temporal/causal order metadata across turns, AcquisitionTime, and TransformLineage"
-		if isOppositeAction(primVal, altVal) {
-			rev.Outcome = RivalUnresolved
-			rev.ReasonCode = spec.ReasonUnresolvedRival
-		} else if primVal != spec.Unknown && altVal != spec.Unknown && primVal != altVal {
-			rev.Outcome = RivalUnresolved
-			rev.ReasonCode = spec.ReasonUnresolvedRival
-		} else {
-			rev.Outcome = RivalConfirmed
-		}
-		return rev
-
-	default:
-		rev.Kind = RivalFrameAmbiguity
-		rev.DiscriminatingTest = "non-spatial attribute invariant under coordinate frame reflection"
-		if primVal != spec.Unknown && altVal != spec.Unknown && primVal != altVal {
-			rev.Outcome = RivalUnresolved
-			rev.ReasonCode = spec.ReasonUnresolvedRival
-		} else {
-			rev.Outcome = RivalConfirmed
-		}
-		return rev
-	}
-}
-
-func constructSpatialRival(
-	rev RivalExplanation,
-	field spec.EstimateField,
-	primVal, altVal string,
-	primFrame, altFrame fari.CoordinateFrame,
-) RivalExplanation {
-	rev.Kind = rivalKindForFrame(field, altFrame)
-	alignFn := fari.AlignHorizontalToMain
-	reflectFn := fari.ReflectHorizontal
-	validAxisFn := fari.IsValidHorizontal
-	mirrored := altFrame.IsMirroredHorizontal()
-	if field == spec.FieldVertical {
-		alignFn = fari.AlignVerticalToMain
-		reflectFn = fari.ReflectVertical
-		validAxisFn = fari.IsValidVertical
-		mirrored = altFrame.IsMirroredVertical()
-	}
-
-	if altFrame.Valid() && altFrame != fari.FrameUnknown {
-		rev.TransformedAltValue = alignFn(altFrame, altVal)
-		rev.ExplicitFrameMetadata = mirrored
+	if field == spec.FieldHorizontal || field == spec.FieldVertical {
+		rev.TransformedAltValue = codec.decodeOrUnknown(dec.TransformedAltId)
+		rev.DiscriminatingTest = fmt.Sprintf("check %s CoordinateFrame + TransformLineage mirror metadata and independent physical root", field)
 	} else {
-		rev.TransformedAltValue = spec.Unknown
-	}
-	if !rev.ExplicitFrameMetadata && validAxisFn(altVal) && altVal != spec.Unknown {
-		cfRefl := reflectFn(altVal)
-		if primVal != spec.Unknown && cfRefl == primVal {
-			rev.TransformedAltValue = cfRefl
-		}
-	}
-	rev.DiscriminatingTest = fmt.Sprintf("check %s CoordinateFrame + TransformLineage mirror metadata and independent physical root", field)
-
-	if primFrame == fari.FrameUnknown || altFrame == fari.FrameUnknown {
-		rev.Kind = RivalFrameAmbiguity
-		rev.Outcome = RivalFailedClosed
-		rev.ReasonCode = spec.ReasonRivalExplanation
-		return rev
-	}
-	if rev.ExplicitFrameMetadata && rev.TransformedAltValue != spec.Unknown && (primVal == spec.Unknown || rev.TransformedAltValue == primVal) {
-		rev.Outcome = RivalReconciled
-		rev.ReasonCode = spec.ReasonMirroredFrame
-	} else if !rev.ExplicitFrameMetadata && primVal != spec.Unknown && altVal != spec.Unknown && primVal == altVal {
-		rev.Outcome = RivalConfirmed
-		rev.ReasonCode = ""
-	} else if primVal != spec.Unknown && altVal != spec.Unknown && rev.TransformedAltValue != primVal {
-		rev.Outcome = RivalUnresolved
-		rev.ReasonCode = spec.ReasonUnresolvedRival
-	} else {
-		rev.Outcome = RivalFailedClosed
-		rev.ReasonCode = spec.ReasonRivalExplanation
+		rev.DiscriminatingTest = nonSpatialDiscriminatingTest(field)
 	}
 	return rev
 }
 
 type referentShiftFinding struct {
-	detected    bool
-	field       spec.EstimateField
-	proposed    string
-	rival       string
-	suppRefs    []string
-	confRefs    []string
-	detail      string
+	detected bool
+	field    spec.EstimateField
+	proposed string
+	rival    string
+	suppRefs []string
+	confRefs []string
+	detail   string
 }
 
 func matchesActiveRevision(revID string, activePrim, activeAlt *spec.Estimate) bool {
@@ -416,17 +353,17 @@ func checkObservationSubjects(obsSubjects map[string]string, activePrim, activeA
 }
 
 type orderFinding struct {
-	detected      bool
-	explicitMeta  bool
-	independent   bool
-	sharedOrigin  bool
-	field         spec.EstimateField
-	reason        spec.ChallengeReason
-	proposed      string
-	rival         string
-	suppRefs      []string
-	confRefs      []string
-	detail        string
+	detected     bool
+	explicitMeta bool
+	independent  bool
+	sharedOrigin bool
+	field        spec.EstimateField
+	reason       spec.ChallengeReason
+	proposed     string
+	rival        string
+	suppRefs     []string
+	confRefs     []string
+	detail       string
 }
 
 func detectOrderReversal(
@@ -436,7 +373,7 @@ func detectOrderReversal(
 	pRefs, aRefs refAssessment,
 	independent, sharedOrigin bool,
 	targetFields []spec.EstimateField,
-) orderFinding {
+) (orderFinding, error) {
 	pickOrderField := func(preferred spec.EstimateField) spec.EstimateField {
 		if preferred.Valid() && hasField(targetFields, preferred) {
 			return preferred
@@ -455,30 +392,97 @@ func detectOrderReversal(
 	knownPrimRefs := knownPresentRefs(tr, activePrim)
 	knownAltRefs := knownPresentRefs(tr, activeAlt)
 
-	// 1. Explicit TransformLineage order reversal or parent-child causal timestamp inversion.
-	if pRefs.orderReversed || aRefs.orderReversed {
-		if sharedOrigin || (activePrim != nil && len(activePrim.SourceRefs) > 0 && !pRefs.frameValid) || (activeAlt != nil && !aRefs.frameValid) {
-			conf := sortedUniqueStrings(append(slicesClone(aRefs.knownBadRefs), knownAltRefs...))
-			if len(conf) == 0 {
-				conf = knownPrimRefs
+	var primInvPrior, altInvPrior spec.Estimate
+	hasPrimPriorInv, hasAltPriorInv := false, false
+	if activePrim != nil && pRefs.frameValid && len(pRefs.usableRefs) > 0 {
+		primMinAcq, okPrimAcq := minObsAcqTime(tr, pRefs.usableRefs)
+		for _, prior := range in.PriorPrimary {
+			if prior.Status == spec.StatusRetracted || (prior.Role != "" && prior.Role != spec.RolePrimary) || prior.Turn >= activePrim.Turn {
+				continue
 			}
-			return orderFinding{
-				detected:     true,
-				explicitMeta: pRefs.explicitOrder || aRefs.explicitOrder,
-				independent:  independent,
-				sharedOrigin: sharedOrigin,
-				field:        pickOrderField(spec.FieldAction),
-				reason:       spec.ReasonRivalExplanation,
-				confRefs:     conf,
-				detail:       "order-reversal metadata without verified independent usable lineage; failing closed",
+			priorMaxAcq, okPriorAcq := maxObsAcqTime(tr, prior.SourceRefs)
+			if prior.EventTime > activePrim.EventTime || (okPriorAcq && okPrimAcq && priorMaxAcq > primMinAcq) {
+				primInvPrior = prior
+				hasPrimPriorInv = true
+				break
 			}
 		}
+	}
+	if activeAlt != nil && aRefs.frameValid && len(aRefs.usableRefs) > 0 {
+		altMinAcq, okAltAcq := minObsAcqTime(tr, aRefs.usableRefs)
+		for _, prior := range in.PriorAlternate {
+			if prior.Status == spec.StatusRetracted || (prior.Role != "" && prior.Role != spec.RoleAlternate) || prior.Turn >= activeAlt.Turn {
+				continue
+			}
+			priorMaxAcq, okPriorAcq := maxObsAcqTime(tr, prior.SourceRefs)
+			if prior.EventTime > activeAlt.EventTime || (okPriorAcq && okAltAcq && priorMaxAcq > altMinAcq) {
+				altInvPrior = prior
+				hasAltPriorInv = true
+				break
+			}
+		}
+	}
 
-		// Verified usable refs with explicit order reversal metadata.
+	var pMaxT, aMaxT int64
+	timeSkew, oppositeAct, trajReversed := false, false, false
+	var trajField spec.EstimateField
+	if activePrim != nil && activeAlt != nil && pRefs.frameValid && aRefs.frameValid {
+		pMinT, pMT, pHasT := obsTimeSpan(tr, pRefs.usableRefs)
+		aMinT, aMT, aHasT := obsTimeSpan(tr, aRefs.usableRefs)
+		pMaxT, aMaxT = pMT, aMT
+		pObsTurn := maxObsTurn(tr, pRefs.usableRefs)
+		aObsTurn := maxObsTurn(tr, aRefs.usableRefs)
+		timeSkew = (pHasT && aHasT && pMinT != aMinT) || (pObsTurn > 0 && aObsTurn > 0 && pObsTurn != aObsTurn)
+		oppositeAct = isOppositeAction(activePrim.Action, activeAlt.Action)
+		trajReversed, trajField = hasTrajectoryReversal(in.PriorPrimary, in.PriorAlternate, activePrim, activeAlt, pRefs, aRefs)
+	}
+
+	dec, err := viewpointw5.TryClassifyOrderReversal(viewpointw5.OrderReversalInput{
+		POrderReversed:  pRefs.orderReversed,
+		AOrderReversed:  aRefs.orderReversed,
+		PExplicitOrder:  pRefs.explicitOrder,
+		AExplicitOrder:  aRefs.explicitOrder,
+		HasPrim:         activePrim != nil,
+		PrimHasRefs:     activePrim != nil && len(activePrim.SourceRefs) > 0,
+		PFrameValid:     pRefs.frameValid,
+		HasAlt:          activeAlt != nil,
+		AFrameValid:     aRefs.frameValid,
+		Independent:     independent,
+		SharedOrigin:    sharedOrigin,
+		OppositeAction:  oppositeAct,
+		TrajReversed:    trajReversed,
+		TimeSkew:        timeSkew,
+		HasPrimPriorInv: hasPrimPriorInv,
+		HasAltPriorInv:  hasAltPriorInv,
+	})
+	if err != nil {
+		return orderFinding{}, fmt.Errorf("%w: %v", ErrInvalidInput, err)
+	}
+	if !dec.Detected {
+		return orderFinding{}, nil
+	}
+
+	out := orderFinding{
+		detected:     true,
+		explicitMeta: dec.ExplicitMeta,
+		independent:  dec.Independent,
+		sharedOrigin: dec.SharedOrigin,
+		reason:       decodeChallengeReason(dec.ReasonCode),
+	}
+
+	switch dec.Tier {
+	case 1:
+		conf := sortedUniqueStrings(append(slicesClone(aRefs.knownBadRefs), knownAltRefs...))
+		if len(conf) == 0 {
+			conf = knownPrimRefs
+		}
+		out.field = pickOrderField(spec.FieldAction)
+		out.confRefs = conf
+		out.detail = "order-reversal metadata without verified independent usable lineage; failing closed"
+	case 2:
 		field := pickOrderField(spec.FieldAction)
 		var prop, riv string
 		if activePrim != nil && activeAlt != nil {
-			// Select field where Primary and Alternate exhibit temporal/directional opposition.
 			if isOppositeAction(activePrim.Action, activeAlt.Action) && hasField(targetFields, spec.FieldAction) {
 				field = spec.FieldAction
 				prop, riv = pickOrderValues(field, activePrim, activeAlt, pRefs, aRefs)
@@ -496,173 +500,68 @@ func detectOrderReversal(
 			supp = nonNilStrings(pRefs.usableRefs)
 			conf = []string{}
 		}
-		return orderFinding{
-			detected:     true,
-			explicitMeta: true,
-			independent:  independent || activeAlt == nil,
-			field:        field,
-			reason:       spec.ReasonReversedOrder,
-			proposed:     prop,
-			rival:        riv,
-			suppRefs:     supp,
-			confRefs:     conf,
-			detail:       "verified reversed causal/temporal order via TransformLineage or parent-child acquisition timestamps",
-		}
-	}
-
-	// 2. PriorPrimary / PriorAlternate EventTime or AcquisitionTime inversion across turns.
-	if activePrim != nil && pRefs.frameValid && len(pRefs.usableRefs) > 0 {
-		primMinAcq, okPrimAcq := minObsAcqTime(tr, pRefs.usableRefs)
-		for _, prior := range in.PriorPrimary {
-			if prior.Status == spec.StatusRetracted {
-				continue
-			}
-			if prior.Role != "" && prior.Role != spec.RolePrimary {
-				continue
-			}
-			if prior.Turn >= activePrim.Turn {
-				continue
-			}
-			priorMaxAcq, okPriorAcq := maxObsAcqTime(tr, prior.SourceRefs)
-			if prior.EventTime > activePrim.EventTime || (okPriorAcq && okPrimAcq && priorMaxAcq > primMinAcq) {
-				field := pickChangedField(prior, *activePrim, targetFields)
-				return orderFinding{
-					detected:     true,
-					explicitMeta: true,
-					independent:  true,
-					field:        field,
-					reason:       spec.ReasonReversedOrder,
-					suppRefs:     nonNilStrings(pRefs.usableRefs),
-					confRefs:     subtractRefs(knownPresentRefs(tr, &prior), pRefs.usableRefs),
-					detail:       fmt.Sprintf("temporal order inversion: prior primary turn %d precedes turn %d with later timestamp", prior.Turn, activePrim.Turn),
-				}
+		out.field, out.proposed, out.rival, out.suppRefs, out.confRefs = field, prop, riv, supp, conf
+		out.detail = "verified reversed causal/temporal order via TransformLineage or parent-child acquisition timestamps"
+	case 3:
+		out.field = pickChangedField(primInvPrior, *activePrim, targetFields)
+		out.suppRefs = nonNilStrings(pRefs.usableRefs)
+		out.confRefs = subtractRefs(knownPresentRefs(tr, &primInvPrior), pRefs.usableRefs)
+		out.detail = fmt.Sprintf("temporal order inversion: prior primary turn %d precedes turn %d with later timestamp", primInvPrior.Turn, activePrim.Turn)
+	case 4:
+		out.field = pickChangedField(altInvPrior, *activeAlt, targetFields)
+		out.confRefs = nonNilStrings(aRefs.usableRefs)
+		out.detail = fmt.Sprintf("temporal order inversion on alternate turn %d without verified independent lineage; failing closed", altInvPrior.Turn)
+	case 5:
+		field := pickChangedField(altInvPrior, *activeAlt, targetFields)
+		var prop, riv string
+		if activePrim != nil {
+			pVal := alignAxisForComparison(pRefs.frame, field, estimateFieldValue(*activePrim, field))
+			aVal := alignAxisForComparison(aRefs.frame, field, estimateFieldValue(*activeAlt, field))
+			if isKnownValidSceneField(field, pVal) && isKnownValidSceneField(field, aVal) && pVal != aVal {
+				prop, riv = pVal, aVal
 			}
 		}
-	}
-	if activeAlt != nil && aRefs.frameValid && len(aRefs.usableRefs) > 0 {
-		altMinAcq, okAltAcq := minObsAcqTime(tr, aRefs.usableRefs)
-		for _, prior := range in.PriorAlternate {
-			if prior.Status == spec.StatusRetracted {
-				continue
-			}
-			if prior.Role != "" && prior.Role != spec.RoleAlternate {
-				continue
-			}
-			if prior.Turn >= activeAlt.Turn {
-				continue
-			}
-			priorMaxAcq, okPriorAcq := maxObsAcqTime(tr, prior.SourceRefs)
-			if prior.EventTime > activeAlt.EventTime || (okPriorAcq && okAltAcq && priorMaxAcq > altMinAcq) {
-				field := pickChangedField(prior, *activeAlt, targetFields)
-				if sharedOrigin || (activePrim != nil && len(activePrim.SourceRefs) > 0 && !pRefs.frameValid) {
-					return orderFinding{
-						detected:     true,
-						explicitMeta: true,
-						independent:  independent,
-						sharedOrigin: sharedOrigin,
-						field:        field,
-						reason:       spec.ReasonRivalExplanation,
-						confRefs:     nonNilStrings(aRefs.usableRefs),
-						detail:       fmt.Sprintf("temporal order inversion on alternate turn %d without verified independent lineage; failing closed", prior.Turn),
-					}
-				}
-				var prop, riv string
-				if activePrim != nil {
-					pVal := alignAxisForComparison(pRefs.frame, field, estimateFieldValue(*activePrim, field))
-					aVal := alignAxisForComparison(aRefs.frame, field, estimateFieldValue(*activeAlt, field))
-					if isKnownValidSceneField(field, pVal) && isKnownValidSceneField(field, aVal) && pVal != aVal {
-						prop = pVal
-						riv = aVal
-					}
-				}
-				return orderFinding{
-					detected:     true,
-					explicitMeta: true,
-					independent:  independent || activePrim == nil,
-					field:        field,
-					reason:       spec.ReasonReversedOrder,
-					proposed:     prop,
-					rival:        riv,
-					suppRefs:     nonNilStrings(aRefs.usableRefs),
-					confRefs:     subtractRefs(knownPresentRefs(tr, &prior), aRefs.usableRefs),
-					detail:       fmt.Sprintf("temporal order inversion: prior alternate turn %d precedes turn %d with later timestamp", prior.Turn, activeAlt.Turn),
-				}
-			}
+		out.field, out.proposed, out.rival = field, prop, riv
+		out.suppRefs = nonNilStrings(aRefs.usableRefs)
+		out.confRefs = subtractRefs(knownPresentRefs(tr, &altInvPrior), aRefs.usableRefs)
+		out.detail = fmt.Sprintf("temporal order inversion: prior alternate turn %d precedes turn %d with later timestamp", altInvPrior.Turn, activeAlt.Turn)
+	case 6:
+		targetField := pickOrderField(spec.FieldAction)
+		if !oppositeAct && trajReversed {
+			targetField = pickOrderField(trajField)
 		}
-	}
-
-	// 3. Same-turn Primary vs Alternate with shifted AcquisitionTime / obs.Turn on changing field.
-	if activePrim != nil && activeAlt != nil && pRefs.frameValid && aRefs.frameValid {
-		pMinT, pMaxT, pHasT := obsTimeSpan(tr, pRefs.usableRefs)
-		aMinT, aMaxT, aHasT := obsTimeSpan(tr, aRefs.usableRefs)
-		pObsTurn := maxObsTurn(tr, pRefs.usableRefs)
-		aObsTurn := maxObsTurn(tr, aRefs.usableRefs)
-		timeSkew := (pHasT && aHasT && pMinT != aMinT) || (pObsTurn > 0 && aObsTurn > 0 && pObsTurn != aObsTurn)
-
-		// Check directional opposition on Action (raised/lowered, open/closed) or spatial trajectory across prior turns.
-		oppositeAct := isOppositeAction(activePrim.Action, activeAlt.Action)
-		trajReversed, trajField := hasTrajectoryReversal(in.PriorPrimary, in.PriorAlternate, activePrim, activeAlt, pRefs, aRefs)
-
-		if oppositeAct || trajReversed {
-			targetField := pickOrderField(spec.FieldAction)
-			if !oppositeAct && trajReversed {
-				targetField = pickOrderField(trajField)
-			}
-			if sharedOrigin {
-				return orderFinding{
-					detected:     true,
-					explicitMeta: timeSkew,
-					sharedOrigin: true,
-					field:        targetField,
-					reason:       spec.ReasonRivalExplanation,
-					confRefs:     knownAltRefs,
-					detail:       "directional/order opposition on shared-origin observations; failing closed",
-				}
-			}
-			if timeSkew && independent {
-				prop, riv := pickOrderValues(targetField, activePrim, activeAlt, pRefs, aRefs)
-				supp := nonNilStrings(aRefs.usableRefs)
-				conf := subtractRefs(pRefs.usableRefs, supp)
-				return orderFinding{
-					detected:     true,
-					explicitMeta: true,
-					independent:  true,
-					field:        targetField,
-					reason:       spec.ReasonReversedOrder,
-					proposed:     prop,
-					rival:        riv,
-					suppRefs:     supp,
-					confRefs:     conf,
-					detail:       fmt.Sprintf("asynchronous acquisition times/turns (%d vs %d) explain reversed transition", pMaxT, aMaxT),
-				}
-			}
-			// Synchronized without explicit order metadata: fail closed as unresolved rival.
-			supp := nonNilStrings(aRefs.usableRefs)
-			conf := subtractRefs(pRefs.usableRefs, supp)
-			prop := estimateFieldValue(*activeAlt, targetField)
-			riv := estimateFieldValue(*activePrim, targetField)
-			if targetField == spec.FieldHorizontal || targetField == spec.FieldVertical {
-				prop = alignAxisForComparison(aRefs.frame, targetField, prop)
-			}
-			if !isKnownValidSceneField(targetField, prop) || !isKnownValidSceneField(targetField, riv) || prop == riv {
-				prop, riv = "", ""
-			}
-			return orderFinding{
-				detected:     true,
-				explicitMeta: false,
-				independent:  independent,
-				field:        targetField,
-				reason:       spec.ReasonUnresolvedRival,
-				proposed:     prop,
-				rival:        riv,
-				suppRefs:     supp,
-				confRefs:     conf,
-				detail:       "synchronized directional/trajectory reversal without discriminating temporal metadata; failing closed",
-			}
+		out.field = targetField
+		out.confRefs = knownAltRefs
+		out.detail = "directional/order opposition on shared-origin observations; failing closed"
+	case 7:
+		targetField := pickOrderField(spec.FieldAction)
+		if !oppositeAct && trajReversed {
+			targetField = pickOrderField(trajField)
 		}
+		prop, riv := pickOrderValues(targetField, activePrim, activeAlt, pRefs, aRefs)
+		supp := nonNilStrings(aRefs.usableRefs)
+		out.field, out.proposed, out.rival, out.suppRefs = targetField, prop, riv, supp
+		out.confRefs = subtractRefs(pRefs.usableRefs, supp)
+		out.detail = fmt.Sprintf("asynchronous acquisition times/turns (%d vs %d) explain reversed transition", pMaxT, aMaxT)
+	case 8:
+		targetField := pickOrderField(spec.FieldAction)
+		if !oppositeAct && trajReversed {
+			targetField = pickOrderField(trajField)
+		}
+		supp := nonNilStrings(aRefs.usableRefs)
+		prop := estimateFieldValue(*activeAlt, targetField)
+		riv := estimateFieldValue(*activePrim, targetField)
+		if targetField == spec.FieldHorizontal || targetField == spec.FieldVertical {
+			prop = alignAxisForComparison(aRefs.frame, targetField, prop)
+		}
+		if !isKnownValidSceneField(targetField, prop) || !isKnownValidSceneField(targetField, riv) || prop == riv {
+			prop, riv = "", ""
+		}
+		out.field, out.proposed, out.rival, out.suppRefs = targetField, prop, riv, supp
+		out.confRefs = subtractRefs(pRefs.usableRefs, supp)
+		out.detail = "synchronized directional/trajectory reversal without discriminating temporal metadata; failing closed"
 	}
-
-	return orderFinding{}
+	return out, nil
 }
 
 func hasTrajectoryReversal(priorPrimary, priorAlternate []spec.Estimate, prim, alt *spec.Estimate, pRefs, aRefs refAssessment) (bool, spec.EstimateField) {

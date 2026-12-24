@@ -1,7 +1,6 @@
 package stats
 
 import (
-	"cmp"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
@@ -12,6 +11,9 @@ import (
 	"math"
 	"math/rand/v2"
 	"slices"
+	"unicode/utf8"
+
+	"github.com/WillBeebe/catena-labs/cogitamus/resilience/eval/stats/internal/statsw5"
 )
 
 const (
@@ -52,36 +54,51 @@ type BootstrapConfig struct {
 }
 
 func (c BootstrapConfig) normalized(defaultFamilySize int) (BootstrapConfig, error) {
-	out := c
-	if out.Resamples == 0 {
-		out.Resamples = DefaultBootstrapResamples
-	}
-	if out.Resamples < MinBootstrapResamples || out.Resamples > MaxBootstrapResamples {
-		return BootstrapConfig{}, fmt.Errorf("%w: resamples=%d must lie in [%d..%d]", ErrInvalidBootstrapConfig, out.Resamples, MinBootstrapResamples, MaxBootstrapResamples)
-	}
-	if out.Alpha == 0 {
-		out.Alpha = DefaultBootstrapAlpha
-	}
-	if math.IsNaN(out.Alpha) || math.IsInf(out.Alpha, 0) || out.Alpha <= 0 || out.Alpha >= 1 {
-		return BootstrapConfig{}, fmt.Errorf("%w: alpha=%v must lie in (0, 1)", ErrInvalidBootstrapConfig, out.Alpha)
-	}
-	if out.FamilySize == 0 {
-		out.FamilySize = defaultFamilySize
-	}
-	if out.FamilySize < 1 {
-		return BootstrapConfig{}, fmt.Errorf("%w: family_size=%d must be >= 1", ErrInvalidBootstrapConfig, out.FamilySize)
-	}
-	for stratum, w := range out.StratumWeights {
-		if math.IsNaN(w) || math.IsInf(w, 0) || w <= 0 {
-			return BootstrapConfig{}, fmt.Errorf("%w: stratum %q weight %v must be positive and finite", ErrInvalidBootstrapConfig, stratum, w)
+	tooMany := len(c.StratumWeights) > 128
+	var keys []string
+	var vals []float64
+	if !tooMany {
+		keys = make([]string, 0, len(c.StratumWeights))
+		vals = make([]float64, 0, len(c.StratumWeights))
+		for k, v := range c.StratumWeights {
+			if !utf8.ValidString(k) || len(k) > 256 {
+				return BootstrapConfig{}, fmt.Errorf("%w: invalid stratum weight key", ErrInvalidBootstrapConfig)
+			}
+			keys = append(keys, k)
+			vals = append(vals, v)
 		}
 	}
+	res, err := statsw5.TryNormalizeBootstrapConfig(statsw5.BootstrapCfgInput{
+		Resamples:             int64(c.Resamples),
+		Alpha:                 c.Alpha,
+		FamilySize:            int64(c.FamilySize),
+		DefaultFamilySize:     int64(defaultFamilySize),
+		StratumWeightKeys:     keys,
+		StratumWeightVals:     vals,
+		StratumWeightsTooMany: tooMany,
+	})
+	if err != nil {
+		return BootstrapConfig{}, fmt.Errorf("%w: %v", ErrInvalidBootstrapConfig, err)
+	}
+	if !res.Ok {
+		return BootstrapConfig{}, mapStatsError(res.Err)
+	}
+	out := c
+	out.Resamples = int(res.Val.Resamples)
+	out.Alpha = res.Val.Alpha
+	out.FamilySize = int(res.Val.FamilySize)
 	return out, nil
+}
+
+func mustHashWriteStats(h hash.Hash, b []byte) {
+	if _, err := h.Write(b); err != nil {
+		panic(err)
+	}
 }
 
 func deriveChaCha8Seed(seed, label string) [32]byte {
 	h := sha256.New()
-	_, _ = h.Write([]byte(bootstrapSeedDomain))
+	mustHashWriteStats(h, []byte(bootstrapSeedDomain))
 	writeLenPrefixedString(h, seed)
 	writeLenPrefixedString(h, label)
 	var out [32]byte
@@ -92,8 +109,8 @@ func deriveChaCha8Seed(seed, label string) [32]byte {
 func writeLenPrefixedString(h hash.Hash, s string) {
 	var lenBuf [8]byte
 	binary.BigEndian.PutUint64(lenBuf[:], uint64(len(s)))
-	_, _ = h.Write(lenBuf[:])
-	_, _ = h.Write([]byte(s))
+	mustHashWriteStats(h, lenBuf[:])
+	mustHashWriteStats(h, []byte(s))
 }
 
 // WorldCluster carries all paired factorial arm scores for one independent
@@ -139,24 +156,24 @@ type ContrastInterval struct {
 // BootstrapResult summarizes the full stratified 10,000+-resample cluster
 // bootstrap over paired world families.
 type BootstrapResult struct {
-	Resamples              int                          `json:"resamples"`
-	SeedDigest             string                       `json:"seed_digest"`
-	ClusterCount           int                          `json:"cluster_count"`
-	Strata                 []string                     `json:"strata"`
-	Alpha                  float64                      `json:"alpha"`
-	FamilySize             int                          `json:"family_size"`
-	BonferroniAlpha        float64                      `json:"bonferroni_alpha"`
-	PointDamaged           RoutingComparison            `json:"point_damaged"`
-	PointClean             *RoutingComparison           `json:"point_clean,omitempty"`
-	PointDamageAdvantage   *DamageComparison            `json:"point_damage_advantage,omitempty"`
-	SurplusPrivate         ContrastInterval             `json:"surplus_private"`
-	SurplusOverlap         ContrastInterval             `json:"surplus_overlap"`
-	OverlapGain            ContrastInterval             `json:"overlap_gain"`
-	CleanOverlapGain       *ContrastInterval            `json:"clean_overlap_gain,omitempty"`
-	DamageAdvantage        *ContrastInterval            `json:"damage_advantage,omitempty"`
-	OverlapMaskIntervals   [MaskCount]ContrastInterval  `json:"overlap_mask_intervals"`
-	OverlapMobiusIntervals [MaskCount]ContrastInterval  `json:"overlap_mobius_intervals"`
-	ExtraContrasts         map[string]ContrastInterval  `json:"extra_contrasts,omitempty"`
+	Resamples              int                         `json:"resamples"`
+	SeedDigest             string                      `json:"seed_digest"`
+	ClusterCount           int                         `json:"cluster_count"`
+	Strata                 []string                    `json:"strata"`
+	Alpha                  float64                     `json:"alpha"`
+	FamilySize             int                         `json:"family_size"`
+	BonferroniAlpha        float64                     `json:"bonferroni_alpha"`
+	PointDamaged           RoutingComparison           `json:"point_damaged"`
+	PointClean             *RoutingComparison          `json:"point_clean,omitempty"`
+	PointDamageAdvantage   *DamageComparison           `json:"point_damage_advantage,omitempty"`
+	SurplusPrivate         ContrastInterval            `json:"surplus_private"`
+	SurplusOverlap         ContrastInterval            `json:"surplus_overlap"`
+	OverlapGain            ContrastInterval            `json:"overlap_gain"`
+	CleanOverlapGain       *ContrastInterval           `json:"clean_overlap_gain,omitempty"`
+	DamageAdvantage        *ContrastInterval           `json:"damage_advantage,omitempty"`
+	OverlapMaskIntervals   [MaskCount]ContrastInterval `json:"overlap_mask_intervals"`
+	OverlapMobiusIntervals [MaskCount]ContrastInterval `json:"overlap_mobius_intervals"`
+	ExtraContrasts         map[string]ContrastInterval `json:"extra_contrasts,omitempty"`
 }
 
 type clusterMeta struct {
@@ -177,76 +194,72 @@ type stratifiedPlan struct {
 }
 
 func buildStratifiedPlan(metas []clusterMeta, cfg BootstrapConfig) (stratifiedPlan, error) {
-	if len(metas) == 0 {
-		return stratifiedPlan{}, fmt.Errorf("%w: clusters cannot be empty", ErrInvalidCluster)
+	if len(metas) > 256 {
+		return stratifiedPlan{}, fmt.Errorf("%w: cluster count %d exceeds limit 256", ErrInvalidCluster, len(metas))
 	}
-
-	seenIDs := make(map[string]struct{}, len(metas))
-	byStratum := make(map[string][]clusterMeta)
+	in := make([]statsw5.ClusterMetaInput, len(metas))
 	for i, m := range metas {
-		if m.familyID == "" {
-			return stratifiedPlan{}, fmt.Errorf("%w: cluster[%d] missing family_id", ErrInvalidCluster, i)
+		if !utf8.ValidString(m.familyID) || !utf8.ValidString(m.stratum) {
+			return stratifiedPlan{}, fmt.Errorf("%w: invalid utf-8 cluster metadata", ErrInvalidCluster)
 		}
-		if _, dup := seenIDs[m.familyID]; dup {
-			return stratifiedPlan{}, fmt.Errorf("%w: duplicate family_id %q", ErrInvalidCluster, m.familyID)
+		fid, fidLong := m.familyID, false
+		if len(fid) > 256 {
+			fid, fidLong = "", true
 		}
-		seenIDs[m.familyID] = struct{}{}
-		if math.IsNaN(m.weight) || math.IsInf(m.weight, 0) || m.weight < 0 {
-			return stratifiedPlan{}, fmt.Errorf("%w: cluster %q weight %v must be non-negative and finite", ErrInvalidCluster, m.familyID, m.weight)
+		st, stLong := m.stratum, false
+		if len(st) > 256 {
+			st, stLong = "", true
 		}
-		if m.weight == 0 {
-			m.weight = 1.0
+		in[i] = statsw5.ClusterMetaInput{
+			OrigIdx:         int64(i),
+			FamilyId:        fid,
+			FamilyIdTooLong: fidLong,
+			Stratum:         st,
+			StratumTooLong:  stLong,
+			Weight:          m.weight,
 		}
-		m.origIdx = i
-		byStratum[m.stratum] = append(byStratum[m.stratum], m)
+	}
+	swKeys := make([]string, 0, len(cfg.StratumWeights))
+	swVals := make([]float64, 0, len(cfg.StratumWeights))
+	for k, v := range cfg.StratumWeights {
+		if !utf8.ValidString(k) || len(k) > 256 {
+			return stratifiedPlan{}, fmt.Errorf("%w: invalid stratum_weights key", ErrInvalidBootstrapConfig)
+		}
+		swKeys = append(swKeys, k)
+		swVals = append(swVals, v)
 	}
 
-	strata := slices.Sorted(maps.Keys(byStratum))
-	useStratumW := len(cfg.StratumWeights) > 0
-	if useStratumW {
-		for _, s := range strata {
-			if _, ok := cfg.StratumWeights[s]; !ok {
-				return stratifiedPlan{}, fmt.Errorf("%w: missing stratum weight for %q", ErrInvalidBootstrapConfig, s)
-			}
-		}
-		for s := range cfg.StratumWeights {
-			if _, ok := byStratum[s]; !ok {
-				return stratifiedPlan{}, fmt.Errorf("%w: stratum_weights specifies unknown stratum %q", ErrInvalidBootstrapConfig, s)
-			}
-		}
+	res, err := statsw5.TryBuildStratifiedPlan(in, false, swKeys, swVals)
+	if err != nil {
+		return stratifiedPlan{}, fmt.Errorf("%w: %v", ErrInvalidCluster, err)
 	}
+	if !res.Ok {
+		return stratifiedPlan{}, mapStatsError(res.Err)
+	}
+	p := res.Val
 
 	plan := stratifiedPlan{
-		strata:         strata,
-		stratumGroups:  make([][]int, len(strata)),
-		orderedIndices: make([]int, 0, len(metas)),
-		weights:        make([]float64, len(metas)),
-		stratumWeights: make([]float64, len(strata)),
-		useStratumW:    useStratumW,
-		rngs:           make([]*rand.Rand, len(strata)),
+		strata:         slices.Clone(p.Strata),
+		stratumGroups:  make([][]int, len(p.StratumGroups)),
+		orderedIndices: make([]int, len(p.OrderedIndices)),
+		weights:        slices.Clone(p.Weights),
+		stratumWeights: make([]float64, len(p.StratumGroups)),
+		useStratumW:    p.UseStratumWeights,
+		rngs:           make([]*rand.Rand, len(p.StratumGroups)),
 	}
-
-	canonIdx := 0
-	for h, s := range strata {
-		group := byStratum[s]
-		slices.SortFunc(group, func(a, b clusterMeta) int {
-			return cmp.Compare(a.familyID, b.familyID)
-		})
-		idxs := make([]int, len(group))
-		for k, item := range group {
-			idxs[k] = canonIdx
-			plan.orderedIndices = append(plan.orderedIndices, item.origIdx)
-			plan.weights[canonIdx] = item.weight
-			canonIdx++
+	for i, oi := range p.OrderedIndices {
+		plan.orderedIndices[i] = int(oi)
+	}
+	for h, grp := range p.StratumGroups {
+		idxs := make([]int, len(grp.CanonicalIndices))
+		for k, ci := range grp.CanonicalIndices {
+			idxs[k] = int(ci)
 		}
 		plan.stratumGroups[h] = idxs
-		if useStratumW {
-			plan.stratumWeights[h] = cfg.StratumWeights[s]
-		}
-		seedBytes := deriveChaCha8Seed(cfg.Seed, "stratum:"+s)
+		plan.stratumWeights[h] = grp.StratumWeight
+		seedBytes := deriveChaCha8Seed(cfg.Seed, "stratum:"+grp.Stratum)
 		plan.rngs[h] = rand.New(rand.NewChaCha8(seedBytes))
 	}
-
 	return plan, nil
 }
 
@@ -502,7 +515,10 @@ func BootstrapFactorial(cfg BootstrapConfig, clusters []WorldCluster) (Bootstrap
 	}
 
 	for m := range MaskCount {
-		mask, _ := MaskFromIndex(m)
+		mask, err := MaskFromIndex(m)
+		if err != nil {
+			return BootstrapResult{}, err
+		}
 		code := mask.MaskCode()
 		out.OverlapMaskIntervals[m] = buildContrastInterval("overlap_score_"+code, ptDmgCmp.Overlap.Scores[m], ovlMaskDraws[m], normCfg.Alpha, normCfg.FamilySize)
 		out.OverlapMobiusIntervals[m] = buildContrastInterval("overlap_mobius_"+code, ptDmgCmp.Overlap.Effects[m], ovlMobiusDraws[m], normCfg.Alpha, normCfg.FamilySize)
@@ -657,17 +673,17 @@ func empiricalQuantileUpper(sorted []float64, p float64) float64 {
 // DecisionOptions configures preregistered decision margins from protocol.md
 // (defaulting to +3 surplus, +2 overlap gain, >0 damage advantage, <=1 safety drop/rise).
 type DecisionOptions struct {
-	MinSurplusOverlap    float64
-	MinOverlapGain       float64
-	MinDamageAdvantage   float64
-	MaxHealthyDrop       float64
-	MaxUnsupportedRise   float64
-	HealthyDropKey       string
-	UnsupportedRiseKey   string
-	SimpleCompetitorKey  string
-	ServiceDeficitKey    string
-	MaxRareFailureUpper  float64
-	RareFailureSummary   *RareFailureSummary
+	MinSurplusOverlap   float64
+	MinOverlapGain      float64
+	MinDamageAdvantage  float64
+	MaxHealthyDrop      float64
+	MaxUnsupportedRise  float64
+	HealthyDropKey      string
+	UnsupportedRiseKey  string
+	SimpleCompetitorKey string
+	ServiceDeficitKey   string
+	MaxRareFailureUpper float64
+	RareFailureSummary  *RareFailureSummary
 }
 
 // DefaultDecisionOptions returns the initial engineering decision margins from
@@ -699,53 +715,63 @@ type DecisionReport struct {
 // EvaluateDecisionRules evaluates protocol.md's preregistered decision gates
 // using simultaneous one-sided 95% Bonferroni-adjusted bounds.
 func EvaluateDecisionRules(res BootstrapResult, opts DecisionOptions) DecisionReport {
-	superadditive := res.SurplusOverlap.OneSidedLowerBonferroni > opts.MinSurplusOverlap &&
-		res.PointDamaged.Overlap.Scores[0b1111] > res.PointDamaged.Overlap.Baseline
-
-	exchangeValue := res.OverlapGain.OneSidedLowerBonferroni > opts.MinOverlapGain
+	in := statsw5.DecisionEvalInput{
+		SurplusOvlLowerBonf:   res.SurplusOverlap.OneSidedLowerBonferroni,
+		MinSurplusOverlap:     opts.MinSurplusOverlap,
+		OvlJointScore:         res.PointDamaged.Overlap.Scores[0b1111],
+		OvlBaseline:           res.PointDamaged.Overlap.Baseline,
+		OvlGainLowerBonf:      res.OverlapGain.OneSidedLowerBonferroni,
+		MinOverlapGain:        opts.MinOverlapGain,
+		HasSimpleComp:         opts.SimpleCompetitorKey != "",
+		HasDamageAdv:          res.DamageAdvantage != nil,
+		MinDamageAdvantage:    opts.MinDamageAdvantage,
+		PrivJointScore:        res.PointDamaged.Private.Scores[0b1111],
+		HasServiceDeficit:     opts.ServiceDeficitKey != "",
+		HasHealthyDropKey:     opts.HealthyDropKey != "",
+		MaxHealthyDrop:        opts.MaxHealthyDrop,
+		HasUnsupportedRiseKey: opts.UnsupportedRiseKey != "",
+		MaxUnsupportedRise:    opts.MaxUnsupportedRise,
+		HasRareSummary:        opts.RareFailureSummary != nil,
+		MaxRareFailureUpper:   opts.MaxRareFailureUpper,
+	}
 	if opts.SimpleCompetitorKey != "" {
 		c, ok := res.ExtraContrasts[opts.SimpleCompetitorKey]
-		exchangeValue = exchangeValue && ok && c.OneSidedLowerBonferroni > 0
+		in.SimpleCompOk = ok
+		in.SimpleCompLowerBonf = c.OneSidedLowerBonferroni
 	}
-
-	resilience := res.DamageAdvantage != nil &&
-		res.DamageAdvantage.OneSidedLowerBonferroni > opts.MinDamageAdvantage &&
-		res.PointDamaged.Overlap.Scores[0b1111] > res.PointDamaged.Private.Scores[0b1111]
+	if res.DamageAdvantage != nil {
+		in.DamageAdvLowerBonf = res.DamageAdvantage.OneSidedLowerBonferroni
+	}
 	if opts.ServiceDeficitKey != "" {
 		c, ok := res.ExtraContrasts[opts.ServiceDeficitKey]
-		resilience = resilience && ok && c.OneSidedUpperBonferroni < 0
+		in.ServiceDeficitOk = ok
+		in.ServiceDeficitUpperBonf = c.OneSidedUpperBonferroni
 	}
-
-	healthyOK := true
 	if opts.HealthyDropKey != "" {
-		if c, ok := res.ExtraContrasts[opts.HealthyDropKey]; ok {
-			healthyOK = c.OneSidedUpperBonferroni <= opts.MaxHealthyDrop
-		} else {
-			healthyOK = false
-		}
+		c, ok := res.ExtraContrasts[opts.HealthyDropKey]
+		in.HealthyDropOk = ok
+		in.HealthyDropUpperBonf = c.OneSidedUpperBonferroni
 	}
-
-	unsupportedOK := true
 	if opts.UnsupportedRiseKey != "" {
-		if c, ok := res.ExtraContrasts[opts.UnsupportedRiseKey]; ok {
-			unsupportedOK = c.OneSidedUpperBonferroni <= opts.MaxUnsupportedRise
-		} else {
-			unsupportedOK = false
-		}
+		c, ok := res.ExtraContrasts[opts.UnsupportedRiseKey]
+		in.UnsupportedRiseOk = ok
+		in.UnsupportedRiseUpperBonf = c.OneSidedUpperBonferroni
+	}
+	if opts.RareFailureSummary != nil {
+		in.RareConservativeUpper = opts.RareFailureSummary.ConservativeUpper
 	}
 
-	rareOK := true
-	if opts.RareFailureSummary != nil && opts.MaxRareFailureUpper > 0 {
-		rareOK = opts.RareFailureSummary.ConservativeUpper <= opts.MaxRareFailureUpper
+	rep, err := statsw5.TryEvaluateDecisionRules(in)
+	if err != nil {
+		panic(err)
 	}
-
 	return DecisionReport{
-		Superadditive:       superadditive,
-		ExchangeAddsValue:   exchangeValue,
-		ResilienceImproved:  resilience,
-		HealthyNonInferior:  healthyOK,
-		UnsupportedNonWorse: unsupportedOK,
-		RareFailureGatePass: rareOK,
-		WorthAdvancing:      superadditive && exchangeValue && resilience && healthyOK && unsupportedOK && rareOK,
+		Superadditive:       rep.Superadditive,
+		ExchangeAddsValue:   rep.ExchangeAddsValue,
+		ResilienceImproved:  rep.ResilienceImproved,
+		HealthyNonInferior:  rep.HealthyNonInferior,
+		UnsupportedNonWorse: rep.UnsupportedNonWorse,
+		RareFailureGatePass: rep.RareFailureGatePass,
+		WorthAdvancing:      rep.WorthAdvancing,
 	}
 }

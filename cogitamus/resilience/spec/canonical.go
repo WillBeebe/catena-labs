@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"io"
 	"reflect"
-	"strings"
+	"unicode/utf8"
+
+	"github.com/WillBeebe/catena-labs/cogitamus/resilience/spec/internal/specw5"
 )
 
 // SHA256Hex returns the lowercase 64-character hex SHA-256 digest of raw.
@@ -251,18 +253,52 @@ func encodeSortedJSON(v any) ([]byte, error) {
 // containsHiddenMarker checks whether s contains any hidden-cause or
 // evaluator-secret marker that must never appear in worker-visible labels.
 func containsHiddenMarker(s string) bool {
-	lower := strings.ToLower(s)
-	for _, marker := range []string{
-		"hidden_cause",
-		"common_cause",
-		"fault_truth",
-		"answer_key",
-		"ground_truth",
-		"sealed_key",
-	} {
-		if strings.Contains(lower, marker) {
-			return true
-		}
+	if len(s) == 0 {
+		return false
 	}
-	return false
+	if len(s) <= 256 && utf8.ValidString(s) {
+		ok, err := specw5.TryContainsHiddenMarkerChunk(s)
+		if err != nil {
+			return true // fail closed
+		}
+		return ok
+	}
+	// Scan on UTF-8 rune boundaries in <=256-byte valid chunks with 12-rune overlap
+	// (longest marker is 12 ASCII runes) so markers spanning chunk boundaries or
+	// adjacent to invalid UTF-8 bytes are never missed.
+	var chunk []rune
+	chunkBytes := 0
+	flush := func() bool {
+		if len(chunk) == 0 {
+			return false
+		}
+		ok, err := specw5.TryContainsHiddenMarkerChunk(string(chunk))
+		if err != nil {
+			return true // fail closed
+		}
+		return ok
+	}
+	for i := 0; i < len(s); {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if r == utf8.RuneError && size == 1 {
+			r = 0
+		}
+		rLen := utf8.RuneLen(r)
+		if chunkBytes+rLen > 256 {
+			if flush() {
+				return true
+			}
+			if len(chunk) > 12 {
+				chunk = append(chunk[:0], chunk[len(chunk)-12:]...)
+			}
+			chunkBytes = 0
+			for _, cr := range chunk {
+				chunkBytes += utf8.RuneLen(cr)
+			}
+		}
+		chunk = append(chunk, r)
+		chunkBytes += rLen
+		i += size
+	}
+	return flush()
 }

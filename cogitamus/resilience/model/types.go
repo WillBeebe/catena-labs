@@ -27,6 +27,9 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
+
+	"github.com/WillBeebe/catena-labs/cogitamus/resilience/model/internal/modelw5"
 )
 
 var (
@@ -96,21 +99,62 @@ func (d FailureDomain) Normalize() FailureDomain {
 	}
 }
 
+func packF64(x float64) modelw5.F64Val {
+	if math.IsNaN(x) {
+		return modelw5.F64Val{IsNan: true}
+	}
+	if math.IsInf(x, 1) {
+		return modelw5.F64Val{InfSign: 1}
+	}
+	if math.IsInf(x, -1) {
+		return modelw5.F64Val{InfSign: -1}
+	}
+	return modelw5.F64Val{Val: x}
+}
+
+func unpackF64(v modelw5.F64Val) float64 {
+	if v.IsNan {
+		return math.NaN()
+	}
+	if v.InfSign > 0 {
+		return math.Inf(1)
+	}
+	if v.InfSign < 0 {
+		return math.Inf(-1)
+	}
+	return v.Val
+}
+
+func missingAxisErr(code int64) error {
+	switch code {
+	case 1:
+		return fmt.Errorf("%w: missing provider", ErrNoDiverseFailureDomain)
+	case 2:
+		return fmt.Errorf("%w: missing service_endpoint", ErrNoDiverseFailureDomain)
+	case 3:
+		return fmt.Errorf("%w: missing model_family", ErrNoDiverseFailureDomain)
+	case 4:
+		return fmt.Errorf("%w: missing host_cluster", ErrNoDiverseFailureDomain)
+	default:
+		return fmt.Errorf("%w: incomplete failure domain", ErrNoDiverseFailureDomain)
+	}
+}
+
 // ValidateForDiversity verifies that all four mandatory failure-domain axes
 // are non-empty. Missing dimensions fail closed.
 func (d FailureDomain) ValidateForDiversity() error {
 	n := d.Normalize()
-	if n.Provider == "" {
-		return fmt.Errorf("%w: missing provider", ErrNoDiverseFailureDomain)
+	res, err := modelw5.TryValidateFailureDomain(
+		n.Provider == "",
+		n.ServiceEndpoint == "",
+		n.ModelFamily == "",
+		n.HostCluster == "",
+	)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrNoDiverseFailureDomain, err)
 	}
-	if n.ServiceEndpoint == "" {
-		return fmt.Errorf("%w: missing service_endpoint", ErrNoDiverseFailureDomain)
-	}
-	if n.ModelFamily == "" {
-		return fmt.Errorf("%w: missing model_family", ErrNoDiverseFailureDomain)
-	}
-	if n.HostCluster == "" {
-		return fmt.Errorf("%w: missing host_cluster", ErrNoDiverseFailureDomain)
+	if !res.Ok {
+		return missingAxisErr(res.Err)
 	}
 	return nil
 }
@@ -119,24 +163,35 @@ func (d FailureDomain) ValidateForDiversity() error {
 // Two domains conflict if either omits any mandatory axis or if they share
 // Provider, ServiceEndpoint, ModelFamily, or HostCluster.
 func (d FailureDomain) ConflictsWith(other FailureDomain) (string, bool) {
-	if err := d.ValidateForDiversity(); err != nil {
-		return err.Error(), true
-	}
-	if err := other.ValidateForDiversity(); err != nil {
-		return err.Error(), true
-	}
 	a, b := d.Normalize(), other.Normalize()
+	code, err := modelw5.TryCheckDomainConflict(
+		a.Provider == "", a.ServiceEndpoint == "", a.ModelFamily == "", a.HostCluster == "",
+		b.Provider == "", b.ServiceEndpoint == "", b.ModelFamily == "", b.HostCluster == "",
+		a.Provider == b.Provider,
+		a.ServiceEndpoint == b.ServiceEndpoint,
+		a.ModelFamily == b.ModelFamily,
+		a.HostCluster == b.HostCluster,
+	)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrNoDiverseFailureDomain, err).Error(), true
+	}
 	switch {
-	case a.Provider == b.Provider:
+	case code == 0:
+		return "", false
+	case code >= 1 && code <= 4:
+		return missingAxisErr(code).Error(), true
+	case code >= 5 && code <= 8:
+		return missingAxisErr(code - 4).Error(), true
+	case code == 9:
 		return "shared provider: " + a.Provider, true
-	case a.ServiceEndpoint == b.ServiceEndpoint:
+	case code == 10:
 		return "shared service_endpoint: " + a.ServiceEndpoint, true
-	case a.ModelFamily == b.ModelFamily:
+	case code == 11:
 		return "shared model_family: " + a.ModelFamily, true
-	case a.HostCluster == b.HostCluster:
+	case code == 12:
 		return "shared host_cluster: " + a.HostCluster, true
 	default:
-		return "", false
+		return ErrNoDiverseFailureDomain.Error(), true
 	}
 }
 
@@ -188,18 +243,35 @@ type ModelRequirement struct {
 
 // Validate checks that requirement constraints are well-formed.
 func (r ModelRequirement) Validate() error {
-	if r.MinContextTokens < 0 || r.MinOutputTokens < 0 {
-		return fmt.Errorf("%w: token bounds must be non-negative", ErrInvalidRequirement)
-	}
-	if r.MaxCostPer1KTokens < 0 || math.IsNaN(r.MaxCostPer1KTokens) || math.IsInf(r.MaxCostPer1KTokens, 0) {
-		return fmt.Errorf("%w: max_cost_per_1k_tokens must be finite and non-negative", ErrInvalidRequirement)
-	}
-	if r.MaxLatency < 0 {
-		return fmt.Errorf("%w: max_latency must be non-negative", ErrInvalidRequirement)
-	}
+	hasEmptyCap := false
 	for _, c := range r.Capabilities {
 		if strings.TrimSpace(string(c)) == "" {
+			hasEmptyCap = true
+			break
+		}
+	}
+	res, err := modelw5.TryValidateModelRequirement(
+		int64(r.MinContextTokens),
+		int64(r.MinOutputTokens),
+		packF64(r.MaxCostPer1KTokens),
+		int64(r.MaxLatency),
+		hasEmptyCap,
+	)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidRequirement, err)
+	}
+	if !res.Ok {
+		switch res.Err {
+		case 1:
+			return fmt.Errorf("%w: token bounds must be non-negative", ErrInvalidRequirement)
+		case 2:
+			return fmt.Errorf("%w: max_cost_per_1k_tokens must be finite and non-negative", ErrInvalidRequirement)
+		case 3:
+			return fmt.Errorf("%w: max_latency must be non-negative", ErrInvalidRequirement)
+		case 4:
 			return fmt.Errorf("%w: empty capability", ErrInvalidRequirement)
+		default:
+			return fmt.Errorf("%w: invalid requirement", ErrInvalidRequirement)
 		}
 	}
 	return nil
@@ -294,29 +366,61 @@ func (inv Invocation) Clone() Invocation {
 // Validate checks that inv has at least one prompt/message/media input and
 // valid parameters and media digests.
 func (inv Invocation) Validate() error {
-	if strings.TrimSpace(inv.Prompt) == "" && len(inv.Messages) == 0 && len(inv.Media) == 0 {
-		return fmt.Errorf("%w: prompt, messages, or media required", ErrInvalidInvocation)
-	}
+	missingRoleIdx := -1
 	for i, msg := range inv.Messages {
 		if strings.TrimSpace(msg.Role) == "" {
-			return fmt.Errorf("%w: messages[%d] missing role", ErrInvalidInvocation, i)
+			missingRoleIdx = i
+			break
 		}
 	}
-	if inv.Temperature != nil {
-		t := *inv.Temperature
-		if math.IsNaN(t) || math.IsInf(t, 0) || t < 0 {
+	hasTemp := inv.Temperature != nil
+	var tempVal modelw5.F64Val
+	if hasTemp {
+		tempVal = packF64(*inv.Temperature)
+	}
+	hasSchema := len(inv.JSONSchema) > 0
+	schemaValid := !hasSchema || json.Valid(inv.JSONSchema)
+	res, err := modelw5.TryValidateInvocationFields(
+		strings.TrimSpace(inv.Prompt) == "",
+		int64(len(inv.Messages)),
+		int64(len(inv.Media)),
+		int64(missingRoleIdx),
+		hasTemp,
+		tempVal,
+		int64(inv.MaxOutputTokens),
+		hasSchema,
+		schemaValid,
+		-1,
+	)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidInvocation, err)
+	}
+	if !res.Ok {
+		switch res.Err {
+		case 1:
+			return fmt.Errorf("%w: prompt, messages, or media required", ErrInvalidInvocation)
+		case 2:
+			return fmt.Errorf("%w: messages[%d] missing role", ErrInvalidInvocation, missingRoleIdx)
+		case 3:
 			return fmt.Errorf("%w: temperature must be finite and non-negative", ErrInvalidInvocation)
+		case 4:
+			return fmt.Errorf("%w: max_output_tokens must be non-negative", ErrInvalidInvocation)
+		case 5:
+			return fmt.Errorf("%w: json_schema is not valid JSON", ErrInvalidInvocation)
+		default:
+			return fmt.Errorf("%w: invalid invocation", ErrInvalidInvocation)
 		}
-	}
-	if inv.MaxOutputTokens < 0 {
-		return fmt.Errorf("%w: max_output_tokens must be non-negative", ErrInvalidInvocation)
-	}
-	if len(inv.JSONSchema) > 0 && !json.Valid(inv.JSONSchema) {
-		return fmt.Errorf("%w: json_schema is not valid JSON", ErrInvalidInvocation)
 	}
 	for i, m := range inv.Media {
-		if len(m.Data) == 0 && strings.TrimSpace(m.URI) == "" && strings.TrimSpace(m.SHA256) == "" {
-			return fmt.Errorf("%w: media[%d] requires data, uri, or sha256", ErrInvalidInvocation, i)
+		incomplete := len(m.Data) == 0 && strings.TrimSpace(m.URI) == "" && strings.TrimSpace(m.SHA256) == ""
+		if incomplete {
+			mRes, mErr := modelw5.TryValidateInvocationFields(false, 0, int64(len(inv.Media)), -1, false, modelw5.F64Val{}, 0, false, true, int64(i))
+			if mErr != nil {
+				return fmt.Errorf("%w: %v", ErrInvalidInvocation, mErr)
+			}
+			if !mRes.Ok {
+				return fmt.Errorf("%w: media[%d] requires data, uri, or sha256", ErrInvalidInvocation, i)
+			}
 		}
 		if _, err := m.EffectiveSHA256(); err != nil {
 			return err
@@ -340,33 +444,60 @@ type TokenUsage struct {
 
 // EffectiveTotal returns TotalTokens when positive, otherwise InputTokens+OutputTokens.
 func (u TokenUsage) EffectiveTotal() int {
-	if u.TotalTokens > 0 {
-		return u.TotalTokens
+	res, err := modelw5.TryEffectiveTotalTokens(int64(u.InputTokens), int64(u.OutputTokens), int64(u.TotalTokens))
+	if err != nil || !res.Ok {
+		return u.InputTokens + u.OutputTokens
 	}
-	return u.InputTokens + u.OutputTokens
+	return int(res.Val)
 }
 
 // Validate verifies token counts and estimated cost are non-negative and finite.
 func (u TokenUsage) Validate() error {
-	if u.InputTokens < 0 || u.OutputTokens < 0 || u.TotalTokens < 0 {
-		return fmt.Errorf("%w: negative token counts", ErrInvalidResponse)
+	res, err := modelw5.TryValidateTokenUsage(
+		int64(u.InputTokens),
+		int64(u.OutputTokens),
+		int64(u.TotalTokens),
+		packF64(u.EstimatedUSD),
+	)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidResponse, err)
 	}
-	if u.TotalTokens > 0 && u.TotalTokens < u.InputTokens+u.OutputTokens {
-		return fmt.Errorf("%w: total_tokens (%d) < input+output (%d)", ErrInvalidResponse, u.TotalTokens, u.InputTokens+u.OutputTokens)
-	}
-	if u.EstimatedUSD < 0 || math.IsNaN(u.EstimatedUSD) || math.IsInf(u.EstimatedUSD, 0) {
-		return fmt.Errorf("%w: invalid estimated_usd", ErrInvalidResponse)
+	if !res.Ok {
+		switch res.Err {
+		case 1:
+			return fmt.Errorf("%w: negative token counts", ErrInvalidResponse)
+		case 2:
+			return fmt.Errorf("%w: total_tokens (%d) < input+output (%d)", ErrInvalidResponse, u.TotalTokens, u.InputTokens+u.OutputTokens)
+		case 3:
+			return fmt.Errorf("%w: invalid estimated_usd", ErrInvalidResponse)
+		case 100:
+			return fmt.Errorf("%w: token count overflow", ErrInvalidResponse)
+		default:
+			return fmt.Errorf("%w: invalid token usage", ErrInvalidResponse)
+		}
 	}
 	return nil
 }
 
 // Add returns the component-wise sum of u and other.
 func (u TokenUsage) Add(other TokenUsage) TokenUsage {
+	res, err := modelw5.TryAddTokenUsage(
+		int64(u.InputTokens), int64(u.OutputTokens), int64(u.TotalTokens), packF64(u.EstimatedUSD),
+		int64(other.InputTokens), int64(other.OutputTokens), int64(other.TotalTokens), packF64(other.EstimatedUSD),
+	)
+	if err != nil || !res.Ok {
+		return TokenUsage{
+			InputTokens:  u.InputTokens + other.InputTokens,
+			OutputTokens: u.OutputTokens + other.OutputTokens,
+			TotalTokens:  u.EffectiveTotal() + other.EffectiveTotal(),
+			EstimatedUSD: u.EstimatedUSD + other.EstimatedUSD,
+		}
+	}
 	return TokenUsage{
-		InputTokens:  u.InputTokens + other.InputTokens,
-		OutputTokens: u.OutputTokens + other.OutputTokens,
-		TotalTokens:  u.EffectiveTotal() + other.EffectiveTotal(),
-		EstimatedUSD: u.EstimatedUSD + other.EstimatedUSD,
+		InputTokens:  int(res.Val.InputTokens),
+		OutputTokens: int(res.Val.OutputTokens),
+		TotalTokens:  int(res.Val.TotalTokens),
+		EstimatedUSD: unpackF64(res.Val.EstimatedUsd),
 	}
 }
 
@@ -416,13 +547,18 @@ func (f ModelInvokerFunc) Invoke(ctx context.Context, inv Invocation) (AttestedR
 // NormalizeSHA256 parses either "<64-hex>" or "sha256:<64-hex>" and returns the
 // canonical lowercase "sha256:<64-hex>" representation.
 func NormalizeSHA256(s string) (string, error) {
-	trimmed := strings.ToLower(strings.TrimSpace(s))
-	trimmed = strings.TrimPrefix(trimmed, "sha256:")
-	raw, err := hex.DecodeString(trimmed)
-	if err != nil || len(raw) != sha256.Size {
+	trimmed := strings.TrimSpace(s)
+	validUTF8 := utf8.ValidString(trimmed)
+	tooLong := len(trimmed) > 80
+	inStr := trimmed
+	if !validUTF8 || tooLong {
+		inStr = ""
+	}
+	res, err := modelw5.TryNormalizeSha256Hex(inStr, tooLong, validUTF8)
+	if err != nil || !res.Ok {
 		return "", fmt.Errorf("%w: invalid sha256 digest %q", ErrDigestMismatch, s)
 	}
-	return "sha256:" + hex.EncodeToString(raw), nil
+	return res.Val, nil
 }
 
 func hashBytes(b []byte) string {

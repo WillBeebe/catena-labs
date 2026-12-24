@@ -2,42 +2,35 @@
 // intelligence (resilience-v1).
 //
 // Switch D traces each Estimate attribute through SourceRefs -> spec.Observation
-// -> transitive ParentIDs -> SourceRoot using spec.DerivedRoots, TransformLineage,
-// and fari coordinate-frame/axis checks (fari.IsFrameCompatibleWithMain,
-// fari.SplitPosition). It distinguishes ObsAvailable, ObsMissing, and ObsExpired
-// and emits deterministic, bounded spec.Challenge objects alongside detailed trace
-// diagnostics.
+// -> transitive ParentIDs -> SourceRoot using the Fari 5 depthw5 policy engine,
+// distinguishing ObsAvailable, ObsMissing, and ObsExpired and emitting
+// deterministic, bounded spec.Challenge objects alongside trace diagnostics.
 //
 // This package is strictly worker-facing: it imports only the Go standard
-// library, lab/resilience/spec, and lab/resilience/fari, never imports
-// lab/resilience/sealed or sibling Wave 1 packages, and uses no global RNG.
+// library, resilience/spec, and its own internal Fari 5 module depthw5, never
+// imports resilience/sealed or sibling control packages, and uses no global RNG.
 package depth
 
 import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
+	"github.com/WillBeebe/catena-labs/cogitamus/resilience/control/depth/internal/depthw5"
 	"github.com/WillBeebe/catena-labs/cogitamus/resilience/spec"
 )
 
-const defaultReplyWindow int64 = 300
-
-var canonicalFieldOrder = []spec.EstimateField{
-	spec.FieldObject,
-	spec.FieldColor,
-	spec.FieldHorizontal,
-	spec.FieldVertical,
-	spec.FieldAction,
-}
-
-var challengePriorityOrder = []spec.EstimateField{
-	spec.FieldHorizontal,
-	spec.FieldVertical,
-	spec.FieldObject,
-	spec.FieldColor,
-	spec.FieldAction,
-}
+const (
+	maxBoundedTextBytes = 256
+	maxTargetFieldsCap  = 16
+	maxObsCap           = 256
+	maxParentCap        = 64
+	maxTransformCap     = 64
+	maxRefCap           = 256
+	maxPeerChalCap      = 128
+	maxValidIDCap       = 512
+)
 
 // Input configures a deterministic Depth Switch D evaluation over one Estimate
 // and its available Observations.
@@ -140,17 +133,6 @@ type Result struct {
 	Observations        []ObservationTrace `json:"observations"`
 }
 
-type evalConfig struct {
-	disabled        bool
-	defectsOnly     bool
-	budgets         spec.BudgetLimits
-	maxChallenges   int
-	remainingRounds int
-	replyDeadline   int64
-	checkTime       int64
-	fields          []spec.EstimateField
-}
-
 // Evaluate traces Estimate attributes through SourceRefs -> Observation ->
 // transitive ParentIDs -> SourceRoot and returns bounded spec.Challenge objects
 // plus deterministic trace diagnostics.
@@ -166,11 +148,8 @@ func Evaluate(in Input) (Result, error) {
 			return Result{}, err
 		}
 	}
-	if in.ReviewMode != "" && !in.ReviewMode.Valid() {
-		return Result{}, fmt.Errorf("%w: invalid review_mode %q", spec.ErrInvalidContract, in.ReviewMode)
-	}
 
-	cfg, err := resolveConfig(in)
+	cfg, err := resolveConfigW5(in)
 	if err != nil {
 		return Result{}, err
 	}
@@ -178,22 +157,23 @@ func Evaluate(in Input) (Result, error) {
 	res := Result{
 		ContractVersion: spec.ContractVersion,
 		Check:           spec.SwitchDepth,
-		Disabled:        cfg.disabled,
+		Disabled:        cfg.Disabled,
 		RevisionID:      in.Estimate.RevisionID,
 		EpisodeID:       in.Estimate.EpisodeID,
 		Subject:         in.Estimate.Subject,
 		EventTime:       in.Estimate.EventTime,
-		EvaluationTime:  cfg.checkTime,
+		EvaluationTime:  cfg.CheckTime,
 		Roots:           []string{},
 		Challenges:      []spec.Challenge{},
 		Fields:          []FieldTrace{},
 		Observations:    []ObservationTrace{},
 	}
-	if cfg.disabled {
+	if cfg.Disabled {
 		return res, nil
 	}
 
 	obsByID := make(map[string]spec.Observation, len(in.Observations))
+	obsValErr := make(map[string]error, len(in.Observations))
 	for _, obs := range in.Observations {
 		if !spec.IsValidID(obs.ID) {
 			return Result{}, fmt.Errorf("%w: invalid observation id %q", spec.ErrInvalidID, obs.ID)
@@ -202,242 +182,137 @@ func Evaluate(in Input) (Result, error) {
 			return Result{}, fmt.Errorf("%w: duplicate observation id %q", spec.ErrInvalidContract, obs.ID)
 		}
 		obsByID[obs.ID] = obs
+		obsValErr[obs.ID] = obs.Validate()
 	}
 
-	tracer := newDAGTracer(in, obsByID, cfg.checkTime)
-	estRefs := sortedUnique(in.Estimate.SourceRefs)
-	for _, ref := range estRefs {
-		tracer.trace(ref)
-	}
-	peerChals := filterPeerChallenges(in.PeerChallenges, in.Estimate.RevisionID)
-	for _, pch := range peerChals {
-		for _, ref := range pch.SupportingRefs {
-			tracer.trace(ref)
-		}
-		for _, ref := range pch.ConflictingRefs {
-			tracer.trace(ref)
-		}
-	}
-
-	estRootSet := make(map[string]struct{})
-	estLineageOK := len(estRefs) > 0
-	for _, ref := range estRefs {
-		ot := tracer.traces[ref]
-		if !ot.Present || ot.Status == spec.ObsMissing || ot.EffectiveStatus != spec.ObsAvailable || !ot.LineageValid {
-			estLineageOK = false
-			continue
-		}
-		for _, r := range ot.DerivedRoots {
-			estRootSet[r] = struct{}{}
-		}
-	}
-	res.Roots = sortedKeys(estRootSet)
-	res.DistinctRoots = len(res.Roots)
-	res.ValidLineage = estLineageOK && res.DistinctRoots > 0
-
-	fieldMap := make(map[spec.EstimateField]FieldTrace, len(cfg.fields))
-	for _, field := range cfg.fields {
-		ft := evaluateField(in, tracer, peerChals, field, cfg.checkTime)
-		res.Fields = append(res.Fields, ft)
-		fieldMap[field] = ft
-	}
-
-	visitedIDs := make([]string, 0, len(tracer.traces))
-	for id := range tracer.traces {
-		visitedIDs = append(visitedIDs, id)
-	}
-	slices.Sort(visitedIDs)
-	for _, id := range visitedIDs {
-		res.Observations = append(res.Observations, tracer.traces[id])
-	}
-
-	challenges, candCount, bounded, err := buildBoundedChallenges(in.Estimate, fieldMap, cfg)
+	evalIn, syms, err := buildEvalInputW5(in, cfg, obsValErr)
 	if err != nil {
 		return Result{}, err
 	}
-	res.Challenges = challenges
-	res.EmittedChallenges = len(challenges)
-	res.CandidateChallenges = candCount
-	res.BoundedByBudget = bounded
-
-	return res, nil
-}
-
-func resolveConfig(in Input) (evalConfig, error) {
-	budgets := spec.DefaultBudgets()
-	if in.Plan != nil {
-		budgets = in.Plan.Budgets
+	evalOut, err := depthw5.TryEvaluateDepth(evalIn)
+	if err != nil {
+		return Result{}, fmt.Errorf("depth: depthw5 evaluation error: %w", err)
+	}
+	if evalOut.Err.Tag != "EvalOk" {
+		return Result{}, fmt.Errorf("%w: depthw5 %s", spec.ErrBudgetExceeded, evalOut.Err.Tag)
 	}
 
-	disabled := in.Disabled
-	if in.ControlMask != nil && !in.ControlMask.Depth {
-		disabled = true
-	} else if in.Plan != nil && !in.Plan.ControlMask.Depth {
-		disabled = true
-	}
+	res.Roots = syms.decodeSlice(evalOut.Roots)
+	res.DistinctRoots = int(evalOut.DistinctRoots)
+	res.ValidLineage = evalOut.ValidLineage
+	res.CandidateChallenges = int(evalOut.CandidateChallenges)
+	res.BoundedByBudget = evalOut.BoundedByBudget
 
-	maxChallenges := budgets.MaxChallengesPerCheck
-	if in.MaxChallenges < 0 {
-		return evalConfig{}, fmt.Errorf("%w: negative max_challenges %d", spec.ErrBudgetExceeded, in.MaxChallenges)
-	}
-	if in.MaxChallenges > 0 {
-		if in.MaxChallenges > budgets.MaxChallengesPerCheck {
-			return evalConfig{}, fmt.Errorf("%w: max_challenges %d exceeds budget %d", spec.ErrBudgetExceeded, in.MaxChallenges, budgets.MaxChallengesPerCheck)
+	res.Observations = decodeObsTraces(in, obsByID, obsValErr, syms, evalOut.Observations)
+	res.Fields = decodeFieldTraces(in, obsByID, obsValErr, syms, evalOut.Fields, cfg.CheckTime)
+
+	challenges := make([]spec.Challenge, 0, len(evalOut.Challenges))
+	for _, cp := range evalOut.Challenges {
+		field := fromW5Field(cp.TargetField)
+		reason := fromW5Reason(cp.ReasonCode)
+		ch := spec.Challenge{
+			ChallengeID:      makeChallengeID(in.Estimate.RevisionID, field, reason),
+			EpisodeID:        in.Estimate.EpisodeID,
+			SourceCheck:      spec.SwitchDepth,
+			TargetRevisionID: in.Estimate.RevisionID,
+			TargetField:      field,
+			ReasonCode:       reason,
+			SupportingRefs:   syms.decodeSlice(cp.SupportingRefs),
+			ConflictingRefs:  syms.decodeSlice(cp.ConflictingRefs),
+			RemainingRounds:  int(cp.RemainingRounds),
+			ReplyDeadline:    cp.ReplyDeadline,
 		}
-		maxChallenges = in.MaxChallenges
-	}
-
-	reviewMode := in.ReviewMode
-	if reviewMode == "" && in.Plan != nil {
-		reviewMode = in.Plan.ReviewMode
-	}
-
-	remRounds := budgets.MaxChallengeRounds
-	if reviewMode == spec.ReviewPrivate || in.Pass >= 2 {
-		remRounds = 0
-	}
-	if in.RemainingRounds != nil {
-		if *in.RemainingRounds < 0 || *in.RemainingRounds > budgets.MaxChallengeRounds {
-			return evalConfig{}, fmt.Errorf("%w: remaining_rounds %d outside [0..%d]", spec.ErrBudgetExceeded, *in.RemainingRounds, budgets.MaxChallengeRounds)
-		}
-		remRounds = *in.RemainingRounds
-	}
-
-	replyDeadline := in.ReplyDeadline
-	if replyDeadline < 0 {
-		return evalConfig{}, fmt.Errorf("%w: negative reply_deadline %d", spec.ErrInvalidContract, replyDeadline)
-	}
-	if replyDeadline == 0 {
-		baseTime := in.Estimate.EventTime
-		if baseTime < 0 {
-			baseTime = 0
-		}
-		replyDeadline = baseTime + defaultReplyWindow
-	}
-
-	checkTime := in.EvaluationTime
-	if in.Estimate.EventTime > checkTime {
-		checkTime = in.Estimate.EventTime
-	}
-
-	fields := canonicalFieldOrder
-	if len(in.TargetFields) > 0 {
-		seen := make(map[spec.EstimateField]struct{}, len(in.TargetFields))
-		fields = make([]spec.EstimateField, 0, len(in.TargetFields))
-		for _, f := range in.TargetFields {
-			if !f.Valid() {
-				return evalConfig{}, fmt.Errorf("%w: invalid target_field %q", spec.ErrInvalidVocab, f)
+		if cp.UseProposed {
+			propVal := syms.decode(cp.ProposedValSym)
+			if propVal != "" && propVal != spec.Unknown && spec.ValidateSceneField(field, propVal) == nil {
+				ch.ProposedValue = propVal
 			}
-			if _, dup := seen[f]; dup {
-				continue
+		}
+		if cp.UseRival {
+			rivVal := syms.decode(cp.RivalValSym)
+			if rivVal != "" && rivVal != spec.Unknown && spec.ValidateSceneField(field, rivVal) == nil {
+				ch.RivalValue = rivVal
 			}
-			seen[f] = struct{}{}
-			fields = append(fields, f)
 		}
-	}
-
-	return evalConfig{
-		disabled:        disabled,
-		defectsOnly:     in.DefectsOnly,
-		budgets:         budgets,
-		maxChallenges:   maxChallenges,
-		remainingRounds: remRounds,
-		replyDeadline:   replyDeadline,
-		checkTime:       checkTime,
-		fields:          fields,
-	}, nil
-}
-
-func filterPeerChallenges(chals []spec.Challenge, revisionID string) []spec.Challenge {
-	var out []spec.Challenge
-	for _, ch := range chals {
-		if ch.TargetRevisionID == revisionID && ch.ProposedValue != "" && ch.ProposedValue != spec.Unknown {
-			out = append(out, ch)
-		}
-	}
-	slices.SortFunc(out, func(a, b spec.Challenge) int {
-		return strings.Compare(a.ChallengeID, b.ChallengeID)
-	})
-	return out
-}
-
-func buildBoundedChallenges(
-	est spec.Estimate,
-	fieldMap map[spec.EstimateField]FieldTrace,
-	cfg evalConfig,
-) (challenges []spec.Challenge, candidateCount int, bounded bool, err error) {
-	var defects []FieldTrace
-	var corroborated []FieldTrace
-
-	for _, field := range challengePriorityOrder {
-		ft, ok := fieldMap[field]
-		if !ok {
-			continue
-		}
-		if ft.ReasonCode == spec.ReasonCorroboratedDepth {
-			if !cfg.defectsOnly {
-				corroborated = append(corroborated, ft)
-			}
-		} else {
-			defects = append(defects, ft)
-		}
-	}
-
-	slices.SortStableFunc(defects, func(a, b FieldTrace) int {
-		ra, rb := reasonSeverityRank(a.ReasonCode), reasonSeverityRank(b.ReasonCode)
-		if ra != rb {
-			return ra - rb
-		}
-		return fieldPriorityIndex(a.Field) - fieldPriorityIndex(b.Field)
-	})
-
-	ordered := make([]FieldTrace, 0, len(defects)+len(corroborated))
-	ordered = append(ordered, defects...)
-	ordered = append(ordered, corroborated...)
-
-	candidateCount = len(ordered)
-	limit := min(cfg.maxChallenges, len(ordered))
-	bounded = candidateCount > limit
-
-	challenges = make([]spec.Challenge, 0, limit)
-	for _, ft := range ordered[:limit] {
-		ch := makeChallenge(est, ft, cfg)
 		if err := ch.Validate(); err != nil {
-			return nil, 0, false, fmt.Errorf("depth: generated invalid challenge for %s: %w", ft.Field, err)
+			return Result{}, fmt.Errorf("depth: generated invalid challenge for %s: %w", field, err)
 		}
 		challenges = append(challenges, ch)
 	}
-	return challenges, candidateCount, bounded, nil
+	res.Challenges = challenges
+	res.EmittedChallenges = len(challenges)
+	return res, nil
 }
 
-func makeChallenge(est spec.Estimate, ft FieldTrace, cfg evalConfig) spec.Challenge {
-	maxRefs := cfg.budgets.MaxSourceRefs
-	support := boundValidRefs(ft.SupportingRefs, nil, maxRefs)
-	conflict := boundValidRefs(ft.ConflictingRefs, support, maxRefs)
-
-	ch := spec.Challenge{
-		ChallengeID:      makeChallengeID(est.RevisionID, ft.Field, ft.ReasonCode),
-		EpisodeID:        est.EpisodeID,
-		SourceCheck:      spec.SwitchDepth,
-		TargetRevisionID: est.RevisionID,
-		TargetField:      ft.Field,
-		ReasonCode:       ft.ReasonCode,
-		SupportingRefs:   support,
-		ConflictingRefs:  conflict,
-		RemainingRounds:  cfg.remainingRounds,
-		ReplyDeadline:    cfg.replyDeadline,
+func resolveConfigW5(in Input) (depthw5.DepthConfigResult, error) {
+	if len(in.TargetFields) > maxTargetFieldsCap {
+		return depthw5.DepthConfigResult{}, fmt.Errorf("%w: target_fields length %d exceeds limit %d", spec.ErrBudgetExceeded, len(in.TargetFields), maxTargetFieldsCap)
+	}
+	cfgIn := depthw5.DepthConfigInput{
+		ReviewMode:     encodeReviewMode(in.ReviewMode),
+		DisabledFlag:   in.Disabled,
+		PassNum:        int64(in.Pass),
+		DefectsOnly:    in.DefectsOnly,
+		EventTime:      in.Estimate.EventTime,
+		EvaluationTime: in.EvaluationTime,
+		ReplyDeadline:  in.ReplyDeadline,
+		MaxChallenges:  int64(in.MaxChallenges),
+		TargetFields:   make([]depthw5.FieldKind, 0, len(in.TargetFields)),
+	}
+	if in.Plan != nil {
+		cfgIn.PlanPresent = true
+		cfgIn.PlanMaskDepth = in.Plan.ControlMask.Depth
+		cfgIn.PlanReviewMode = encodeReviewMode(in.Plan.ReviewMode)
+		cfgIn.PlanMaxChallenges = int64(in.Plan.Budgets.MaxChallengesPerCheck)
+		cfgIn.PlanMaxRounds = int64(in.Plan.Budgets.MaxChallengeRounds)
+		cfgIn.PlanMaxSourceRefs = int64(in.Plan.Budgets.MaxSourceRefs)
+	}
+	if in.ControlMask != nil {
+		cfgIn.MaskPresent = true
+		cfgIn.MaskDepth = in.ControlMask.Depth
+	}
+	if in.RemainingRounds != nil {
+		cfgIn.HasRemainingRounds = true
+		cfgIn.RemainingRounds = int64(*in.RemainingRounds)
+	}
+	for _, f := range in.TargetFields {
+		cfgIn.TargetFields = append(cfgIn.TargetFields, toW5Field(f))
 	}
 
-	if ft.ReasonCode == spec.ReasonCorroboratedDepth {
-		if ft.ProposedValue != "" && ft.ProposedValue != spec.Unknown && spec.ValidateSceneField(ft.Field, ft.ProposedValue) == nil {
-			ch.ProposedValue = ft.ProposedValue
-		}
-	} else {
-		if ft.Value != "" && ft.Value != spec.Unknown && spec.ValidateSceneField(ft.Field, ft.Value) == nil {
-			ch.RivalValue = ft.Value
-		}
+	out, err := depthw5.TryResolveConfig(cfgIn)
+	if err != nil {
+		return depthw5.DepthConfigResult{}, fmt.Errorf("depth: resolve_config failed: %w", err)
 	}
-	return ch
+	switch out.Err.Tag {
+	case "CfgOk":
+		return out, nil
+	case "CfgInvalidReviewMode":
+		return depthw5.DepthConfigResult{}, fmt.Errorf("%w: invalid review_mode %q", spec.ErrInvalidContract, in.ReviewMode)
+	case "CfgNegativeMaxChallenges":
+		return depthw5.DepthConfigResult{}, fmt.Errorf("%w: negative max_challenges %d", spec.ErrBudgetExceeded, in.MaxChallenges)
+	case "CfgExcessMaxChallenges":
+		return depthw5.DepthConfigResult{}, fmt.Errorf("%w: max_challenges %d exceeds budget", spec.ErrBudgetExceeded, in.MaxChallenges)
+	case "CfgInvalidRemainingRounds":
+		return depthw5.DepthConfigResult{}, fmt.Errorf("%w: remaining_rounds %d outside budget", spec.ErrBudgetExceeded, *in.RemainingRounds)
+	case "CfgNegativeReplyDeadline":
+		return depthw5.DepthConfigResult{}, fmt.Errorf("%w: negative reply_deadline %d", spec.ErrInvalidContract, in.ReplyDeadline)
+	case "CfgReplyDeadlineOverflow":
+		return depthw5.DepthConfigResult{}, fmt.Errorf("%w: reply_deadline overflow for event_time %d", spec.ErrInvalidContract, in.Estimate.EventTime)
+	case "CfgInvalidTargetField":
+		return depthw5.DepthConfigResult{}, fmt.Errorf("%w: invalid target_field", spec.ErrInvalidVocab)
+	default:
+		return depthw5.DepthConfigResult{}, fmt.Errorf("%w: unknown config error %q", spec.ErrInvalidContract, out.Err.Tag)
+	}
+}
+
+func makeBoundedText(s string) depthw5.BoundedText {
+	isEmpty := s == ""
+	validUTF8 := utf8.ValidString(s)
+	tooLong := len(s) > maxBoundedTextBytes
+	if tooLong || !validUTF8 {
+		return depthw5.BoundedText{Text: "", IsEmpty: isEmpty, TooLong: tooLong, ValidUtf8: validUTF8}
+	}
+	return depthw5.BoundedText{Text: s, IsEmpty: isEmpty, TooLong: false, ValidUtf8: true}
 }
 
 func makeChallengeID(revisionID string, field spec.EstimateField, reason spec.ChallengeReason) string {
@@ -455,34 +330,6 @@ func makeChallengeID(revisionID string, field spec.EstimateField, reason spec.Ch
 		return id[:spec.MaxIDLen]
 	}
 	return id
-}
-
-func reasonSeverityRank(r spec.ChallengeReason) int {
-	switch r {
-	case spec.ReasonLineageBreak:
-		return 0
-	case spec.ReasonMissingDependency:
-		return 1
-	case spec.ReasonStaleReference:
-		return 2
-	case spec.ReasonSubjectMismatch:
-		return 3
-	case spec.ReasonAxisMismatch:
-		return 4
-	case spec.ReasonCorroboratedDepth:
-		return 5
-	default:
-		return 6
-	}
-}
-
-func fieldPriorityIndex(f spec.EstimateField) int {
-	for i, pf := range challengePriorityOrder {
-		if pf == f {
-			return i
-		}
-	}
-	return len(challengePriorityOrder)
 }
 
 func estimateFieldValue(e spec.Estimate, field spec.EstimateField) string {
@@ -519,58 +366,6 @@ func fieldMarkedUnknown(e spec.Estimate, field spec.EstimateField) bool {
 	}
 }
 
-func boundValidRefs(refs, exclude []string, maxRefs int) []string {
-	if maxRefs <= 0 || len(refs) == 0 {
-		return []string{}
-	}
-	exSet := make(map[string]struct{}, len(exclude))
-	for _, id := range exclude {
-		exSet[id] = struct{}{}
-	}
-	seen := make(map[string]struct{}, len(refs))
-	out := make([]string, 0, min(len(refs), maxRefs))
-	for _, id := range sortedUnique(refs) {
-		if !spec.IsValidID(id) {
-			continue
-		}
-		if _, skip := exSet[id]; skip {
-			continue
-		}
-		if _, dup := seen[id]; dup {
-			continue
-		}
-		seen[id] = struct{}{}
-		out = append(out, id)
-		if len(out) >= maxRefs {
-			break
-		}
-	}
-	return out
-}
-
-func sortedUnique(in []string) []string {
-	if len(in) == 0 {
-		return []string{}
-	}
-	set := make(map[string]struct{}, len(in))
-	for _, s := range in {
-		if s == "" {
-			continue
-		}
-		set[s] = struct{}{}
-	}
-	return sortedKeys(set)
-}
-
-func sortedKeys(m map[string]struct{}) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	slices.Sort(out)
-	return out
-}
-
 func nonNilStrings(s []string) []string {
 	if len(s) == 0 {
 		return []string{}
@@ -578,20 +373,15 @@ func nonNilStrings(s []string) []string {
 	return slices.Clone(s)
 }
 
-func appendUniquePreserveOrder(base, extra []string) []string {
-	out := make([]string, 0, len(base)+len(extra))
-	seen := make(map[string]struct{}, len(base)+len(extra))
-	for _, s := range base {
-		if _, ok := seen[s]; !ok {
-			seen[s] = struct{}{}
-			out = append(out, s)
-		}
+func appendErr(existing, addition string) string {
+	if addition == "" {
+		return existing
 	}
-	for _, s := range extra {
-		if _, ok := seen[s]; !ok {
-			seen[s] = struct{}{}
-			out = append(out, s)
-		}
+	if existing == "" {
+		return addition
 	}
-	return out
+	if strings.Contains(existing, addition) {
+		return existing
+	}
+	return existing + "; " + addition
 }

@@ -1666,6 +1666,7 @@ func TestViewpointIsolationASTAndZeroForbiddenMarkers(t *testing.T) {
 			if strings.Contains(p, ".") {
 				allowed := p == "github.com/WillBeebe/catena-labs/cogitamus/resilience/spec" ||
 					p == "github.com/WillBeebe/catena-labs/cogitamus/resilience/fari" ||
+					p == "github.com/WillBeebe/catena-labs/cogitamus/resilience/control/viewpoint/internal/viewpointw5" ||
 					(isTest && p == "github.com/WillBeebe/catena-labs/cogitamus/resilience/control/viewpoint")
 				if !allowed {
 					t.Fatalf("import violation in %s: forbidden external/sibling package %q", entry.Name(), p)
@@ -1678,6 +1679,28 @@ func TestViewpointIsolationASTAndZeroForbiddenMarkers(t *testing.T) {
 	}
 	if goFiles < 4 {
 		t.Fatalf("expected >= 4 Go files in lab/resilience/control/viewpoint, found %d", goFiles)
+	}
+	internalEntries, err := os.ReadDir("internal/viewpointw5")
+	if err != nil {
+		t.Fatalf("ReadDir(internal/viewpointw5): %v", err)
+	}
+	for _, entry := range internalEntries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".go") {
+			continue
+		}
+		astFile, err := parser.ParseFile(fset, "internal/viewpointw5/"+entry.Name(), nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatalf("parse internal/viewpointw5/%s: %v", entry.Name(), err)
+		}
+		for _, imp := range astFile.Imports {
+			p, err := strconv.Unquote(imp.Path.Value)
+			if err != nil {
+				t.Fatalf("unquote import in internal/viewpointw5/%s: %v", entry.Name(), err)
+			}
+			if strings.Contains(p, ".") || p == "math/rand" || p == "math/rand/v2" {
+				t.Fatalf("generated Fari 5 isolation violation in internal/viewpointw5/%s: %q", entry.Name(), p)
+			}
+		}
 	}
 
 	forbidden := []string{
