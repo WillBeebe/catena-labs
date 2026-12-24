@@ -1,0 +1,850 @@
+fari 5
+export application viewpointw5
+
+profile name "viewpointw5_lib" max_loop_steps 65536 max_alloc_bytes 1048576 max_call_depth 32
+
+export record TransformStepInput
+  text: Utf8<0, 64>
+  is_empty: Bool
+  too_long: Bool
+  valid_utf8: Bool
+end
+
+export record TransformState
+  h_flip: Bool
+  v_flip: Bool
+  mixed_h: Bool
+  mixed_v: Bool
+  order_reversed: Bool
+  explicit_mirror: Bool
+  explicit_order: Bool
+  ambiguous: Bool
+end
+
+export record RootFrameEvalInput
+  frame: UInt8
+  has_steps: Bool
+  require_explicit_mirrors: Bool
+  status_code: UInt8
+  acq_time: Int64
+  expiry_time: Int64
+  eval_time: Int64
+  steps: Seq<TransformStepInput, 0, 64>
+end
+
+export record DerivedParentSummary
+  has_valid_parent: Bool
+  parent_any_h: Bool
+  parent_all_h: Bool
+  parent_any_v: Bool
+  parent_all_v: Bool
+  parent_any_rev: Bool
+  parent_all_rev: Bool
+  parent_explicit_mirror: Bool
+  parent_explicit_order: Bool
+  inherited_order_reversed: Bool
+  inherited_ambiguous: Bool
+  inherited_mixed_axis: Bool
+end
+
+export record DerivedFrameEvalInput
+  frame: UInt8
+  has_steps: Bool
+  status_code: UInt8
+  acq_time: Int64
+  expiry_time: Int64
+  eval_time: Int64
+  parent_expired: Bool
+  parents: DerivedParentSummary
+  steps: Seq<TransformStepInput, 0, 64>
+end
+
+export record FrameEvalResult
+  horiz_mirrored: Bool
+  vert_mirrored: Bool
+  order_reversed: Bool
+  explicit_mirror: Bool
+  explicit_order: Bool
+  frame_consistent: Bool
+  mixed_axis_conflict: Bool
+  ambiguous_metadata: Bool
+  effective_expired: Bool
+  err_code: UInt8
+end
+
+export record TracedRefInput
+  present: Bool
+  status_code: UInt8
+  effective_status_code: UInt8
+  lineage_valid: Bool
+  peer_bad_reason: UInt8
+  ambiguous_metadata: Bool
+  frame_consistent: Bool
+  mixed_axis_conflict: Bool
+  frame: UInt8
+  obs_turn: Int64
+  explicit_mirror: Bool
+  explicit_order: Bool
+  order_reversed: Bool
+  causal_time_inverted: Bool
+end
+
+export record RefAssessmentSummary
+  buckets: Seq<UInt8, 0, 64>
+  known_bad_flags: Seq<Bool, 0, 64>
+  turn_exceeded_flags: Seq<Bool, 0, 64>
+  usable_count: UInt32
+  frame: UInt8
+  frame_valid: Bool
+  explicit_metadata: Bool
+  explicit_mirror: Bool
+  explicit_order: Bool
+  order_reversed: Bool
+  causal_time_inverted: Bool
+  mixed_axis_conflict: Bool
+  mixed_frames: Bool
+end
+
+export record IndependenceInput
+  prim_refs_len: UInt32
+  alt_refs_len: UInt32
+  prim_roots: Seq<UInt32, 0, 128>
+  alt_roots: Seq<UInt32, 0, 128>
+  prim_ancestors: Seq<UInt32, 0, 128>
+  alt_ancestors: Seq<UInt32, 0, 128>
+  prim_shared: Seq<UInt32, 0, 128>
+  alt_shared: Seq<UInt32, 0, 128>
+  prim_devices: Seq<UInt32, 0, 128>
+  alt_devices: Seq<UInt32, 0, 128>
+  prim_services: Seq<UInt32, 0, 128>
+  alt_services: Seq<UInt32, 0, 128>
+  prim_upstreams: Seq<UInt32, 0, 128>
+  alt_upstreams: Seq<UInt32, 0, 128>
+  upstream_cross_mention: Bool
+  prim_models: Seq<UInt32, 0, 128>
+  alt_models: Seq<UInt32, 0, 128>
+  prim_prompts: Seq<UInt32, 0, 128>
+  alt_prompts: Seq<UInt32, 0, 128>
+  strict_deps: Bool
+end
+
+export record IndependenceResult
+  independent: Bool
+  shared_origin: Bool
+  reason_code: UInt8
+end
+
+export record RivalDecision
+  kind: UInt8
+  transformed_alt_id: UInt16
+  explicit_frame_meta: Bool
+  outcome: UInt8
+  reason_code: UInt8
+end
+
+export record OrderReversalInput
+  p_order_reversed: Bool
+  a_order_reversed: Bool
+  p_explicit_order: Bool
+  a_explicit_order: Bool
+  has_prim: Bool
+  prim_has_refs: Bool
+  p_frame_valid: Bool
+  has_alt: Bool
+  a_frame_valid: Bool
+  independent: Bool
+  shared_origin: Bool
+  opposite_action: Bool
+  traj_reversed: Bool
+  time_skew: Bool
+  has_prim_prior_inv: Bool
+  has_alt_prior_inv: Bool
+end
+
+export record OrderReversalDecision
+  tier: UInt8
+  detected: Bool
+  explicit_meta: Bool
+  independent: Bool
+  shared_origin: Bool
+  reason_code: UInt8
+end
+
+export record FieldEvalInput
+  field_code: UInt8
+  has_prim: Bool
+  prim_has_refs: Bool
+  has_alt: Bool
+  has_target_rev: Bool
+  single_target_field: Bool
+  p_val: UInt16
+  a_val: UInt16
+  p_axis_class: UInt8
+  a_axis_class: UInt8
+  p_frame: UInt8
+  a_frame: UInt8
+  p_frame_valid: Bool
+  a_frame_valid: Bool
+  p_explicit_meta: Bool
+  a_explicit_meta: Bool
+  a_causal_inverted: Bool
+  independent: Bool
+  shared_origin: Bool
+  ref_shift_detected: Bool
+  ref_shift_matches_field: Bool
+  order_rev_detected: Bool
+  order_rev_matches_field: Bool
+  order_rev_reason: UInt8
+  order_rev_explicit_meta: Bool
+  order_rev_independent: Bool
+  order_rev_shared_origin: Bool
+  is_opposite_action: Bool
+end
+
+export record FieldEvalDecision
+  branch_code: UInt8
+  reconciled: Bool
+  failed_closed: Bool
+  cross_axis_blocked: Bool
+  reason_code: UInt8
+  has_rival: Bool
+  rival_kind: UInt8
+  rival_outcome: UInt8
+  rival_reason: UInt8
+  explicit_frame_meta: Bool
+  independent_lineage: Bool
+  aligned_alt_id: UInt16
+  transformed_alt_id: UInt16
+  proposed_id: UInt16
+  rival_val_id: UInt16
+  emit_challenge: Bool
+  challenge_priority: UInt8
+  challenge_reason: UInt8
+end
+
+export record ChallengeRankInput
+  orig_index: UInt32
+  priority: UInt8
+  field_code: UInt8
+end
+
+export record ChallengeBoundResult
+  selected_indices: Seq<UInt32, 0, 16>
+  total: UInt32
+  suppressed: UInt32
+  bounded_by_budget: Bool
+end
+
+export record ValidateChallengeInput
+  source_is_c: Bool
+  reason_code: UInt8
+  disabled: Bool
+  episode_matches: Bool
+  target_rev_matches: Bool
+  field_found: Bool
+  target_field: UInt8
+  has_supporting_refs: Bool
+  proposed_known: Bool
+  proposed_non_empty: Bool
+  proposed_matches_fa: Bool
+  res_referent_shifted: Bool
+  res_shared_origin: Bool
+  res_independent: Bool
+  res_order_reversed: Bool
+  fa_reconciled: Bool
+  fa_failed_closed: Bool
+  fa_reason_code: UInt8
+  all_supp_refs_healthy: Bool
+  all_supp_refs_mirrored: Bool
+end
+
+export record PeerFilterInput
+  valid_struct: Bool
+  source_is_c: Bool
+  episode_matches: Bool
+  target_rev_matches: Bool
+  mask_allows_sender: Bool
+  has_edge_policy: Bool
+  edge_allows_sender: Bool
+  reason_code: UInt8
+end
+
+export pure fn frame_is_valid(f: UInt8) -> Bool
+  f <= 6u8
+end
+
+export pure fn frame_is_mirrored_h(f: UInt8) -> Bool
+  f == 3u8 || f == 5u8
+end
+
+export pure fn frame_is_mirrored_v(f: UInt8) -> Bool
+  f == 4u8 || f == 5u8
+end
+
+export pure fn frame_compatible_with_main(frame: UInt8, field_code: UInt8) -> Bool
+  if !frame_is_valid(frame) || frame == 0u8 then
+    false
+  else
+    match field_code
+      2u8 -> !frame_is_mirrored_h(frame)
+      3u8 -> !frame_is_mirrored_v(frame)
+      _ -> field_code <= 4u8
+    end
+  end
+end
+
+export pure fn reflect_axis(v: UInt16) -> UInt16
+  match v
+    1u16 -> 3u16
+    3u16 -> 1u16
+    2u16 -> 2u16
+    _ -> 0u16
+  end
+end
+
+export pure fn align_axis(frame: UInt8, field_code: UInt8, v: UInt16) -> UInt16
+  if v < 1u16 || v > 3u16 || !frame_is_valid(frame) || frame == 0u8 then
+    0u16
+  else
+    if field_code == 2u8 && frame_is_mirrored_h(frame) then
+      reflect_axis(v)
+    else
+      if field_code == 3u8 && frame_is_mirrored_v(frame) then reflect_axis(v) else v end
+    end
+  end
+end
+
+export pure fn rival_kind_for_axis(field_code: UInt8) -> UInt8
+  if field_code == 3u8 then 1u8 else 0u8 end
+end
+
+export pure fn rival_kind_for_frame(field_code: UInt8, frame: UInt8) -> UInt8
+  if frame == 5u8 then
+    2u8
+  else
+    if frame == 0u8 || !frame_is_valid(frame) then 5u8 else rival_kind_for_axis(field_code) end
+  end
+end
+
+export pure fn reason_priority(reason_code: UInt8) -> UInt8
+  match reason_code
+    16u8 -> 0u8
+    17u8 -> 1u8
+    14u8 -> 2u8
+    18u8 -> 3u8
+    15u8 -> 4u8
+    _ -> 5u8
+  end
+end
+
+export pure fn field_priority(field_code: UInt8) -> UInt8
+  match field_code
+    0u8 -> 0u8
+    2u8 -> 1u8
+    3u8 -> 2u8
+    4u8 -> 3u8
+    1u8 -> 4u8
+    _ -> 5u8
+  end
+end
+
+pure fn step_transform(st: TransformState, item: TransformStepInput) -> TransformState
+  if item.is_empty then
+    return TransformState { ..st, ambiguous: true }
+  end
+  if item.too_long || !item.valid_utf8 then
+    return st
+  end
+  let s: Utf8<0, 64> = item.text
+  if str_eq(s, "mirror_horizontal") || str_eq(s, "flip_horizontal") || str_eq(s, "reflect_horizontal") || str_eq(s, "mirrored_horizontal") then
+    return TransformState { ..st, h_flip: !st.h_flip, explicit_mirror: true }
+  end
+  if str_eq(s, "mirror_vertical") || str_eq(s, "flip_vertical") || str_eq(s, "reflect_vertical") || str_eq(s, "mirrored_vertical") then
+    return TransformState { ..st, v_flip: !st.v_flip, explicit_mirror: true }
+  end
+  if str_eq(s, "rotate_180") || str_eq(s, "rotated_180") || str_eq(s, "flip_180") || str_eq(s, "invert_both") then
+    return TransformState { ..st, h_flip: !st.h_flip, v_flip: !st.v_flip, explicit_mirror: true }
+  end
+  if str_eq(s, "align_horizontal") || str_eq(s, "unmirror_horizontal") || str_eq(s, "rectify_horizontal") then
+    return TransformState { ..st, h_flip: false, mixed_h: false, explicit_mirror: true }
+  end
+  if str_eq(s, "align_vertical") || str_eq(s, "unmirror_vertical") || str_eq(s, "rectify_vertical") then
+    return TransformState { ..st, v_flip: false, mixed_v: false, explicit_mirror: true }
+  end
+  if str_eq(s, "align_to_main") || str_eq(s, "rectify") then
+    return TransformState { ..st, h_flip: false, v_flip: false, mixed_h: false, mixed_v: false, explicit_mirror: true }
+  end
+  if str_eq(s, "reverse_order") || str_eq(s, "reversed_order") || str_eq(s, "temporal_reverse") || str_eq(s, "reverse_sequence") || str_eq(s, "swap_order") then
+    return TransformState { ..st, order_reversed: !st.order_reversed, explicit_order: true }
+  end
+  if str_eq(s, "restore_order") || str_eq(s, "unreverse_order") || str_eq(s, "rectify_order") then
+    return TransformState { ..st, order_reversed: false, explicit_order: true }
+  end
+  if str_eq(s, "") || str_eq(s, "unknown") || str_eq(s, "ambiguous") || str_eq(s, "ambiguous_transform") || str_eq(s, "uncalibrated") || str_eq(s, "unverified") || str_eq(s, "unverified_flip") || str_eq(s, "mixed_frame") then
+    return TransformState { ..st, ambiguous: true }
+  end
+  st
+end
+
+export pure fn apply_transform_steps(steps: Seq<TransformStepInput, 0, 64>, init_st: TransformState) -> TransformState
+  fold steps init init_st max_steps 66 |acc, item, idx|
+    fold_continue(step_transform(acc, item))
+  end
+end
+
+export pure fn eval_root_frame(in: RootFrameEvalInput) -> FrameEvalResult
+  let exp: Bool = in.status_code == 0u8 && (in.expiry_time <= in.acq_time || (in.eval_time > 0i64 && in.expiry_time <= in.eval_time))
+  let init_st: TransformState = TransformState { h_flip: false, v_flip: false, mixed_h: false, mixed_v: false, order_reversed: false, explicit_mirror: false, explicit_order: false, ambiguous: false }
+  let st: TransformState = apply_transform_steps(in.steps, init_st)
+  let base_amb: Bool = !in.has_steps || in.frame == 0u8 || !frame_is_valid(in.frame) || st.ambiguous
+  if base_amb then
+    FrameEvalResult { horiz_mirrored: false, vert_mirrored: false, order_reversed: st.order_reversed, explicit_mirror: st.explicit_mirror, explicit_order: st.explicit_order, frame_consistent: false, mixed_axis_conflict: false, ambiguous_metadata: true, effective_expired: exp, err_code: if st.ambiguous then 1u8 else 0u8 end }
+  else
+    if !st.explicit_mirror then
+      let hm: Bool = frame_is_mirrored_h(in.frame)
+      let vm: Bool = frame_is_mirrored_v(in.frame)
+      if in.require_explicit_mirrors && (hm || vm) then
+        FrameEvalResult { horiz_mirrored: hm, vert_mirrored: vm, order_reversed: st.order_reversed, explicit_mirror: false, explicit_order: st.explicit_order, frame_consistent: false, mixed_axis_conflict: false, ambiguous_metadata: true, effective_expired: exp, err_code: 2u8 }
+      else
+        FrameEvalResult { horiz_mirrored: hm, vert_mirrored: vm, order_reversed: st.order_reversed, explicit_mirror: false, explicit_order: st.explicit_order, frame_consistent: true, mixed_axis_conflict: false, ambiguous_metadata: false, effective_expired: exp, err_code: 0u8 }
+      end
+    else
+      let h_ok: Bool = st.h_flip == frame_is_mirrored_h(in.frame)
+      let v_ok: Bool = st.v_flip == frame_is_mirrored_v(in.frame)
+      let cons: Bool = h_ok && v_ok
+      FrameEvalResult { horiz_mirrored: st.h_flip, vert_mirrored: st.v_flip, order_reversed: st.order_reversed, explicit_mirror: true, explicit_order: st.explicit_order, frame_consistent: cons, mixed_axis_conflict: !cons && (h_ok != v_ok), ambiguous_metadata: !cons, effective_expired: exp, err_code: if cons then 0u8 else 3u8 end }
+    end
+  end
+end
+
+export pure fn eval_derived_frame(in: DerivedFrameEvalInput) -> FrameEvalResult
+  let exp: Bool = (in.status_code == 0u8 && (in.expiry_time <= in.acq_time || (in.eval_time > 0i64 && in.expiry_time <= in.eval_time))) || (in.status_code == 0u8 && in.parent_expired)
+  let p: DerivedParentSummary = in.parents
+  let mixed_h: Bool = p.has_valid_parent && (p.parent_any_h != p.parent_all_h)
+  let mixed_v: Bool = p.has_valid_parent && (p.parent_any_v != p.parent_all_v)
+  let base_ord: Bool = p.inherited_order_reversed || (p.has_valid_parent && p.parent_any_rev && p.parent_all_rev)
+  let rev_amb: Bool = p.has_valid_parent && (p.parent_any_rev != p.parent_all_rev)
+  let base_st: TransformState = TransformState { h_flip: p.parent_any_h, v_flip: p.parent_any_v, mixed_h: mixed_h, mixed_v: mixed_v, order_reversed: base_ord, explicit_mirror: p.parent_explicit_mirror, explicit_order: p.parent_explicit_order, ambiguous: false }
+  let st: TransformState = apply_transform_steps(in.steps, base_st)
+  let ord_rev: Bool = p.inherited_order_reversed || st.order_reversed
+  let base_amb: Bool = p.inherited_ambiguous || rev_amb || !in.has_steps || in.frame == 0u8 || !frame_is_valid(in.frame)
+  let base_mixed: Bool = p.inherited_mixed_axis || mixed_h || mixed_v
+  if st.ambiguous || st.mixed_h || st.mixed_v || in.frame == 0u8 || !frame_is_valid(in.frame) || !in.has_steps then
+    FrameEvalResult { horiz_mirrored: st.h_flip, vert_mirrored: st.v_flip, order_reversed: ord_rev, explicit_mirror: st.explicit_mirror, explicit_order: st.explicit_order, frame_consistent: false, mixed_axis_conflict: base_mixed || st.mixed_h || st.mixed_v, ambiguous_metadata: true, effective_expired: exp, err_code: if st.mixed_h || st.mixed_v then 4u8 else 0u8 end }
+  else
+    let h_ok: Bool = st.h_flip == frame_is_mirrored_h(in.frame)
+    let v_ok: Bool = st.v_flip == frame_is_mirrored_v(in.frame)
+    let cons: Bool = h_ok && v_ok
+    FrameEvalResult { horiz_mirrored: st.h_flip, vert_mirrored: st.v_flip, order_reversed: ord_rev, explicit_mirror: st.explicit_mirror, explicit_order: st.explicit_order, frame_consistent: cons, mixed_axis_conflict: base_mixed || (!cons && (h_ok != v_ok)), ambiguous_metadata: base_amb || !cons, effective_expired: exp, err_code: if cons then 0u8 else 5u8 end }
+  end
+end
+
+pure fn u32_seqs_intersect(a: Seq<UInt32, 0, 128>, b: Seq<UInt32, 0, 128>) -> Result<Bool, Unit>
+  let na: UInt64 = a.len()
+  let nb: UInt64 = b.len()
+  if na == 0u64 || nb == 0u64 then
+    Ok(false)
+  else
+    let set_a: Set<UInt32, 128> = repeat max_iters 130 with mut i: UInt64 = 0u64, mut s: Set<UInt32, 128> = set_new<UInt32, 128>() do
+      if i >= na then break s end
+      let v: UInt32 = a.get(i).unwrap_or(0u32)
+      let sr: Result<Set<UInt32, 128>, Unit> = s.add(v)
+      s = sr?
+      i = i + 1u64
+      continue
+    end
+    let hit: Bool = repeat max_iters 130 with mut j: UInt64 = 0u64 do
+      if j >= nb then break false end
+      let v: UInt32 = b.get(j).unwrap_or(0u32)
+      if set_a.has(v) then break true end
+      j = j + 1u64
+      continue
+    end
+    Ok(hit)
+  end
+end
+
+export pure fn check_lineage_independence(in: IndependenceInput) -> Result<IndependenceResult, Unit>
+  if in.prim_refs_len == 0u32 || in.alt_refs_len == 0u32 then
+    return Ok(IndependenceResult { independent: false, shared_origin: false, reason_code: 1u8 })
+  end
+  if u32_seqs_intersect(in.prim_roots, in.alt_roots)? then
+    return Ok(IndependenceResult { independent: false, shared_origin: true, reason_code: 2u8 })
+  end
+  if u32_seqs_intersect(in.prim_ancestors, in.alt_ancestors)? then
+    return Ok(IndependenceResult { independent: false, shared_origin: true, reason_code: 3u8 })
+  end
+  let sw1: Bool = u32_seqs_intersect(in.prim_shared, in.alt_ancestors)?
+  let sw2: Bool = u32_seqs_intersect(in.alt_shared, in.prim_ancestors)?
+  let sw3: Bool = u32_seqs_intersect(in.prim_shared, in.alt_shared)?
+  if sw1 || sw2 || sw3 then
+    return Ok(IndependenceResult { independent: false, shared_origin: true, reason_code: 4u8 })
+  end
+  if u32_seqs_intersect(in.prim_devices, in.alt_devices)? then
+    return Ok(IndependenceResult { independent: false, shared_origin: true, reason_code: 5u8 })
+  end
+  if u32_seqs_intersect(in.prim_services, in.alt_services)? then
+    return Ok(IndependenceResult { independent: false, shared_origin: true, reason_code: 6u8 })
+  end
+  if u32_seqs_intersect(in.prim_upstreams, in.alt_upstreams)? || in.upstream_cross_mention then
+    return Ok(IndependenceResult { independent: false, shared_origin: true, reason_code: 7u8 })
+  end
+  let same_model: Bool = u32_seqs_intersect(in.prim_models, in.alt_models)?
+  let same_prompt: Bool = u32_seqs_intersect(in.prim_prompts, in.alt_prompts)?
+  if same_model && same_prompt then
+    return Ok(IndependenceResult { independent: false, shared_origin: true, reason_code: 8u8 })
+  end
+  if in.strict_deps && (same_model || same_prompt) then
+    return Ok(IndependenceResult { independent: false, shared_origin: true, reason_code: 9u8 })
+  end
+  Ok(IndependenceResult { independent: true, shared_origin: false, reason_code: 0u8 })
+end
+
+export pure fn assess_refs(items: Seq<TracedRefInput, 0, 64>, est_turn: Int64) -> Result<RefAssessmentSummary, Unit>
+  let n: UInt64 = items.len()
+  let res: (Seq<UInt8, 0, 64>, Seq<Bool, 0, 64>, Seq<Bool, 0, 64>, UInt32, Bool, UInt8, Bool, Bool, Bool, Bool, Bool, Bool) = repeat max_iters 66 with mut i: UInt64 = 0u64, mut bkts: Seq<UInt8, 0, 64> = [], mut kb: Seq<Bool, 0, 64> = [], mut te: Seq<Bool, 0, 64> = [], mut usable: UInt32 = 0u32, mut healthy: Bool = true, mut frame_seen: UInt8 = 255u8, mut mixed_f: Bool = false, mut exp_m: Bool = false, mut exp_o: Bool = false, mut ord_r: Bool = false, mut caus_i: Bool = false, mut mixed_ax: Bool = false do
+    if i >= n then break (bkts, kb, te, usable, healthy, frame_seen, mixed_f, exp_m, exp_o, ord_r, caus_i, mixed_ax) end
+    let fd: TracedRefInput = items.get(i).unwrap_or(TracedRefInput { present: false, status_code: 1u8, effective_status_code: 1u8, lineage_valid: false, peer_bad_reason: 0u8, ambiguous_metadata: true, frame_consistent: false, mixed_axis_conflict: false, frame: 0u8, obs_turn: 0i64, explicit_mirror: false, explicit_order: false, order_reversed: false, causal_time_inverted: false })
+    let mut bkt: UInt8 = 0u8
+    let mut is_kb: Bool = false
+    let mut is_te: Bool = false
+    if !fd.present || fd.status_code == 1u8 then
+      bkt = 1u8
+      is_kb = fd.present
+      healthy = false
+    else
+      if !fd.lineage_valid then
+        bkt = 3u8
+        is_kb = true
+        healthy = false
+      else
+        if fd.effective_status_code == 2u8 || fd.status_code == 2u8 then
+          bkt = 2u8
+          is_kb = true
+          healthy = false
+        else
+          if fd.peer_bad_reason != 0u8 then
+            bkt = match fd.peer_bad_reason
+              5u8 -> 2u8
+              1u8 -> 1u8
+              3u8 -> 3u8
+              _ -> 4u8
+            end
+            is_kb = true
+            healthy = false
+          else
+            if fd.ambiguous_metadata || !fd.frame_consistent || fd.frame == 0u8 || !frame_is_valid(fd.frame) then
+              bkt = 4u8
+              is_kb = true
+              mixed_ax = mixed_ax || fd.mixed_axis_conflict
+              healthy = false
+            else
+              if est_turn > 0i64 && fd.obs_turn > est_turn then
+                ord_r = true
+                caus_i = true
+                is_te = true
+              end
+              exp_m = exp_m || fd.explicit_mirror
+              exp_o = exp_o || fd.explicit_order
+              ord_r = ord_r || fd.order_reversed
+              caus_i = caus_i || fd.causal_time_inverted
+              if frame_seen == 255u8 then
+                frame_seen = fd.frame
+              else
+                mixed_f = mixed_f || (frame_seen != fd.frame)
+              end
+              usable = usable + 1u32
+            end
+          end
+        end
+      end
+    end
+    let br: Result<Seq<UInt8, 0, 64>, Unit> = bkts.append(bkt)
+    let kr: Result<Seq<Bool, 0, 64>, Unit> = kb.append(is_kb)
+    let tr: Result<Seq<Bool, 0, 64>, Unit> = te.append(is_te)
+    bkts = br?
+    kb = kr?
+    te = tr?
+    i = i + 1u64
+    continue
+  end
+  let mixed_frames: Bool = res.6
+  let final_frame: UInt8 = if mixed_frames || res.5 == 255u8 then 0u8 else res.5 end
+  let final_healthy: Bool = res.4 && !mixed_frames
+  let frame_valid: Bool = final_healthy && res.3 > 0u32 && final_frame != 0u8
+  Ok(RefAssessmentSummary {
+    buckets: res.0,
+    known_bad_flags: res.1,
+    turn_exceeded_flags: res.2,
+    usable_count: res.3,
+    frame: final_frame,
+    frame_valid: frame_valid,
+    explicit_metadata: frame_valid,
+    explicit_mirror: res.7,
+    explicit_order: res.8,
+    order_reversed: res.9,
+    causal_time_inverted: res.10,
+    mixed_axis_conflict: res.11 || mixed_frames,
+    mixed_frames: mixed_frames
+  })
+end
+
+pure fn construct_spatial_rival(field_code: UInt8, p_val: UInt16, a_val: UInt16, a_axis_valid: Bool, p_frame: UInt8, a_frame: UInt8) -> RivalDecision
+  let base_kind: UInt8 = rival_kind_for_frame(field_code, a_frame)
+  let mirrored: Bool = if field_code == 2u8 then frame_is_mirrored_h(a_frame) else frame_is_mirrored_v(a_frame) end
+  let a_frame_ok: Bool = frame_is_valid(a_frame) && a_frame != 0u8
+  let init_trans: UInt16 = if a_frame_ok then align_axis(a_frame, field_code, a_val) else 0u16 end
+  let exp_meta: Bool = a_frame_ok && mirrored
+  let cf_refl: UInt16 = if !exp_meta && a_axis_valid && a_val != 0u16 then reflect_axis(a_val) else 0u16 end
+  let trans: UInt16 = if !exp_meta && p_val != 0u16 && cf_refl == p_val then cf_refl else init_trans end
+  if p_frame == 0u8 || !frame_is_valid(p_frame) || a_frame == 0u8 || !frame_is_valid(a_frame) then
+    RivalDecision { kind: 5u8, transformed_alt_id: trans, explicit_frame_meta: exp_meta, outcome: 3u8, reason_code: 15u8 }
+  else
+    if exp_meta && trans != 0u16 && (p_val == 0u16 || trans == p_val) then
+      RivalDecision { kind: base_kind, transformed_alt_id: trans, explicit_frame_meta: true, outcome: 0u8, reason_code: 14u8 }
+    else
+      if !exp_meta && p_val != 0u16 && a_val != 0u16 && p_val == a_val then
+        RivalDecision { kind: base_kind, transformed_alt_id: trans, explicit_frame_meta: false, outcome: 1u8, reason_code: 0u8 }
+      else
+        if p_val != 0u16 && a_val != 0u16 && trans != p_val then
+          RivalDecision { kind: base_kind, transformed_alt_id: trans, explicit_frame_meta: exp_meta, outcome: 4u8, reason_code: 18u8 }
+        else
+          RivalDecision { kind: base_kind, transformed_alt_id: trans, explicit_frame_meta: exp_meta, outcome: 3u8, reason_code: 15u8 }
+        end
+      end
+    end
+  end
+end
+
+export pure fn construct_rival(field_code: UInt8, p_val: UInt16, a_val: UInt16, a_axis_valid: Bool, p_frame: UInt8, a_frame: UInt8, is_opp_action: Bool) -> RivalDecision
+  if field_code == 2u8 || field_code == 3u8 then
+    construct_spatial_rival(field_code, p_val, a_val, a_axis_valid, p_frame, a_frame)
+  else
+    let disagree: Bool = p_val != 0u16 && a_val != 0u16 && p_val != a_val
+    match field_code
+      0u8 -> if disagree then RivalDecision { kind: 3u8, transformed_alt_id: 0u16, explicit_frame_meta: false, outcome: 3u8, reason_code: 16u8 } else RivalDecision { kind: 3u8, transformed_alt_id: 0u16, explicit_frame_meta: false, outcome: 1u8, reason_code: 0u8 } end
+      4u8 -> if is_opp_action || disagree then RivalDecision { kind: 4u8, transformed_alt_id: 0u16, explicit_frame_meta: false, outcome: 4u8, reason_code: 18u8 } else RivalDecision { kind: 4u8, transformed_alt_id: 0u16, explicit_frame_meta: false, outcome: 1u8, reason_code: 0u8 } end
+      _ -> if disagree then RivalDecision { kind: 5u8, transformed_alt_id: 0u16, explicit_frame_meta: false, outcome: 4u8, reason_code: 18u8 } else RivalDecision { kind: 5u8, transformed_alt_id: 0u16, explicit_frame_meta: false, outcome: 1u8, reason_code: 0u8 } end
+    end
+  end
+end
+
+export pure fn classify_order_reversal(in: OrderReversalInput) -> OrderReversalDecision
+  if in.p_order_reversed || in.a_order_reversed then
+    if in.shared_origin || (in.has_prim && in.prim_has_refs && !in.p_frame_valid) || (in.has_alt && !in.a_frame_valid) then
+      OrderReversalDecision { tier: 1u8, detected: true, explicit_meta: in.p_explicit_order || in.a_explicit_order, independent: in.independent, shared_origin: in.shared_origin, reason_code: 15u8 }
+    else
+      OrderReversalDecision { tier: 2u8, detected: true, explicit_meta: true, independent: in.independent || !in.has_alt, shared_origin: false, reason_code: 17u8 }
+    end
+  else
+    if in.has_prim_prior_inv then
+      OrderReversalDecision { tier: 3u8, detected: true, explicit_meta: true, independent: true, shared_origin: false, reason_code: 17u8 }
+    else
+      if in.has_alt_prior_inv then
+        if in.shared_origin || (in.has_prim && in.prim_has_refs && !in.p_frame_valid) then
+          OrderReversalDecision { tier: 4u8, detected: true, explicit_meta: true, independent: in.independent, shared_origin: in.shared_origin, reason_code: 15u8 }
+        else
+          OrderReversalDecision { tier: 5u8, detected: true, explicit_meta: true, independent: in.independent || !in.has_prim, shared_origin: false, reason_code: 17u8 }
+        end
+      else
+        if in.has_prim && in.has_alt && in.p_frame_valid && in.a_frame_valid && (in.opposite_action || in.traj_reversed) then
+          if in.shared_origin then
+            OrderReversalDecision { tier: 6u8, detected: true, explicit_meta: in.time_skew, independent: false, shared_origin: true, reason_code: 15u8 }
+          else
+            if in.time_skew && in.independent then
+              OrderReversalDecision { tier: 7u8, detected: true, explicit_meta: true, independent: true, shared_origin: false, reason_code: 17u8 }
+            else
+              OrderReversalDecision { tier: 8u8, detected: true, explicit_meta: false, independent: in.independent, shared_origin: false, reason_code: 18u8 }
+            end
+          end
+        else
+          OrderReversalDecision { tier: 0u8, detected: false, explicit_meta: false, independent: false, shared_origin: false, reason_code: 0u8 }
+        end
+      end
+    end
+  end
+end
+
+pure fn diff_id(val: UInt16, other: UInt16) -> UInt16
+  if val == 0u16 || val == other then 0u16 else val end
+end
+
+pure fn eval_spatial_field(in: FieldEvalInput) -> FieldEvalDecision
+  let p_axis_ok: Bool = in.p_axis_class == 0u8
+  let a_axis_ok: Bool = in.a_axis_class == 0u8
+  if !p_axis_ok || !a_axis_ok then
+    let cross: Bool = in.p_axis_class == 1u8 || in.a_axis_class == 1u8
+    FieldEvalDecision { branch_code: 3u8, reconciled: false, failed_closed: true, cross_axis_blocked: cross, reason_code: 15u8, has_rival: true, rival_kind: 5u8, rival_outcome: 3u8, rival_reason: 15u8, explicit_frame_meta: false, independent_lineage: in.independent, aligned_alt_id: 0u16, transformed_alt_id: 0u16, proposed_id: 0u16, rival_val_id: 0u16, emit_challenge: in.has_target_rev, challenge_priority: 4u8, challenge_reason: 15u8 }
+  else
+    if in.has_prim && in.prim_has_refs && !in.p_frame_valid then
+      FieldEvalDecision { branch_code: 4u8, reconciled: false, failed_closed: true, cross_axis_blocked: false, reason_code: 15u8, has_rival: true, rival_kind: 5u8, rival_outcome: 3u8, rival_reason: 15u8, explicit_frame_meta: false, independent_lineage: in.independent, aligned_alt_id: 0u16, transformed_alt_id: 0u16, proposed_id: 0u16, rival_val_id: 0u16, emit_challenge: in.has_target_rev, challenge_priority: 4u8, challenge_reason: 15u8 }
+    else
+      if in.has_prim && in.p_frame_valid && in.p_val != 0u16 && !frame_compatible_with_main(in.p_frame, in.field_code) then
+        let flipped: UInt16 = align_axis(in.p_frame, in.field_code, in.p_val)
+        let riv_v: UInt16 = diff_id(in.p_val, flipped)
+        FieldEvalDecision { branch_code: 5u8, reconciled: false, failed_closed: true, cross_axis_blocked: false, reason_code: 15u8, has_rival: true, rival_kind: rival_kind_for_frame(in.field_code, in.p_frame), rival_outcome: 3u8, rival_reason: 15u8, explicit_frame_meta: true, independent_lineage: in.independent, aligned_alt_id: 0u16, transformed_alt_id: flipped, proposed_id: 0u16, rival_val_id: riv_v, emit_challenge: in.has_target_rev, challenge_priority: 4u8, challenge_reason: 15u8 }
+      else
+        if !in.has_alt then
+          if in.p_val == 0u16 then
+            FieldEvalDecision { branch_code: 6u8, reconciled: false, failed_closed: true, cross_axis_blocked: false, reason_code: 15u8, has_rival: true, rival_kind: rival_kind_for_axis(in.field_code), rival_outcome: 3u8, rival_reason: 15u8, explicit_frame_meta: false, independent_lineage: false, aligned_alt_id: 0u16, transformed_alt_id: 0u16, proposed_id: 0u16, rival_val_id: 0u16, emit_challenge: in.has_target_rev, challenge_priority: 4u8, challenge_reason: 15u8 }
+          else
+            FieldEvalDecision { branch_code: 7u8, reconciled: false, failed_closed: false, cross_axis_blocked: false, reason_code: 0u8, has_rival: true, rival_kind: rival_kind_for_axis(in.field_code), rival_outcome: 3u8, rival_reason: 0u8, explicit_frame_meta: in.p_explicit_meta, independent_lineage: false, aligned_alt_id: 0u16, transformed_alt_id: 0u16, proposed_id: 0u16, rival_val_id: 0u16, emit_challenge: false, challenge_priority: 5u8, challenge_reason: 0u8 }
+          end
+        else
+          if !in.a_frame_valid || in.a_causal_inverted then
+            FieldEvalDecision { branch_code: 8u8, reconciled: false, failed_closed: true, cross_axis_blocked: false, reason_code: 15u8, has_rival: true, rival_kind: rival_kind_for_frame(in.field_code, in.a_frame), rival_outcome: 3u8, rival_reason: 15u8, explicit_frame_meta: false, independent_lineage: in.independent, aligned_alt_id: 0u16, transformed_alt_id: 0u16, proposed_id: 0u16, rival_val_id: 0u16, emit_challenge: in.has_target_rev, challenge_priority: 4u8, challenge_reason: 15u8 }
+          else
+            if in.a_val == 0u16 then
+              if in.p_val == 0u16 || in.shared_origin then
+                FieldEvalDecision { branch_code: 9u8, reconciled: false, failed_closed: true, cross_axis_blocked: false, reason_code: 15u8, has_rival: true, rival_kind: rival_kind_for_frame(in.field_code, in.a_frame), rival_outcome: 3u8, rival_reason: 15u8, explicit_frame_meta: in.a_explicit_meta, independent_lineage: in.independent, aligned_alt_id: 0u16, transformed_alt_id: 0u16, proposed_id: 0u16, rival_val_id: 0u16, emit_challenge: in.has_target_rev && in.p_val == 0u16, challenge_priority: 4u8, challenge_reason: 15u8 }
+              else
+                let cr: RivalDecision = construct_spatial_rival(in.field_code, in.p_val, in.a_val, true, in.p_frame, in.a_frame)
+                FieldEvalDecision { branch_code: 10u8, reconciled: false, failed_closed: false, cross_axis_blocked: false, reason_code: 0u8, has_rival: true, rival_kind: cr.kind, rival_outcome: 3u8, rival_reason: 0u8, explicit_frame_meta: cr.explicit_frame_meta, independent_lineage: in.independent, aligned_alt_id: 0u16, transformed_alt_id: cr.transformed_alt_id, proposed_id: 0u16, rival_val_id: 0u16, emit_challenge: false, challenge_priority: 5u8, challenge_reason: 0u8 }
+              end
+            else
+              let cr: RivalDecision = construct_spatial_rival(in.field_code, in.p_val, in.a_val, true, in.p_frame, in.a_frame)
+              let aligned: UInt16 = if !frame_is_valid(in.a_frame) || in.a_frame == 0u8 then in.a_val else align_axis(in.a_frame, in.field_code, in.a_val) end
+              if in.shared_origin || !in.independent then
+                if in.p_val != 0u16 && aligned != in.p_val then
+                  FieldEvalDecision { branch_code: 11u8, reconciled: false, failed_closed: true, cross_axis_blocked: false, reason_code: 18u8, has_rival: true, rival_kind: cr.kind, rival_outcome: 4u8, rival_reason: 18u8, explicit_frame_meta: cr.explicit_frame_meta, independent_lineage: false, aligned_alt_id: aligned, transformed_alt_id: aligned, proposed_id: 0u16, rival_val_id: 0u16, emit_challenge: in.has_target_rev, challenge_priority: 3u8, challenge_reason: 18u8 }
+                else
+                  FieldEvalDecision { branch_code: 12u8, reconciled: false, failed_closed: true, cross_axis_blocked: false, reason_code: 15u8, has_rival: true, rival_kind: cr.kind, rival_outcome: 3u8, rival_reason: 15u8, explicit_frame_meta: cr.explicit_frame_meta, independent_lineage: false, aligned_alt_id: aligned, transformed_alt_id: aligned, proposed_id: 0u16, rival_val_id: 0u16, emit_challenge: in.has_target_rev, challenge_priority: 4u8, challenge_reason: 15u8 }
+                end
+              else
+                let mirrored_axis: Bool = (in.field_code == 2u8 && frame_is_mirrored_h(in.a_frame)) || (in.field_code == 3u8 && frame_is_mirrored_v(in.a_frame))
+                if mirrored_axis then
+                  if aligned == 0u16 then
+                    FieldEvalDecision { branch_code: 13u8, reconciled: false, failed_closed: true, cross_axis_blocked: false, reason_code: 15u8, has_rival: true, rival_kind: cr.kind, rival_outcome: 3u8, rival_reason: 15u8, explicit_frame_meta: cr.explicit_frame_meta, independent_lineage: true, aligned_alt_id: 0u16, transformed_alt_id: cr.transformed_alt_id, proposed_id: 0u16, rival_val_id: 0u16, emit_challenge: in.has_target_rev, challenge_priority: 4u8, challenge_reason: 15u8 }
+                  else
+                    if in.p_val == 0u16 then
+                      let riv_v: UInt16 = diff_id(in.a_val, aligned)
+                      FieldEvalDecision { branch_code: 14u8, reconciled: true, failed_closed: false, cross_axis_blocked: false, reason_code: 14u8, has_rival: true, rival_kind: cr.kind, rival_outcome: 0u8, rival_reason: 14u8, explicit_frame_meta: cr.explicit_frame_meta, independent_lineage: true, aligned_alt_id: aligned, transformed_alt_id: aligned, proposed_id: aligned, rival_val_id: riv_v, emit_challenge: in.has_target_rev, challenge_priority: 2u8, challenge_reason: 14u8 }
+                    else
+                      if aligned == in.p_val then
+                        let riv_v: UInt16 = diff_id(in.a_val, aligned)
+                        FieldEvalDecision { branch_code: 15u8, reconciled: true, failed_closed: false, cross_axis_blocked: false, reason_code: 14u8, has_rival: true, rival_kind: cr.kind, rival_outcome: 0u8, rival_reason: 14u8, explicit_frame_meta: cr.explicit_frame_meta, independent_lineage: true, aligned_alt_id: aligned, transformed_alt_id: aligned, proposed_id: aligned, rival_val_id: riv_v, emit_challenge: in.has_target_rev, challenge_priority: 2u8, challenge_reason: 14u8 }
+                      else
+                        FieldEvalDecision { branch_code: 16u8, reconciled: false, failed_closed: true, cross_axis_blocked: false, reason_code: 18u8, has_rival: true, rival_kind: cr.kind, rival_outcome: 4u8, rival_reason: 18u8, explicit_frame_meta: cr.explicit_frame_meta, independent_lineage: true, aligned_alt_id: aligned, transformed_alt_id: aligned, proposed_id: aligned, rival_val_id: in.p_val, emit_challenge: in.has_target_rev, challenge_priority: 3u8, challenge_reason: 18u8 }
+                      end
+                    end
+                  end
+                else
+                  if in.p_val != 0u16 && in.a_val != in.p_val then
+                    FieldEvalDecision { branch_code: 17u8, reconciled: false, failed_closed: true, cross_axis_blocked: false, reason_code: 18u8, has_rival: true, rival_kind: cr.kind, rival_outcome: 4u8, rival_reason: 18u8, explicit_frame_meta: cr.explicit_frame_meta, independent_lineage: true, aligned_alt_id: in.a_val, transformed_alt_id: cr.transformed_alt_id, proposed_id: in.a_val, rival_val_id: in.p_val, emit_challenge: in.has_target_rev, challenge_priority: 3u8, challenge_reason: 18u8 }
+                  else
+                    if in.p_val == 0u16 then
+                      FieldEvalDecision { branch_code: 18u8, reconciled: false, failed_closed: false, cross_axis_blocked: false, reason_code: 0u8, has_rival: true, rival_kind: cr.kind, rival_outcome: 2u8, rival_reason: 0u8, explicit_frame_meta: cr.explicit_frame_meta, independent_lineage: true, aligned_alt_id: in.a_val, transformed_alt_id: cr.transformed_alt_id, proposed_id: 0u16, rival_val_id: 0u16, emit_challenge: false, challenge_priority: 5u8, challenge_reason: 0u8 }
+                    else
+                      FieldEvalDecision { branch_code: 19u8, reconciled: false, failed_closed: false, cross_axis_blocked: false, reason_code: 0u8, has_rival: true, rival_kind: cr.kind, rival_outcome: 1u8, rival_reason: 0u8, explicit_frame_meta: cr.explicit_frame_meta, independent_lineage: true, aligned_alt_id: in.a_val, transformed_alt_id: cr.transformed_alt_id, proposed_id: 0u16, rival_val_id: 0u16, emit_challenge: false, challenge_priority: 5u8, challenge_reason: 0u8 }
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+end
+
+export pure fn evaluate_field_decision(in: FieldEvalInput) -> FieldEvalDecision
+  if in.ref_shift_detected then
+    FieldEvalDecision { branch_code: 1u8, reconciled: false, failed_closed: true, cross_axis_blocked: false, reason_code: 16u8, has_rival: true, rival_kind: 3u8, rival_outcome: 3u8, rival_reason: 16u8, explicit_frame_meta: in.p_explicit_meta && in.a_explicit_meta, independent_lineage: in.independent, aligned_alt_id: 0u16, transformed_alt_id: 0u16, proposed_id: 0u16, rival_val_id: 0u16, emit_challenge: in.ref_shift_matches_field && in.has_target_rev, challenge_priority: 0u8, challenge_reason: 16u8 }
+  else
+    if in.order_rev_detected && in.order_rev_matches_field then
+      let outc: UInt8 = if in.order_rev_reason == 17u8 then 1u8 else if in.order_rev_reason == 18u8 then 4u8 else 3u8 end end
+      FieldEvalDecision { branch_code: 2u8, reconciled: false, failed_closed: in.order_rev_reason != 17u8, cross_axis_blocked: false, reason_code: in.order_rev_reason, has_rival: true, rival_kind: 4u8, rival_outcome: outc, rival_reason: in.order_rev_reason, explicit_frame_meta: in.order_rev_explicit_meta, independent_lineage: in.order_rev_independent && !in.order_rev_shared_origin, aligned_alt_id: 0u16, transformed_alt_id: 0u16, proposed_id: 0u16, rival_val_id: 0u16, emit_challenge: in.has_target_rev, challenge_priority: reason_priority(in.order_rev_reason), challenge_reason: in.order_rev_reason }
+    else
+      if in.field_code == 2u8 || in.field_code == 3u8 then
+        eval_spatial_field(in)
+      else
+        if in.p_val != 0u16 && in.a_val != 0u16 && in.p_val == in.a_val && in.independent && in.p_frame_valid && in.a_frame_valid then
+          let cr: RivalDecision = construct_rival(in.field_code, in.p_val, in.a_val, true, in.p_frame, in.a_frame, in.is_opposite_action)
+          FieldEvalDecision { branch_code: 20u8, reconciled: false, failed_closed: false, cross_axis_blocked: false, reason_code: 0u8, has_rival: true, rival_kind: cr.kind, rival_outcome: cr.outcome, rival_reason: cr.reason_code, explicit_frame_meta: true, independent_lineage: true, aligned_alt_id: 0u16, transformed_alt_id: cr.transformed_alt_id, proposed_id: 0u16, rival_val_id: 0u16, emit_challenge: false, challenge_priority: 5u8, challenge_reason: 0u8 }
+        else
+          if in.has_prim && in.prim_has_refs && !in.p_frame_valid then
+            FieldEvalDecision { branch_code: 21u8, reconciled: false, failed_closed: true, cross_axis_blocked: false, reason_code: 15u8, has_rival: true, rival_kind: 5u8, rival_outcome: 3u8, rival_reason: 15u8, explicit_frame_meta: false, independent_lineage: in.independent, aligned_alt_id: 0u16, transformed_alt_id: 0u16, proposed_id: 0u16, rival_val_id: 0u16, emit_challenge: in.single_target_field && in.has_target_rev, challenge_priority: 4u8, challenge_reason: 15u8 }
+          else
+            FieldEvalDecision { branch_code: 22u8, reconciled: false, failed_closed: false, cross_axis_blocked: false, reason_code: 0u8, has_rival: false, rival_kind: 5u8, rival_outcome: 1u8, rival_reason: 0u8, explicit_frame_meta: false, independent_lineage: false, aligned_alt_id: 0u16, transformed_alt_id: 0u16, proposed_id: 0u16, rival_val_id: 0u16, emit_challenge: false, challenge_priority: 5u8, challenge_reason: 0u8 }
+          end
+        end
+      end
+    end
+  end
+end
+
+pure fn cmp_rank_item(a: ChallengeRankInput, b: ChallengeRankInput) -> Int8
+  let fa: UInt8 = field_priority(a.field_code)
+  let fb: UInt8 = field_priority(b.field_code)
+  let k_a: UInt64 = ((a.priority as UInt64) << 40u64) | ((fa as UInt64) << 32u64) | (a.orig_index as UInt64)
+  let k_b: UInt64 = ((b.priority as UInt64) << 40u64) | ((fb as UInt64) << 32u64) | (b.orig_index as UInt64)
+  if k_a < k_b then -1i8 else if k_a > k_b then 1i8 else 0i8 end end
+end
+
+export pure fn rank_and_bound_challenges(items: Seq<ChallengeRankInput, 0, 16>, max_challenges: UInt32) -> Result<ChallengeBoundResult, Unit>
+  let total: UInt32 = items.len() as UInt32
+  if total == 0u32 then
+    return Ok(ChallengeBoundResult { selected_indices: [], total: 0u32, suppressed: 0u32, bounded_by_budget: false })
+  end
+  let sorted: Seq<ChallengeRankInput, 0, 16> = items.sort(cmp_rank_item)
+  let limit: UInt32 = if max_challenges < total then max_challenges else total end
+  let suppressed: UInt32 = total - limit
+  let sel: Seq<UInt32, 0, 16> = repeat max_iters 18 with mut i: UInt32 = 0u32, mut out: Seq<UInt32, 0, 16> = [] do
+    if i >= limit then break out end
+    let it: ChallengeRankInput = sorted.get(i as UInt64).unwrap_or(ChallengeRankInput { orig_index: 0u32, priority: 5u8, field_code: 255u8 })
+    let next_r: Result<Seq<UInt32, 0, 16>, Unit> = out.append(it.orig_index)
+    out = next_r?
+    i = i + 1u32
+    continue
+  end
+  Ok(ChallengeBoundResult { selected_indices: sel, total: total, suppressed: suppressed, bounded_by_budget: suppressed > 0u32 })
+end
+
+export pure fn validate_challenge_policy(in: ValidateChallengeInput) -> UInt8
+  let allowed_reason: Bool = in.reason_code == 14u8 || in.reason_code == 17u8 || in.reason_code == 16u8 || in.reason_code == 15u8 || in.reason_code == 18u8
+  let base_err: UInt8 = if !in.source_is_c then 1u8 else if !allowed_reason then 2u8 else if in.disabled then 3u8 else if !in.episode_matches then 4u8 else if !in.target_rev_matches then 5u8 else if !in.field_found then 6u8 else 0u8 end end end end end end
+  if base_err != 0u8 then
+    return base_err
+  end
+  if in.reason_code == 14u8 then
+    return if in.target_field != 2u8 && in.target_field != 3u8 then 7u8 else if !in.has_supporting_refs then 8u8 else if !in.proposed_known then 9u8 else if in.res_referent_shifted || in.res_shared_origin || !in.res_independent then 10u8 else if !in.fa_reconciled || in.fa_reason_code != 14u8 || !in.proposed_matches_fa then 11u8 else if !in.all_supp_refs_healthy then 12u8 else if !in.all_supp_refs_mirrored then 13u8 else 0u8 end end end end end end end
+  end
+  if in.reason_code == 17u8 && !in.res_order_reversed then
+    return 14u8
+  end
+  if in.reason_code == 16u8 && !in.res_referent_shifted then
+    return 15u8
+  end
+  if in.fa_reason_code != in.reason_code then
+    return 16u8
+  end
+  if (in.reason_code == 15u8 || in.reason_code == 18u8) && !in.fa_failed_closed then
+    return 17u8
+  end
+  if in.reason_code == 15u8 && in.proposed_non_empty then
+    return 18u8
+  end
+  if in.reason_code != 16u8 && in.proposed_non_empty && !in.proposed_matches_fa then 19u8 else 0u8 end
+end
+
+export pure fn classify_peer_challenge(in: PeerFilterInput) -> UInt8
+  if !in.valid_struct || in.source_is_c || !in.episode_matches || !in.target_rev_matches || !in.mask_allows_sender then
+    0u8
+  else
+    if in.has_edge_policy && !in.edge_allows_sender then
+      0u8
+    else
+      let rc: UInt8 = in.reason_code
+      if rc == 3u8 || rc == 5u8 || rc == 1u8 || rc == 13u8 || rc == 4u8 || rc == 16u8 then
+        2u8
+      else
+        if rc == 2u8 then 3u8 else 1u8 end
+      end
+    end
+  end
+end
+
+export pure fn peer_axis_mismatch_compromises_frame(frame: UInt8) -> Bool
+  !frame_is_valid(frame) || frame == 0u8 || (!frame_is_mirrored_h(frame) && !frame_is_mirrored_v(frame))
+end

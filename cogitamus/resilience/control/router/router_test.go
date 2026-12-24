@@ -1156,13 +1156,36 @@ func TestIsolationASTAndBlinding(t *testing.T) {
 			if strings.Contains(p, ".") &&
 				!strings.HasPrefix(p, "github.com/WillBeebe/catena-labs/cogitamus/resilience/spec") &&
 				!strings.HasPrefix(p, "github.com/WillBeebe/catena-labs/cogitamus/resilience/fari") &&
-				p != "github.com/WillBeebe/catena-labs/cogitamus/resilience/control/router" {
+				p != "github.com/WillBeebe/catena-labs/cogitamus/resilience/control/router" &&
+				p != "github.com/WillBeebe/catena-labs/cogitamus/resilience/control/router/internal/routerw5" {
 				t.Fatalf("unexpected external dependency in %s: %q", entry.Name(), p)
 			}
 		}
 	}
 	if goFiles < 5 {
 		t.Fatalf("expected >= 5 Go files in router package, found %d", goFiles)
+	}
+	internalEntries, err := os.ReadDir("internal/routerw5")
+	if err != nil {
+		t.Fatalf("ReadDir(internal/routerw5): %v", err)
+	}
+	for _, entry := range internalEntries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".go") {
+			continue
+		}
+		astFile, err := parser.ParseFile(fset, "internal/routerw5/"+entry.Name(), nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatalf("parse internal/routerw5/%s: %v", entry.Name(), err)
+		}
+		for _, imp := range astFile.Imports {
+			p, err := strconv.Unquote(imp.Path.Value)
+			if err != nil {
+				t.Fatalf("unquote import in internal/routerw5/%s: %v", entry.Name(), err)
+			}
+			if strings.Contains(p, ".") || strings.Contains(p, "math/rand") {
+				t.Fatalf("generated Fari 5 isolation violation in internal/routerw5/%s: %q", entry.Name(), p)
+			}
+		}
 	}
 
 	// 2. Reflection tag check: zero worker, model, treatment, truth, or fault labels on

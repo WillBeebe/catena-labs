@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/WillBeebe/catena-labs/cogitamus/resilience/control/router/internal/routerw5"
 	"github.com/WillBeebe/catena-labs/cogitamus/resilience/spec"
 )
 
@@ -83,13 +84,7 @@ type SlotOfflineRule struct {
 
 // Validate checks that Slot is one of the six neighborhood slots and FromTurn >= 0.
 func (r SlotOfflineRule) Validate() error {
-	if !r.Slot.IsNeighborhoodSlot() {
-		return fmt.Errorf("%w: offline slot %q is not a neighborhood slot (P,A,D,N,L,C)", ErrInvalidConfig, r.Slot)
-	}
-	if r.FromTurn < 0 {
-		return fmt.Errorf("%w: negative from_turn %d on slot %q", ErrInvalidConfig, r.FromTurn, r.Slot)
-	}
-	return nil
+	return OfflineSchedule{Rules: []SlotOfflineRule{r}}.Validate()
 }
 
 // OfflineSchedule records deterministic turn-indexed offline transitions for the
@@ -114,38 +109,77 @@ func NewOfflineScheduleFromSlots(fromTurn int, slots ...spec.SlotID) (OfflineSch
 
 // Validate checks all rules in the schedule and rejects duplicate slot entries.
 func (s OfflineSchedule) Validate() error {
-	seen := make(map[spec.SlotID]struct{}, len(s.Rules))
-	for _, r := range s.Rules {
-		if err := r.Validate(); err != nil {
-			return err
+	if len(s.Rules) == 0 {
+		return nil
+	}
+	// There are only 6 valid neighborhood slots, so any schedule with > 7 rules
+	// necessarily fails within its first 7 entries (invalid slot, negative turn, or duplicate).
+	limit := min(len(s.Rules), 7)
+	in := make([]routerw5.OfflineRule, limit)
+	for i := range limit {
+		in[i] = routerw5.OfflineRule{
+			Slot:     encodeSlot(s.Rules[i].Slot),
+			FromTurn: int64(s.Rules[i].FromTurn),
 		}
-		if _, dup := seen[r.Slot]; dup {
+	}
+	res, err := routerw5.TryValidateOfflineSchedule(in)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidConfig, err)
+	}
+	if !res.Ok {
+		r := s.Rules[res.ErrIndex]
+		switch res.ErrKind.Tag {
+		case "OfflineErrInvalidSlot":
+			return fmt.Errorf("%w: offline slot %q is not a neighborhood slot (P,A,D,N,L,C)", ErrInvalidConfig, r.Slot)
+		case "OfflineErrNegativeTurn":
+			return fmt.Errorf("%w: negative from_turn %d on slot %q", ErrInvalidConfig, r.FromTurn, r.Slot)
+		default:
 			return fmt.Errorf("%w: duplicate offline rule for slot %q", ErrInvalidConfig, r.Slot)
 		}
-		seen[r.Slot] = struct{}{}
 	}
 	return nil
 }
 
+func (s OfflineSchedule) offlineBitsAt(turn int) uint8 {
+	var bits uint8
+	for start := 0; start < len(s.Rules); start += 32 {
+		end := min(start+32, len(s.Rules))
+		chunk := make([]routerw5.OfflineRule, end-start)
+		for i, r := range s.Rules[start:end] {
+			chunk[i] = routerw5.OfflineRule{
+				Slot:     encodeSlot(r.Slot),
+				FromTurn: int64(r.FromTurn),
+			}
+		}
+		chunkBits, err := routerw5.TryOfflineBitsAtTurn(chunk, int64(turn))
+		if err != nil {
+			panic(err)
+		}
+		bits |= chunkBits
+	}
+	return bits
+}
+
 // IsOffline reports whether slot is offline at turn.
 func (s OfflineSchedule) IsOffline(slot spec.SlotID, turn int) bool {
-	for _, r := range s.Rules {
-		if r.Slot != slot {
-			continue
-		}
-		if r.FromTurn <= 1 || turn >= r.FromTurn {
-			return true
-		}
+	code := encodeSlot(slot)
+	if code >= 6 {
+		return false
 	}
-	return false
+	inMask, err := routerw5.TrySlotInMask(s.offlineBitsAt(turn), code)
+	if err != nil {
+		panic(err)
+	}
+	return inMask
 }
 
 // OfflineSlotsAt returns the offline neighborhood slots at turn in canonical
 // slot order (P, A, D, N, L, C).
 func (s OfflineSchedule) OfflineSlotsAt(turn int) []spec.SlotID {
+	bits := s.offlineBitsAt(turn)
 	var out []spec.SlotID
-	for _, slot := range neighborhoodSlots {
-		if s.IsOffline(slot, turn) {
+	for i, slot := range neighborhoodSlots {
+		if (bits & (1 << uint8(i))) != 0 {
 			out = append(out, slot)
 		}
 	}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/WillBeebe/catena-labs/cogitamus/resilience/control/router/internal/routerw5"
 	"github.com/WillBeebe/catena-labs/cogitamus/resilience/fari"
 	"github.com/WillBeebe/catena-labs/cogitamus/resilience/spec"
 )
@@ -319,35 +320,6 @@ func (r *Router) RouteTurn(in TurnInput) (TurnResult, error) {
 		visibleObsByID[obs.ID] = obs
 	}
 
-	// Build 6-slot roster (P, A, D, N, L, C) and enforce observer suppression.
-	rosterMap := make(map[spec.SlotID]*SlotRosterEntry, len(neighborhoodSlots))
-	suppressedSlotsMap := make(map[spec.SlotID]struct{})
-	for _, slot := range neighborhoodSlots {
-		_, off := offlineSet[slot]
-		enabled := true
-		if !isObserverSlot(slot) {
-			enabled = in.ControlMask.Has(spec.SwitchRole(slot))
-		}
-		status := spec.ReceiptOK
-		suppressed := suppressedObsSlots[slot]
-		if off {
-			status = spec.ReceiptOffline
-			suppressedSlotsMap[slot] = struct{}{}
-			if enabled && !isObserverSlot(slot) {
-				suppressed = true
-			}
-		} else if !enabled {
-			status = spec.ReceiptSuppressed
-		}
-		rosterMap[slot] = &SlotRosterEntry{
-			Slot:       slot,
-			Enabled:    enabled,
-			Online:     !off,
-			Suppressed: suppressed,
-			Status:     status,
-		}
-	}
-
 	if in.Primary != nil {
 		if err := validateBlindedEstimate(*in.Primary, in.EpisodeID, in.Turn, spec.RolePrimary); err != nil {
 			return TurnResult{}, err
@@ -359,29 +331,62 @@ func (r *Router) RouteTurn(in TurnInput) (TurnResult, error) {
 		}
 	}
 
-	var visiblePrim, visibleAlt *spec.Estimate
-	if _, off := offlineSet[spec.SlotPrimary]; off {
-		if in.Primary != nil {
-			rosterMap[spec.SlotPrimary].Suppressed = true
+	// Build 6-slot roster (P, A, D, N, L, C) via routerw5 and enforce observer suppression.
+	var offlineBits, suppObsBits uint8
+	suppressedSlotsMap := make(map[spec.SlotID]struct{})
+	for i, slot := range neighborhoodSlots {
+		if _, off := offlineSet[slot]; off {
+			offlineBits |= 1 << uint8(i)
+			suppressedSlotsMap[slot] = struct{}{}
 		}
-	} else if in.Primary != nil {
-		visiblePrim = cloneEstimatePtr(in.Primary)
-		rosterMap[spec.SlotPrimary].Cost.Calls = 1
-		rosterMap[spec.SlotPrimary].Cost.EvidenceReads = len(in.Primary.SourceRefs)
-	} else {
-		rosterMap[spec.SlotPrimary].Status = spec.ReceiptAbstained
+		if suppressedObsSlots[slot] {
+			suppObsBits |= 1 << uint8(i)
+		}
+	}
+	var primRefCount, altRefCount int64
+	if in.Primary != nil {
+		primRefCount = int64(len(in.Primary.SourceRefs))
+	}
+	if in.Alternate != nil {
+		altRefCount = int64(len(in.Alternate.SourceRefs))
+	}
+	initRes, err := routerw5.TryBuildInitialRoster(
+		encodeMask(in.ControlMask),
+		offlineBits,
+		suppObsBits,
+		in.Primary != nil,
+		primRefCount,
+		in.Alternate != nil,
+		altRefCount,
+	)
+	if err != nil {
+		return TurnResult{}, fmt.Errorf("%w: %v", ErrInvalidConfig, err)
+	}
+	if !initRes.Ok {
+		return TurnResult{}, fmt.Errorf("%w: roster init capacity overflow", ErrInvalidConfig)
+	}
+	rosterMap := make(map[spec.SlotID]*SlotRosterEntry, len(neighborhoodSlots))
+	for _, ri := range initRes.Val {
+		slot := neighborhoodSlots[ri.Slot]
+		rosterMap[slot] = &SlotRosterEntry{
+			Slot:       slot,
+			Enabled:    ri.Enabled,
+			Online:     ri.Online,
+			Suppressed: ri.Suppressed,
+			Status:     decodeRosterStatus(ri.StatusCode),
+			Cost: spec.CostLedger{
+				Calls:         int(ri.Calls),
+				EvidenceReads: int(ri.EvidenceReads),
+			},
+		}
 	}
 
-	if _, off := offlineSet[spec.SlotAlternate]; off {
-		if in.Alternate != nil {
-			rosterMap[spec.SlotAlternate].Suppressed = true
-		}
-	} else if in.Alternate != nil {
+	var visiblePrim, visibleAlt *spec.Estimate
+	if rosterMap[spec.SlotPrimary].Online && in.Primary != nil {
+		visiblePrim = cloneEstimatePtr(in.Primary)
+	}
+	if rosterMap[spec.SlotAlternate].Online && in.Alternate != nil {
 		visibleAlt = cloneEstimatePtr(in.Alternate)
-		rosterMap[spec.SlotAlternate].Cost.Calls = 1
-		rosterMap[spec.SlotAlternate].Cost.EvidenceReads = len(in.Alternate.SourceRefs)
-	} else {
-		rosterMap[spec.SlotAlternate].Status = spec.ReceiptAbstained
 	}
 
 	priorPrim := cloneEstimates(in.PriorPrimary)
@@ -468,7 +473,7 @@ func (r *Router) RouteTurn(in TurnInput) (TurnResult, error) {
 		pass1All = append(pass1All, cloneChallenges(validated)...)
 	}
 
-	// Filter ChallengeEdges for Pass 2 (Private -> nil; Overlapping -> active & online endpoints only).
+	// Filter ChallengeEdges and plan Pass 2 deliveries via routerw5.
 	effectiveOffline := make([]spec.SlotID, 0, len(offlineSet))
 	for _, slot := range neighborhoodSlots {
 		if _, off := offlineSet[slot]; off {
@@ -476,9 +481,73 @@ func (r *Router) RouteTurn(in TurnInput) (TurnResult, error) {
 		}
 	}
 	activeEdges := FilterChallengeEdges(in.ReviewMode, in.ControlMask, effectiveOffline, in.ChallengeEdges)
-	inboundEdgeAllowed := make(map[spec.ChallengeEdge]bool, len(activeEdges))
+	var activeEdgeDirMask uint16
 	for _, e := range activeEdges {
-		inboundEdgeAllowed[e] = true
+		activeEdgeDirMask |= 1 << (uint16(encodeRole(e.From))*4 + uint16(encodeRole(e.To)))
+	}
+	var roleActiveMask uint8
+	for i, role := range controlRoles {
+		entry := rosterMap[RoleSlot(role)]
+		if entry.Enabled && entry.Online {
+			roleActiveMask |= 1 << uint8(i)
+		}
+	}
+	pass1Ordered := make([]spec.Challenge, 0, len(pass1All))
+	pass1Meta := make([]routerw5.Pass1ItemMeta, 0, len(pass1All))
+	for _, srcRole := range controlRoles {
+		srcCode := encodeRole(srcRole)
+		for _, ch := range pass1ByRole[srcRole] {
+			delivered := cloneChallenge(ch)
+			if delivered.RemainingRounds > 0 {
+				delivered.RemainingRounds--
+			}
+			raw, err := delivered.CanonicalJSON()
+			if err != nil {
+				return TurnResult{}, err
+			}
+			idx := uint32(len(pass1Ordered))
+			pass1Ordered = append(pass1Ordered, ch)
+			pass1Meta = append(pass1Meta, routerw5.Pass1ItemMeta{
+				ItemIndex:       idx,
+				SrcRole:         srcCode,
+				RemainingRounds: int64(ch.RemainingRounds),
+				CanonicalBytes:  int64(len(raw)),
+			})
+		}
+	}
+	if len(pass1Meta) > 32 {
+		return TurnResult{}, fmt.Errorf("%w: pass1 challenge count %d exceeds 32", spec.ErrBudgetExceeded, len(pass1Meta))
+	}
+	planRes, err := routerw5.TryPlanPass2Deliveries(
+		in.ReviewMode == spec.ReviewOverlapping,
+		activeEdgeDirMask,
+		roleActiveMask,
+		int64(budgets.MaxPeerBytes),
+		pass1Meta,
+	)
+	if err != nil {
+		return TurnResult{}, fmt.Errorf("%w: %v", ErrInvalidConfig, err)
+	}
+	if !planRes.Ok {
+		return TurnResult{}, fmt.Errorf("%w: pass2 delivery plan capacity overflow", spec.ErrBudgetExceeded)
+	}
+	plan := planRes.Val
+	if !plan.Ok {
+		return TurnResult{}, fmt.Errorf("%w: inbound peer bytes %d to %s exceeds %d",
+			spec.ErrBudgetExceeded, plan.OverflowBytes, decodeRole(plan.OverflowRole), budgets.MaxPeerBytes)
+	}
+	peerChalsByRole := make(map[spec.SwitchRole][]spec.Challenge, len(controlRoles))
+	peerIDsByRole := make(map[spec.SwitchRole][]string, len(controlRoles))
+	for _, d := range plan.Deliveries {
+		dst := decodeRole(d.RecipientRole)
+		delivered := cloneChallenge(pass1Ordered[d.ItemIndex])
+		delivered.RemainingRounds = int(d.NextRemainingRounds)
+		peerChalsByRole[dst] = append(peerChalsByRole[dst], delivered)
+		peerIDsByRole[dst] = append(peerIDsByRole[dst], delivered.ChallengeID)
+	}
+	totalsByRole := make(map[spec.SwitchRole]routerw5.Pass2RoleTotals, len(plan.Totals))
+	for _, tot := range plan.Totals {
+		totalsByRole[decodeRole(tot.Role)] = tot
 	}
 
 	// Pass 2: each enabled, online switch receives self Pass 1 + eligible peer challenges.
@@ -494,37 +563,9 @@ func (r *Router) RouteTurn(in TurnInput) (TurnResult, error) {
 		}
 		handler := r.handlers[role]
 
-		var peerChals []spec.Challenge
-		var peerIDs []string
-		peerBytes := 0
-		if in.ReviewMode == spec.ReviewOverlapping {
-			for _, srcRole := range controlRoles {
-				if srcRole == role {
-					continue
-				}
-				if !inboundEdgeAllowed[spec.ChallengeEdge{From: srcRole, To: role}] {
-					continue
-				}
-				for _, ch := range pass1ByRole[srcRole] {
-					if ch.RemainingRounds <= 0 {
-						continue
-					}
-					delivered := cloneChallenge(ch)
-					delivered.RemainingRounds--
-					raw, err := delivered.CanonicalJSON()
-					if err != nil {
-						return TurnResult{}, err
-					}
-					peerBytes += len(raw)
-					peerChals = append(peerChals, delivered)
-					peerIDs = append(peerIDs, delivered.ChallengeID)
-				}
-			}
-			if peerBytes > budgets.MaxPeerBytes {
-				return TurnResult{}, fmt.Errorf("%w: inbound peer bytes %d to %s exceeds %d",
-					spec.ErrBudgetExceeded, peerBytes, role, budgets.MaxPeerBytes)
-			}
-		}
+		peerChals := peerChalsByRole[role]
+		peerIDs := peerIDsByRole[role]
+		peerBytes := int(totalsByRole[role].InboundBytes)
 
 		req := CheckRequest{
 			EpisodeID:      in.EpisodeID,
@@ -895,20 +936,42 @@ func validateRoutingPlan(mask spec.ControlMask, mode spec.ReviewMode, edges []sp
 	if len(edges) > 12 {
 		return fmt.Errorf("%w: challenge edge count %d exceeds 12", spec.ErrBudgetExceeded, len(edges))
 	}
-	seen := make(map[spec.ChallengeEdge]struct{}, len(edges))
-	for _, e := range edges {
-		if err := e.Validate(); err != nil {
-			return err
-		}
-		if !mask.Has(e.From) || !mask.Has(e.To) {
+	res, err := routerw5.TryValidateRoutingPlan(encodeMask(mask), mode == spec.ReviewPrivate, encodeDirectedEdges(edges))
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidConfig, err)
+	}
+	if !res.Ok {
+		switch res.ErrKind.Tag {
+		case "PlanErrPrivateHasEdges":
+			return fmt.Errorf("%w: private review cannot enable challenge edges", spec.ErrInvalidContract)
+		case "PlanErrTooManyEdges":
+			return fmt.Errorf("%w: challenge edge count %d exceeds 12", spec.ErrBudgetExceeded, len(edges))
+		case "PlanErrInvalidEdge":
+			return edges[res.ErrIndex].Validate()
+		case "PlanErrInactiveControl":
+			e := edges[res.ErrIndex]
 			return fmt.Errorf("%w: challenge edge %s->%s uses inactive control", spec.ErrInvalidContract, e.From, e.To)
-		}
-		if _, dup := seen[e]; dup {
+		default:
+			e := edges[res.ErrIndex]
 			return fmt.Errorf("%w: duplicate challenge edge %s->%s", spec.ErrInvalidContract, e.From, e.To)
 		}
-		seen[e] = struct{}{}
 	}
 	return nil
+}
+
+func decodeRosterStatus(code uint8) spec.ReceiptStatus {
+	switch code {
+	case 0:
+		return spec.ReceiptOK
+	case 1:
+		return spec.ReceiptAbstained
+	case 4:
+		return spec.ReceiptOffline
+	case 5:
+		return spec.ReceiptSuppressed
+	default:
+		return spec.ReceiptFailed
+	}
 }
 
 func validateEmittedChallenge(ch spec.Challenge, expectedRole spec.SwitchRole, episodeID string, visibleObs map[string]spec.Observation) error {
@@ -963,10 +1026,6 @@ func countChallengeUniqueRefs(chals []spec.Challenge) int {
 		}
 	}
 	return len(seen)
-}
-
-func isObserverSlot(s spec.SlotID) bool {
-	return s == spec.SlotPrimary || s == spec.SlotAlternate
 }
 
 func computeExecutionDigest(

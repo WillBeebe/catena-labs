@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/WillBeebe/catena-labs/cogitamus/resilience/control/router/internal/routerw5"
 	"github.com/WillBeebe/catena-labs/cogitamus/resilience/spec"
 )
 
@@ -31,13 +32,14 @@ type UndirectedEdge struct {
 // NewUndirectedEdge constructs a canonically ordered undirected edge between
 // two distinct valid control roles.
 func NewUndirectedEdge(r1, r2 spec.SwitchRole) (UndirectedEdge, error) {
-	if !r1.Valid() || !r2.Valid() || r1 == r2 {
+	opt, err := routerw5.TryCanonicalUndirectedEdge(encodeRole(r1), encodeRole(r2))
+	if err != nil {
+		return UndirectedEdge{}, fmt.Errorf("%w: %v", ErrInvalidConfig, err)
+	}
+	if !opt.Some {
 		return UndirectedEdge{}, fmt.Errorf("%w: invalid undirected edge (%q, %q)", ErrInvalidConfig, r1, r2)
 	}
-	if RoleIndex(r1) < RoleIndex(r2) {
-		return UndirectedEdge{A: r1, B: r2}, nil
-	}
-	return UndirectedEdge{A: r2, B: r1}, nil
+	return UndirectedEdge{A: decodeRole(opt.Val.A), B: decodeRole(opt.Val.B)}, nil
 }
 
 // String returns the canonical edge identifier such as "D-N".
@@ -71,36 +73,15 @@ func AllUndirectedPairs() []UndirectedEdge {
 // EnumerateMasks returns all 16 ControlMasks ordered by active control count
 // (0, 1, 2, 3, 4) and canonical role order (D, N, L, C).
 func EnumerateMasks() []spec.ControlMask {
-	out := make([]spec.ControlMask, 0, TotalControlMasks)
-	for targetCount := 0; targetCount <= len(controlRoles); targetCount++ {
-		appendMasksOfSize(&out, 0, targetCount, spec.ControlMask{})
+	bitsList, err := routerw5.TryEnumerateMasks()
+	if err != nil {
+		panic(err)
+	}
+	out := make([]spec.ControlMask, 0, len(bitsList))
+	for _, b := range bitsList {
+		out = append(out, decodeMask(b))
 	}
 	return out
-}
-
-func appendMasksOfSize(out *[]spec.ControlMask, startIdx, remaining int, cur spec.ControlMask) {
-	if remaining == 0 {
-		*out = append(*out, cur)
-		return
-	}
-	for i := startIdx; i <= len(controlRoles)-remaining; i++ {
-		next := setMaskRole(cur, controlRoles[i], true)
-		appendMasksOfSize(out, i+1, remaining-1, next)
-	}
-}
-
-func setMaskRole(m spec.ControlMask, r spec.SwitchRole, on bool) spec.ControlMask {
-	switch r {
-	case spec.SwitchDepth:
-		m.Depth = on
-	case spec.SwitchNoise:
-		m.Noise = on
-	case spec.SwitchLateral:
-		m.Lateral = on
-	case spec.SwitchThreeSixty:
-		m.ThreeSixty = on
-	}
-	return m
 }
 
 // ActiveControls returns the active switches in m in canonical order (D, N, L, C).
@@ -207,31 +188,27 @@ func EnumerateAllGraphs() []ChallengeGraph {
 }
 
 func computeAllGraphs() []ChallengeGraph {
-	masks := EnumerateMasks()
-	out := make([]ChallengeGraph, 0, TotalChallengeGraphs)
-	idx := 0
-	for _, mask := range masks {
-		var eligible []UndirectedEdge
-		for _, pair := range allUndirectedPairs {
-			if mask.Has(pair.A) && mask.Has(pair.B) {
-				eligible = append(eligible, pair)
+	res, err := routerw5.TryEnumerateAllGraphs()
+	if err != nil {
+		panic(err)
+	}
+	if !res.Ok {
+		panic("routerw5: enumerate_all_graphs capacity overflow")
+	}
+	out := make([]ChallengeGraph, 0, len(res.Val))
+	for _, entry := range res.Val {
+		mask := decodeMask(entry.MaskBits)
+		var chosen []UndirectedEdge
+		for pi := uint8(0); pi < uint8(len(allUndirectedPairs)); pi++ {
+			if (entry.UndirectedBits & (1 << pi)) != 0 {
+				chosen = append(chosen, allUndirectedPairs[pi])
 			}
 		}
-		subsets := 1 << len(eligible)
-		for bits := range subsets {
-			var chosen []UndirectedEdge
-			for bit, pair := range eligible {
-				if bits&(1<<bit) != 0 {
-					chosen = append(chosen, pair)
-				}
-			}
-			g, err := buildChallengeGraph(idx, mask, chosen)
-			if err != nil {
-				panic(err)
-			}
-			out = append(out, g)
-			idx++
+		g, buildErr := buildChallengeGraph(int(entry.Index), mask, chosen)
+		if buildErr != nil {
+			panic(buildErr)
 		}
+		out = append(out, g)
 	}
 	return out
 }
@@ -244,47 +221,39 @@ func GraphByMaskAndEdges(mask spec.ControlMask, edges []spec.ChallengeEdge) (Cha
 	if len(edges) > 12 {
 		return ChallengeGraph{}, fmt.Errorf("%w: challenge edge count %d exceeds 12", spec.ErrBudgetExceeded, len(edges))
 	}
-	directedSet := make(map[spec.ChallengeEdge]struct{}, len(edges))
-	for _, e := range edges {
-		if err := e.Validate(); err != nil {
-			return ChallengeGraph{}, err
-		}
-		if !mask.Has(e.From) || !mask.Has(e.To) {
+	inEdges := encodeDirectedEdges(edges)
+	res, err := routerw5.TryLookupGraphByMaskAndEdges(encodeMask(mask), inEdges)
+	if err != nil {
+		return ChallengeGraph{}, fmt.Errorf("%w: %v", ErrInvalidConfig, err)
+	}
+	if !res.Ok {
+		return ChallengeGraph{}, fmt.Errorf("%w: graph lookup capacity overflow", ErrInvalidConfig)
+	}
+	lr := res.Val
+	if !lr.Ok {
+		switch lr.ErrKind.Tag {
+		case "GraphErrTooManyEdges":
+			return ChallengeGraph{}, fmt.Errorf("%w: challenge edge count %d exceeds 12", spec.ErrBudgetExceeded, len(edges))
+		case "GraphErrInvalidEdge":
+			return ChallengeGraph{}, edges[lr.ErrIndex].Validate()
+		case "GraphErrInactiveControl":
+			e := edges[lr.ErrIndex]
 			return ChallengeGraph{}, fmt.Errorf("%w: challenge edge %s->%s uses inactive control in mask %s", ErrInvalidConfig, e.From, e.To, mask.MaskCode())
-		}
-		if _, dup := directedSet[e]; dup {
+		case "GraphErrDuplicateEdge":
+			e := edges[lr.ErrIndex]
 			return ChallengeGraph{}, fmt.Errorf("%w: duplicate challenge edge %s->%s", ErrInvalidConfig, e.From, e.To)
-		}
-		directedSet[e] = struct{}{}
-	}
-	uSet := make(map[UndirectedEdge]struct{}, len(edges)/2)
-	for e := range directedSet {
-		rev := spec.ChallengeEdge{From: e.To, To: e.From}
-		if _, ok := directedSet[rev]; !ok {
-			return ChallengeGraph{}, fmt.Errorf("%w: challenge edge %s->%s missing symmetric reverse %s->%s", ErrInvalidConfig, e.From, e.To, e.To, e.From)
-		}
-		ue, err := NewUndirectedEdge(e.From, e.To)
-		if err != nil {
-			return ChallengeGraph{}, err
-		}
-		uSet[ue] = struct{}{}
-	}
-	for _, g := range cachedAllGraphs {
-		if g.Mask != mask || len(g.UndirectedEdges) != len(uSet) {
-			continue
-		}
-		match := true
-		for _, ue := range g.UndirectedEdges {
-			if _, ok := uSet[ue]; !ok {
-				match = false
-				break
-			}
-		}
-		if match {
-			return cloneChallengeGraph(g), nil
+		case "GraphErrMissingReverse":
+			from, to := decodeRole(lr.ErrFrom), decodeRole(lr.ErrTo)
+			return ChallengeGraph{}, fmt.Errorf("%w: challenge edge %s->%s missing symmetric reverse %s->%s", ErrInvalidConfig, from, to, to, from)
+		default:
+			return ChallengeGraph{}, fmt.Errorf("%w: graph not found for mask %s", ErrInvalidConfig, mask.MaskCode())
 		}
 	}
-	return ChallengeGraph{}, fmt.Errorf("%w: graph not found for mask %s", ErrInvalidConfig, mask.MaskCode())
+	idx := int(lr.GraphIndex)
+	if idx < 0 || idx >= len(cachedAllGraphs) {
+		return ChallengeGraph{}, fmt.Errorf("%w: graph index %d out of range", ErrInvalidConfig, idx)
+	}
+	return cloneChallengeGraph(cachedAllGraphs[idx]), nil
 }
 
 // LogicalCondition represents one of the 32 logical factorial arms
@@ -304,44 +273,43 @@ type LogicalCondition struct {
 // EnumerateLogicalConditions returns all 32 logical factorial conditions
 // (16 masks x 2 review modes) and the exact count of distinct executions (27).
 func EnumerateLogicalConditions() ([]LogicalCondition, int) {
-	allGraphs := EnumerateAllGraphs()
-	privateByMask := make(map[spec.ControlMask]ChallengeGraph, TotalControlMasks)
-	overlapByMask := make(map[spec.ControlMask]ChallengeGraph, TotalControlMasks)
-	for _, g := range allGraphs {
-		if g.IsPrivateEndpoint() {
-			privateByMask[g.Mask] = g
-		}
-		if g.IsOverlappingEndpoint() {
-			overlapByMask[g.Mask] = g
-		}
+	res, err := routerw5.TryEnumerateLogicalConditions()
+	if err != nil {
+		panic(err)
 	}
+	if !res.Ok {
+		panic("routerw5: enumerate_logical_conditions capacity overflow")
+	}
+	out := make([]LogicalCondition, 0, len(res.Val.Entries))
+	for _, entry := range res.Val.Entries {
+		mask := decodeMask(entry.MaskBits)
+		mode := spec.ReviewPrivate
+		if entry.IsOverlapping {
+			mode = spec.ReviewOverlapping
+		}
+		g := cachedAllGraphs[entry.DistinctGraphIndex]
+		out = append(out, LogicalCondition{
+			LogicalIndex:       int(entry.LogicalIndex),
+			Mask:               mask,
+			MaskCode:           mask.MaskCode(),
+			ReviewMode:         mode,
+			DistinctGraphIndex: int(entry.DistinctGraphIndex),
+			DistinctDigest:     g.Digest,
+			SharedWithPrivate:  entry.SharedWithPrivate,
+		})
+	}
+	return out, int(res.Val.DistinctCount)
+}
 
-	masks := EnumerateMasks()
-	out := make([]LogicalCondition, 0, TotalLogicalConditions)
-	distinctDigests := make(map[string]struct{}, TotalDistinctExecutions)
-	idx := 0
-	for _, mode := range []spec.ReviewMode{spec.ReviewPrivate, spec.ReviewOverlapping} {
-		for _, mask := range masks {
-			var g ChallengeGraph
-			if mode == spec.ReviewPrivate {
-				g = privateByMask[mask]
-			} else {
-				g = overlapByMask[mask]
-			}
-			distinctDigests[g.Digest] = struct{}{}
-			out = append(out, LogicalCondition{
-				LogicalIndex:       idx,
-				Mask:               mask,
-				MaskCode:           mask.MaskCode(),
-				ReviewMode:         mode,
-				DistinctGraphIndex: g.Index,
-				DistinctDigest:     g.Digest,
-				SharedWithPrivate:  mode == spec.ReviewOverlapping && len(ActiveControls(mask)) <= 1,
-			})
-			idx++
-		}
+func runFilterEdgesChunk(maskBits, offlineBits uint8, chunk []routerw5.DirectedEdge) []routerw5.DirectedEdge {
+	res, err := routerw5.TryFilterChallengeEdges(true, maskBits, offlineBits, chunk)
+	if err != nil {
+		panic(err)
 	}
-	return out, len(distinctDigests)
+	if !res.Ok {
+		panic("routerw5: filter_challenge_edges capacity overflow")
+	}
+	return res.Val
 }
 
 // FilterChallengeEdges returns the sorted, deduplicated set of active
@@ -351,38 +319,98 @@ func FilterChallengeEdges(mode spec.ReviewMode, mask spec.ControlMask, offline [
 	if mode != spec.ReviewOverlapping || len(edges) == 0 {
 		return nil
 	}
-	offlineSet := make(map[spec.SlotID]struct{}, len(offline))
-	for _, s := range offline {
-		offlineSet[s] = struct{}{}
+	maskBits, offlineBits := encodeMask(mask), encodeSlotSet(offline)
+	merged := make([]routerw5.DirectedEdge, 0, 12)
+	for start := 0; start < len(edges); start += 64 {
+		end := min(start+64, len(edges))
+		merged = append(merged, runFilterEdgesChunk(maskBits, offlineBits, encodeDirectedEdges(edges[start:end]))...)
+		if len(merged) > 48 {
+			merged = runFilterEdgesChunk(maskBits, offlineBits, merged)
+		}
 	}
-	seen := make(map[spec.ChallengeEdge]struct{}, len(edges))
-	out := make([]spec.ChallengeEdge, 0, len(edges))
-	for _, e := range edges {
-		if e.Validate() != nil {
-			continue
-		}
-		if !mask.Has(e.From) || !mask.Has(e.To) {
-			continue
-		}
-		if _, off := offlineSet[RoleSlot(e.From)]; off {
-			continue
-		}
-		if _, off := offlineSet[RoleSlot(e.To)]; off {
-			continue
-		}
-		if _, dup := seen[e]; dup {
-			continue
-		}
-		seen[e] = struct{}{}
-		out = append(out, e)
+	if len(edges) > 64 {
+		merged = runFilterEdgesChunk(maskBits, offlineBits, merged)
 	}
-	slices.SortFunc(out, compareChallengeEdge)
+	out := make([]spec.ChallengeEdge, 0, len(merged))
+	for _, de := range merged {
+		out = append(out, spec.ChallengeEdge{From: decodeRole(de.FromRole), To: decodeRole(de.ToRole)})
+	}
 	return out
 }
 
-func compareChallengeEdge(a, b spec.ChallengeEdge) int {
-	if df := RoleIndex(a.From) - RoleIndex(b.From); df != 0 {
-		return df
+func encodeMask(m spec.ControlMask) uint8 {
+	var b uint8
+	if m.Depth {
+		b |= 1 << 0
 	}
-	return RoleIndex(a.To) - RoleIndex(b.To)
+	if m.Noise {
+		b |= 1 << 1
+	}
+	if m.Lateral {
+		b |= 1 << 2
+	}
+	if m.ThreeSixty {
+		b |= 1 << 3
+	}
+	return b
+}
+
+func decodeMask(b uint8) spec.ControlMask {
+	return spec.ControlMask{
+		Depth:      (b & (1 << 0)) != 0,
+		Noise:      (b & (1 << 1)) != 0,
+		Lateral:    (b & (1 << 2)) != 0,
+		ThreeSixty: (b & (1 << 3)) != 0,
+	}
+}
+
+func encodeRole(r spec.SwitchRole) uint8 {
+	switch r {
+	case spec.SwitchDepth:
+		return 0
+	case spec.SwitchNoise:
+		return 1
+	case spec.SwitchLateral:
+		return 2
+	case spec.SwitchThreeSixty:
+		return 3
+	default:
+		return 255
+	}
+}
+
+func decodeRole(code uint8) spec.SwitchRole {
+	if int(code) < len(controlRoles) {
+		return controlRoles[code]
+	}
+	return ""
+}
+
+func encodeSlot(s spec.SlotID) uint8 {
+	idx := SlotIndex(s)
+	if idx < 0 {
+		return 255
+	}
+	return uint8(idx)
+}
+
+func encodeSlotSet(slots []spec.SlotID) uint8 {
+	var bits uint8
+	for _, s := range slots {
+		if c := encodeSlot(s); c < 6 {
+			bits |= 1 << c
+		}
+	}
+	return bits
+}
+
+func encodeDirectedEdges(edges []spec.ChallengeEdge) []routerw5.DirectedEdge {
+	out := make([]routerw5.DirectedEdge, len(edges))
+	for i, e := range edges {
+		out[i] = routerw5.DirectedEdge{
+			FromRole: encodeRole(e.From),
+			ToRole:   encodeRole(e.To),
+		}
+	}
+	return out
 }
