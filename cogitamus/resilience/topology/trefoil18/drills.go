@@ -289,7 +289,10 @@ func RunMacroFailureDrills(trefoil *Graph, rewires []*Graph, hub *Graph, capMode
 				effAdj[e.V] = append(effAdj[e.V], e.U)
 			}
 		}
-		trav := traverseBFS(&effAdj, st.Alive)
+		trav, err := traverseBFSChecked(&effAdj, st.Alive)
+		if err != nil {
+			return MacroFailureDrills{}, err
+		}
 		deliv, err := SimulateServiceDelivery(trefoil, st, capMode)
 		if err != nil {
 			return MacroFailureDrills{}, err

@@ -2,9 +2,12 @@ package trefoil18
 
 import (
 	"fmt"
-	"math"
 	"slices"
+
+	"github.com/WillBeebe/catena-labs/cogitamus/resilience/topology/trefoil18/internal/trefoil18w5"
 )
+
+const maxFariTrefoilEdges = 153
 
 // TraversalResult holds the component structure found by a single graph traversal
 // over a subset of alive vertices.
@@ -54,9 +57,92 @@ type StructuralInvariants struct {
 	MinimalCutVertices     []int       `json:"minimal_cut_vertices"`
 }
 
+func adjListToMasks(adj *[TrefoilVertexCount][]int) []uint64 {
+	masks := make([]uint64, TrefoilVertexCount)
+	for u := range TrefoilVertexCount {
+		var m uint64
+		for _, v := range adj[u] {
+			if v >= 0 && v < TrefoilVertexCount {
+				m |= uint64(1) << uint(v)
+			}
+		}
+		masks[u] = m
+	}
+	return masks
+}
+
+func aliveArrayToMask(alive [TrefoilVertexCount]bool) uint64 {
+	var mask uint64
+	for i := range TrefoilVertexCount {
+		if alive[i] {
+			mask |= uint64(1) << uint(i)
+		}
+	}
+	return mask
+}
+
+func vec18IntToArray(v trefoil18w5.Vec18Int) [TrefoilVertexCount]int {
+	return [TrefoilVertexCount]int{
+		int(v.V0), int(v.V1), int(v.V2), int(v.V3), int(v.V4), int(v.V5),
+		int(v.V6), int(v.V7), int(v.V8), int(v.V9), int(v.V10), int(v.V11),
+		int(v.V12), int(v.V13), int(v.V14), int(v.V15), int(v.V16), int(v.V17),
+	}
+}
+
+func arrayToVec18Int(a [TrefoilVertexCount]int) trefoil18w5.Vec18Int {
+	return trefoil18w5.Vec18Int{
+		V0: int64(a[0]), V1: int64(a[1]), V2: int64(a[2]), V3: int64(a[3]), V4: int64(a[4]), V5: int64(a[5]),
+		V6: int64(a[6]), V7: int64(a[7]), V8: int64(a[8]), V9: int64(a[9]), V10: int64(a[10]), V11: int64(a[11]),
+		V12: int64(a[12]), V13: int64(a[13]), V14: int64(a[14]), V15: int64(a[15]), V16: int64(a[16]), V17: int64(a[17]),
+	}
+}
+
+func vec18FloatToArray(v trefoil18w5.Vec18Float) [TrefoilVertexCount]float64 {
+	return [TrefoilVertexCount]float64{
+		v.V0, v.V1, v.V2, v.V3, v.V4, v.V5,
+		v.V6, v.V7, v.V8, v.V9, v.V10, v.V11,
+		v.V12, v.V13, v.V14, v.V15, v.V16, v.V17,
+	}
+}
+
+func traversalFromCore(algo string, core trefoil18w5.TraversalCore) TraversalResult {
+	var sizes []int
+	if core.CompCount > 0 {
+		arr := vec18IntToArray(core.CompSizes)
+		sizes = make([]int, int(core.CompCount))
+		for i := range sizes {
+			sizes[i] = arr[i]
+		}
+	}
+	return TraversalResult{
+		Algorithm:      algo,
+		SurvivingCount: int(core.SurvivingCount),
+		Connected:      core.Connected,
+		ComponentCount: int(core.CompCount),
+		ComponentSizes: sizes,
+		ComponentOf:    vec18IntToArray(core.CompOf),
+	}
+}
+
+func traversalToCore(r TraversalResult) (trefoil18w5.TraversalCore, error) {
+	if len(r.ComponentSizes) > TrefoilVertexCount || r.ComponentCount < 0 || r.ComponentCount > TrefoilVertexCount {
+		return trefoil18w5.TraversalCore{}, fmt.Errorf("%w: invalid component count %d (sizes len %d)", ErrTraversalMismatch, r.ComponentCount, len(r.ComponentSizes))
+	}
+	var sizesArr [TrefoilVertexCount]int
+	copy(sizesArr[:], r.ComponentSizes)
+	return trefoil18w5.TraversalCore{
+		SurvivingCount: int64(r.SurvivingCount),
+		Connected:      r.Connected,
+		CompCount:      int64(r.ComponentCount),
+		CompSizes:      arrayToVec18Int(sizesArr),
+		CompOf:         arrayToVec18Int(r.ComponentOf),
+	}, nil
+}
+
 // ComputeInvariants independently recomputes all structural invariants, exact
 // triangle count, shortest-path metrics, Brandes betweenness load, bridges,
-// articulation points, and exact vertex connectivity kappa(G) from g's edge list.
+// articulation points, and exact vertex connectivity kappa(G) from g's edge list
+// using the Fari 5 trefoil18w5 kernel.
 func ComputeInvariants(g *Graph) (StructuralInvariants, error) {
 	if err := ValidateGraph(g); err != nil {
 		return StructuralInvariants{}, err
@@ -67,7 +153,7 @@ func ComputeInvariants(g *Graph) (StructuralInvariants, error) {
 		alive[i] = true
 	}
 
-	// Build local adjacency matrix directly from g.Edges to avoid trusting cached fields.
+	// Build local adjacency directly from g.Edges to avoid trusting cached fields.
 	var mat [TrefoilVertexCount][TrefoilVertexCount]bool
 	var degrees [TrefoilVertexCount]int
 	var adj [TrefoilVertexCount][]int
@@ -114,25 +200,29 @@ func ComputeInvariants(g *Graph) (StructuralInvariants, error) {
 		regDeg = minDeg
 	}
 
-	triangles := 0
-	for u := 0; u < TrefoilVertexCount; u++ {
-		for v := u + 1; v < TrefoilVertexCount; v++ {
-			if !mat[u][v] {
-				continue
-			}
-			for w := v + 1; w < TrefoilVertexCount; w++ {
-				if mat[u][w] && mat[v][w] {
-					triangles++
-				}
-			}
-		}
+	adjMasks := adjListToMasks(&adj)
+	triCount, err := trefoil18w5.TryCountTriangles(adjMasks)
+	if err != nil {
+		return StructuralInvariants{}, fmt.Errorf("%w: fari5 count_triangles: %v", ErrInvalidGraph, err)
 	}
 
-	sp := computeShortestPathStats(&adj, alive)
-	bet := computeBrandesBetweenness(&adj, alive)
-	bridges, artPoints := computeBridgesAndArticulation(&adj, alive)
-
-	kappa, minCut := ComputeExactVertexConnectivity(g)
+	sp, err := computeShortestPathStatsChecked(&adj, alive)
+	if err != nil {
+		return StructuralInvariants{}, err
+	}
+	bet, err := computeBrandesBetweennessChecked(&adj, alive)
+	if err != nil {
+		return StructuralInvariants{}, err
+	}
+	ba, err := computeBridgesAndArticulationChecked(&adj, alive)
+	if err != nil {
+		return StructuralInvariants{}, err
+	}
+	ek, err := computeExactVertexConnectivityChecked(g)
+	if err != nil {
+		return StructuralInvariants{}, err
+	}
+	kappa, minCut := ek.kappa, ek.cut
 
 	maxBetV := 0
 	maxBetLoad := bet[0]
@@ -169,7 +259,7 @@ func ComputeInvariants(g *Graph) (StructuralInvariants, error) {
 		MeanDegree:             float64(sumDeg) / float64(TrefoilVertexCount),
 		IsRegular:              isRegular,
 		RegularDegree:          regDeg,
-		TriangleCount:          triangles,
+		TriangleCount:          int(triCount),
 		Connected:              trav.Connected,
 		ComponentCount:         trav.ComponentCount,
 		ComponentSizes:         slices.Clone(trav.ComponentSizes),
@@ -184,224 +274,81 @@ func ComputeInvariants(g *Graph) (StructuralInvariants, error) {
 		BetweennessNorm:        betNormSlice,
 		MaxBetweennessVertex:   maxBetV,
 		MaxBetweennessLoad:     maxBetLoad,
-		BridgeCount:            bridges,
-		ArticulationPointCount: artPoints,
+		BridgeCount:            int(ba.Bridges),
+		ArticulationPointCount: int(ba.Articulations),
 		ExactKappa:             kappa,
 		MinimalCutVertices:     minCut,
 	}, nil
 }
 
 // CrossValidateTraversals independently runs BFS, DFS, and Union-Find on the
-// surviving subgraph induced by alive and returns an error if they disagree on
-// connectivity, component count, component sizes, or vertex equivalence classes.
+// surviving subgraph induced by alive via the Fari 5 trefoil18w5 kernel and
+// returns an error if they disagree.
 func CrossValidateTraversals(adj *[TrefoilVertexCount][]int, edges []Edge, alive [TrefoilVertexCount]bool) (TraversalResult, error) {
-	bfs := traverseBFS(adj, alive)
-	dfs := traverseDFS(adj, alive)
-	uf := traverseUnionFind(edges, alive)
-
-	if err := compareTraversals(bfs, dfs, alive); err != nil {
-		return TraversalResult{}, err
+	if len(edges) > maxFariTrefoilEdges {
+		return TraversalResult{}, fmt.Errorf("%w: edge count %d exceeds cap %d", ErrInvalidGraph, len(edges), maxFariTrefoilEdges)
 	}
-	if err := compareTraversals(bfs, uf, alive); err != nil {
-		return TraversalResult{}, err
+	edgeU := make([]int64, len(edges))
+	edgeV := make([]int64, len(edges))
+	for i, e := range edges {
+		edgeU[i] = int64(e.U)
+		edgeV[i] = int64(e.V)
 	}
-	return bfs, nil
+	res, err := trefoil18w5.TryCrossValidateTraversals(adjListToMasks(adj), edgeU, edgeV, aliveArrayToMask(alive))
+	if err != nil {
+		return TraversalResult{}, fmt.Errorf("%w: fari5 cross_validate_traversals: %v", ErrTraversalMismatch, err)
+	}
+	if !res.Ok {
+		return TraversalResult{}, fmt.Errorf("%w: fari5 cross_validate_traversals: %s", ErrInvalidGraph, res.Err)
+	}
+	cv := res.Val
+	if !cv.Agreed {
+		otherName := "dfs"
+		if cv.MismatchAlgo == 2 {
+			otherName = "union_find"
+		}
+		bfsRes := traversalFromCore("bfs", cv.Bfs)
+		otherRes := traversalFromCore(otherName, cv.Other)
+		if cv.MismatchKind == 2 {
+			return TraversalResult{}, fmt.Errorf("%w: bfs and %s disagree on pair (%d, %d)",
+				ErrTraversalMismatch, otherName, cv.PairI, cv.PairJ)
+		}
+		return TraversalResult{}, fmt.Errorf("%w: bfs (conn=%v comps=%v) != %s (conn=%v comps=%v)",
+			ErrTraversalMismatch, bfsRes.Connected, bfsRes.ComponentSizes, otherName, otherRes.Connected, otherRes.ComponentSizes)
+	}
+	return traversalFromCore("bfs", cv.Bfs), nil
 }
 
 func compareTraversals(a, b TraversalResult, alive [TrefoilVertexCount]bool) error {
-	if a.SurvivingCount != b.SurvivingCount ||
-		a.Connected != b.Connected ||
-		a.ComponentCount != b.ComponentCount ||
-		!slices.Equal(a.ComponentSizes, b.ComponentSizes) {
-		return fmt.Errorf("%w: %s (conn=%v comps=%v) != %s (conn=%v comps=%v)",
-			ErrTraversalMismatch, a.Algorithm, a.Connected, a.ComponentSizes, b.Algorithm, b.Connected, b.ComponentSizes)
+	ca, err := traversalToCore(a)
+	if err != nil {
+		return err
 	}
-	for i := range TrefoilVertexCount {
-		if !alive[i] {
-			continue
-		}
-		for j := i + 1; j < TrefoilVertexCount; j++ {
-			if !alive[j] {
-				continue
-			}
-			sameA := a.ComponentOf[i] == a.ComponentOf[j]
-			sameB := b.ComponentOf[i] == b.ComponentOf[j]
-			if sameA != sameB {
-				return fmt.Errorf("%w: %s and %s disagree on pair (%d, %d)",
-					ErrTraversalMismatch, a.Algorithm, b.Algorithm, i, j)
-			}
-		}
+	cb, err := traversalToCore(b)
+	if err != nil {
+		return err
 	}
-	return nil
+	cmpRes, err := trefoil18w5.TryCompareTraversals(ca, cb, aliveArrayToMask(alive))
+	if err != nil {
+		return fmt.Errorf("%w: fari5 compare_traversals: %v", ErrTraversalMismatch, err)
+	}
+	if cmpRes.Equal {
+		return nil
+	}
+	if cmpRes.MismatchKind == 2 {
+		return fmt.Errorf("%w: %s and %s disagree on pair (%d, %d)",
+			ErrTraversalMismatch, a.Algorithm, b.Algorithm, cmpRes.PairI, cmpRes.PairJ)
+	}
+	return fmt.Errorf("%w: %s (conn=%v comps=%v) != %s (conn=%v comps=%v)",
+		ErrTraversalMismatch, a.Algorithm, a.Connected, a.ComponentSizes, b.Algorithm, b.Connected, b.ComponentSizes)
 }
 
-func traverseBFS(adj *[TrefoilVertexCount][]int, alive [TrefoilVertexCount]bool) TraversalResult {
-	var compOf [TrefoilVertexCount]int
-	for i := range compOf {
-		compOf[i] = -1
+func traverseBFSChecked(adj *[TrefoilVertexCount][]int, alive [TrefoilVertexCount]bool) (TraversalResult, error) {
+	core, err := trefoil18w5.TryTraverseBfs(adjListToMasks(adj), aliveArrayToMask(alive))
+	if err != nil {
+		return TraversalResult{}, fmt.Errorf("%w: fari5 traverse_bfs: %v", ErrInvalidGraph, err)
 	}
-	surviving := 0
-	for i := range TrefoilVertexCount {
-		if alive[i] {
-			surviving++
-		}
-	}
-
-	var sizes []int
-	var queue [TrefoilVertexCount]int
-	compID := 0
-	for start := range TrefoilVertexCount {
-		if !alive[start] || compOf[start] != -1 {
-			continue
-		}
-		head, tail := 0, 0
-		queue[tail] = start
-		tail++
-		compOf[start] = compID
-		count := 0
-		for head < tail {
-			u := queue[head]
-			head++
-			count++
-			for _, w := range adj[u] {
-				if alive[w] && compOf[w] == -1 {
-					compOf[w] = compID
-					queue[tail] = w
-					tail++
-				}
-			}
-		}
-		sizes = append(sizes, count)
-		compID++
-	}
-	slices.Sort(sizes)
-	return TraversalResult{
-		Algorithm:      "bfs",
-		SurvivingCount: surviving,
-		Connected:      surviving > 0 && len(sizes) == 1,
-		ComponentCount: len(sizes),
-		ComponentSizes: sizes,
-		ComponentOf:    compOf,
-	}
-}
-
-func traverseDFS(adj *[TrefoilVertexCount][]int, alive [TrefoilVertexCount]bool) TraversalResult {
-	var compOf [TrefoilVertexCount]int
-	for i := range compOf {
-		compOf[i] = -1
-	}
-	surviving := 0
-	for i := range TrefoilVertexCount {
-		if alive[i] {
-			surviving++
-		}
-	}
-
-	var sizes []int
-	var stack [TrefoilVertexCount]int
-	compID := 0
-	for start := range TrefoilVertexCount {
-		if !alive[start] || compOf[start] != -1 {
-			continue
-		}
-		sp := 0
-		stack[sp] = start
-		sp++
-		compOf[start] = compID
-		count := 0
-		for sp > 0 {
-			sp--
-			u := stack[sp]
-			count++
-			for _, w := range adj[u] {
-				if alive[w] && compOf[w] == -1 {
-					compOf[w] = compID
-					stack[sp] = w
-					sp++
-				}
-			}
-		}
-		sizes = append(sizes, count)
-		compID++
-	}
-	slices.Sort(sizes)
-	return TraversalResult{
-		Algorithm:      "dfs",
-		SurvivingCount: surviving,
-		Connected:      surviving > 0 && len(sizes) == 1,
-		ComponentCount: len(sizes),
-		ComponentSizes: sizes,
-		ComponentOf:    compOf,
-	}
-}
-
-func traverseUnionFind(edges []Edge, alive [TrefoilVertexCount]bool) TraversalResult {
-	var parent [TrefoilVertexCount]int
-	var rank [TrefoilVertexCount]int
-	surviving := 0
-	for i := range TrefoilVertexCount {
-		parent[i] = i
-		if alive[i] {
-			surviving++
-		}
-	}
-	var find func(int) int
-	find = func(x int) int {
-		for parent[x] != x {
-			parent[x] = parent[parent[x]]
-			x = parent[x]
-		}
-		return x
-	}
-	union := func(a, b int) {
-		ra, rb := find(a), find(b)
-		if ra == rb {
-			return
-		}
-		if rank[ra] < rank[rb] {
-			ra, rb = rb, ra
-		}
-		parent[rb] = ra
-		if rank[ra] == rank[rb] {
-			rank[ra]++
-		}
-	}
-
-	for _, e := range edges {
-		if alive[e.U] && alive[e.V] {
-			union(e.U, e.V)
-		}
-	}
-
-	var compOf [TrefoilVertexCount]int
-	for i := range compOf {
-		compOf[i] = -1
-	}
-	rootToID := make(map[int]int)
-	var sizes []int
-	for i := range TrefoilVertexCount {
-		if !alive[i] {
-			continue
-		}
-		r := find(i)
-		id, ok := rootToID[r]
-		if !ok {
-			id = len(sizes)
-			rootToID[r] = id
-			sizes = append(sizes, 0)
-		}
-		compOf[i] = id
-		sizes[id]++
-	}
-	slices.Sort(sizes)
-	return TraversalResult{
-		Algorithm:      "union_find",
-		SurvivingCount: surviving,
-		Connected:      surviving > 0 && len(sizes) == 1,
-		ComponentCount: len(sizes),
-		ComponentSizes: sizes,
-		ComponentOf:    compOf,
-	}
+	return traversalFromCore("bfs", core), nil
 }
 
 type shortestPathSummary struct {
@@ -413,345 +360,79 @@ type shortestPathSummary struct {
 	distHist       map[int]int
 }
 
-func computeShortestPathStats(adj *[TrefoilVertexCount][]int, alive [TrefoilVertexCount]bool) shortestPathSummary {
+func computeShortestPathStatsChecked(adj *[TrefoilVertexCount][]int, alive [TrefoilVertexCount]bool) (shortestPathSummary, error) {
+	res, err := trefoil18w5.TryComputeShortestPathStats(adjListToMasks(adj), aliveArrayToMask(alive))
+	if err != nil {
+		return shortestPathSummary{}, fmt.Errorf("%w: fari5 shortest_path_stats: %v", ErrInvalidGraph, err)
+	}
+	histArr := vec18IntToArray(res.DistHist)
 	distHist := make(map[int]int)
-	var ecc [TrefoilVertexCount]int
-	for i := range ecc {
-		ecc[i] = -1
-	}
-	totalDist := 0
-	reachablePairs := 0
-	surviving := 0
-	allConnected := true
-
-	var dist [TrefoilVertexCount]int
-	var queue [TrefoilVertexCount]int
-	for s := range TrefoilVertexCount {
-		if !alive[s] {
-			continue
-		}
-		surviving++
-		for i := range dist {
-			dist[i] = -1
-		}
-		head, tail := 0, 0
-		dist[s] = 0
-		queue[tail] = s
-		tail++
-		maxD := 0
-		reached := 0
-		for head < tail {
-			u := queue[head]
-			head++
-			reached++
-			if dist[u] > maxD {
-				maxD = dist[u]
-			}
-			for _, w := range adj[u] {
-				if alive[w] && dist[w] == -1 {
-					dist[w] = dist[u] + 1
-					queue[tail] = w
-					tail++
-				}
-			}
-		}
-		ecc[s] = maxD
-		for t := s + 1; t < TrefoilVertexCount; t++ {
-			if !alive[t] {
-				continue
-			}
-			if dist[t] > 0 {
-				reachablePairs++
-				totalDist += dist[t]
-				distHist[dist[t]]++
-			} else {
-				allConnected = false
-			}
+	for d := 1; d < TrefoilVertexCount; d++ {
+		if histArr[d] > 0 {
+			distHist[d] = histArr[d]
 		}
 	}
-
-	diameter := -1
-	radius := -1
-	if surviving > 0 && allConnected {
-		diameter = 0
-		radius = math.MaxInt
-		for i := range TrefoilVertexCount {
-			if !alive[i] {
-				continue
-			}
-			if ecc[i] > diameter {
-				diameter = ecc[i]
-			}
-			if ecc[i] < radius {
-				radius = ecc[i]
-			}
-		}
-	}
-
-	avg := 0.0
-	if reachablePairs > 0 {
-		avg = float64(totalDist) / float64(reachablePairs)
-	}
-
 	return shortestPathSummary{
-		diameter:       diameter,
-		radius:         radius,
-		eccentricities: ecc,
-		reachablePairs: reachablePairs,
-		avgPathLen:     avg,
+		diameter:       int(res.Diameter),
+		radius:         int(res.Radius),
+		eccentricities: vec18IntToArray(res.Eccentricities),
+		reachablePairs: int(res.ReachablePairs),
+		avgPathLen:     res.AvgPathLen,
 		distHist:       distHist,
-	}
+	}, nil
 }
 
-// computeBrandesBetweenness computes exact unweighted unordered-pair shortest-path
-// betweenness load on the surviving induced subgraph.
-func computeBrandesBetweenness(adj *[TrefoilVertexCount][]int, alive [TrefoilVertexCount]bool) [TrefoilVertexCount]float64 {
-	var cb [TrefoilVertexCount]float64
-	var stack [TrefoilVertexCount]int
-	var queue [TrefoilVertexCount]int
-	var preds [TrefoilVertexCount][TrefoilVertexCount]int
-	var predLen [TrefoilVertexCount]int
-	var sigma [TrefoilVertexCount]float64
-	var dist [TrefoilVertexCount]int
-	var delta [TrefoilVertexCount]float64
-
-	for s := range TrefoilVertexCount {
-		if !alive[s] {
-			continue
-		}
-		stackLen := 0
-		for i := range TrefoilVertexCount {
-			predLen[i] = 0
-			sigma[i] = 0
-			dist[i] = -1
-			delta[i] = 0
-		}
-		sigma[s] = 1
-		dist[s] = 0
-		head, tail := 0, 0
-		queue[tail] = s
-		tail++
-
-		for head < tail {
-			v := queue[head]
-			head++
-			stack[stackLen] = v
-			stackLen++
-			for _, w := range adj[v] {
-				if !alive[w] {
-					continue
-				}
-				if dist[w] < 0 {
-					dist[w] = dist[v] + 1
-					queue[tail] = w
-					tail++
-				}
-				if dist[w] == dist[v]+1 {
-					sigma[w] += sigma[v]
-					preds[w][predLen[w]] = v
-					predLen[w]++
-				}
-			}
-		}
-
-		for stackLen > 0 {
-			stackLen--
-			w := stack[stackLen]
-			for i := 0; i < predLen[w]; i++ {
-				v := preds[w][i]
-				delta[v] += (sigma[v] / sigma[w]) * (1.0 + delta[w])
-			}
-			if w != s {
-				cb[w] += delta[w]
-			}
-		}
+func computeBrandesBetweennessChecked(adj *[TrefoilVertexCount][]int, alive [TrefoilVertexCount]bool) ([TrefoilVertexCount]float64, error) {
+	res, err := trefoil18w5.TryComputeBrandesBetweenness(adjListToMasks(adj), aliveArrayToMask(alive))
+	if err != nil {
+		return [TrefoilVertexCount]float64{}, fmt.Errorf("%w: fari5 brandes_betweenness: %v", ErrInvalidGraph, err)
 	}
-
-	// Unordered pair load: divide ordered Brandes accumulation by 2.
-	for i := range TrefoilVertexCount {
-		cb[i] *= 0.5
-	}
-	return cb
+	return vec18FloatToArray(res), nil
 }
 
-func computeBridgesAndArticulation(adj *[TrefoilVertexCount][]int, alive [TrefoilVertexCount]bool) (bridges int, articulations int) {
-	var disc [TrefoilVertexCount]int
-	var low [TrefoilVertexCount]int
-	var isArt [TrefoilVertexCount]bool
-	timer := 0
+func computeBridgesAndArticulationChecked(adj *[TrefoilVertexCount][]int, alive [TrefoilVertexCount]bool) (trefoil18w5.BridgeArtResult, error) {
+	res, err := trefoil18w5.TryComputeBridgesAndArticulation(adjListToMasks(adj), aliveArrayToMask(alive))
+	if err != nil {
+		return trefoil18w5.BridgeArtResult{}, fmt.Errorf("%w: fari5 bridges_articulation: %v", ErrInvalidGraph, err)
+	}
+	return res, nil
+}
 
-	var dfs func(u, parent int)
-	dfs = func(u, parent int) {
-		timer++
-		disc[u] = timer
-		low[u] = timer
-		children := 0
-		for _, v := range adj[u] {
-			if !alive[v] || v == parent {
-				continue
-			}
-			if disc[v] == 0 {
-				children++
-				dfs(v, u)
-				if low[v] < low[u] {
-					low[u] = low[v]
-				}
-				if low[v] > disc[u] {
-					bridges++
-				}
-				if parent != -1 && low[v] >= disc[u] {
-					isArt[u] = true
-				}
-			} else if disc[v] < low[u] {
-				low[u] = disc[v]
-			}
-		}
-		if parent == -1 && children > 1 {
-			isArt[u] = true
-		}
-	}
+type exactKappaSummary struct {
+	kappa int
+	cut   []int
+}
 
-	for u := range TrefoilVertexCount {
-		if alive[u] && disc[u] == 0 {
-			dfs(u, -1)
+func computeExactVertexConnectivityChecked(g *Graph) (exactKappaSummary, error) {
+	if g == nil {
+		return exactKappaSummary{cut: []int{}}, fmt.Errorf("%w: nil graph", ErrInvalidGraph)
+	}
+	res, err := trefoil18w5.TryComputeExactVertexConnectivity(adjListToMasks(&g.adj))
+	if err != nil {
+		return exactKappaSummary{}, fmt.Errorf("%w: fari5 exact_vertex_connectivity: %v", ErrInvalidGraph, err)
+	}
+	if res.Kappa == 0 {
+		return exactKappaSummary{kappa: 0, cut: []int{}}, nil
+	}
+	var cut []int
+	for v := range TrefoilVertexCount {
+		if (res.CutMask & (uint64(1) << uint(v))) != 0 {
+			cut = append(cut, v)
 		}
 	}
-	for u := range TrefoilVertexCount {
-		if isArt[u] {
-			articulations++
-		}
-	}
-	return bridges, articulations
+	return exactKappaSummary{kappa: int(res.Kappa), cut: cut}, nil
 }
 
 // ComputeExactVertexConnectivity computes exact vertex connectivity kappa(G)
-// and an explicit minimal vertex-cut witness using Menger's theorem via
-// vertex-splitting Edmonds-Karp max-flow across all non-adjacent pairs.
+// and an explicit minimal vertex-cut witness using Menger's theorem via the
+// Fari 5 trefoil18w5 kernel.
 func ComputeExactVertexConnectivity(g *Graph) (int, []int) {
-	n := len(g.Vertices)
-	var alive [TrefoilVertexCount]bool
-	for i := range n {
-		alive[i] = true
-	}
-	bfs := traverseBFS(&g.adj, alive)
-	if !bfs.Connected {
+	if g == nil {
 		return 0, []int{}
 	}
-
-	var isAdj [TrefoilVertexCount][TrefoilVertexCount]bool
-	for _, e := range g.Edges {
-		isAdj[e.U][e.V] = true
-		isAdj[e.V][e.U] = true
+	ek, err := computeExactVertexConnectivityChecked(g)
+	if err != nil {
+		panic(err)
 	}
-
-	bestKappa := n - 1
-	var bestCut []int
-
-	const totalNodes = 2 * TrefoilVertexCount
-	const infCap = 1 << 20
-
-	for s := 0; s < n; s++ {
-		for t := s + 1; t < n; t++ {
-			if isAdj[s][t] {
-				continue
-			}
-
-			var capMat [totalNodes][totalNodes]int
-			for v := 0; v < n; v++ {
-				c := 1
-				if v == s || v == t {
-					c = infCap
-				}
-				capMat[2*v][2*v+1] = c
-			}
-			for _, e := range g.Edges {
-				capMat[2*e.U+1][2*e.V] = infCap
-				capMat[2*e.V+1][2*e.U] = infCap
-			}
-
-			source := 2*s + 1
-			sink := 2 * t
-			flow := 0
-			for {
-				var parent [totalNodes]int
-				for i := range parent {
-					parent[i] = -1
-				}
-				parent[source] = source
-				var q [totalNodes]int
-				head, tail := 0, 0
-				q[tail] = source
-				tail++
-				found := false
-				for head < tail && !found {
-					u := q[head]
-					head++
-					for v := range totalNodes {
-						if parent[v] == -1 && capMat[u][v] > 0 {
-							parent[v] = u
-							if v == sink {
-								found = true
-								break
-							}
-							q[tail] = v
-							tail++
-						}
-					}
-				}
-				if !found {
-					break
-				}
-				aug := infCap
-				for v := sink; v != source; v = parent[v] {
-					u := parent[v]
-					if capMat[u][v] < aug {
-						aug = capMat[u][v]
-					}
-				}
-				for v := sink; v != source; v = parent[v] {
-					u := parent[v]
-					capMat[u][v] -= aug
-					capMat[v][u] += aug
-				}
-				flow += aug
-				if flow >= bestKappa {
-					break
-				}
-			}
-
-			if flow < bestKappa {
-				// Find min s-t vertex cut from final residual reachability.
-				var reachable [totalNodes]bool
-				var q [totalNodes]int
-				head, tail := 0, 0
-				reachable[source] = true
-				q[tail] = source
-				tail++
-				for head < tail {
-					u := q[head]
-					head++
-					for v := range totalNodes {
-						if !reachable[v] && capMat[u][v] > 0 {
-							reachable[v] = true
-							q[tail] = v
-							tail++
-						}
-					}
-				}
-				var cut []int
-				for v := 0; v < n; v++ {
-					if v == s || v == t {
-						continue
-					}
-					if reachable[2*v] && !reachable[2*v+1] {
-						cut = append(cut, v)
-					}
-				}
-				slices.Sort(cut)
-				bestKappa = flow
-				bestCut = cut
-			}
-		}
-	}
-	return bestKappa, bestCut
+	return ek.kappa, ek.cut
 }

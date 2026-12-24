@@ -144,7 +144,10 @@ func SimulateServiceDelivery(g *Graph, state WorkloadState, capMode CapacityMode
 	}
 
 	// Compute components and all-pairs shortest-path parent trees over surviving graph.
-	bfs := traverseBFS(&adj, state.Alive)
+	bfs, err := traverseBFSChecked(&adj, state.Alive)
+	if err != nil {
+		return ServiceDeliveryResult{}, err
+	}
 	var dist [TrefoilVertexCount][TrefoilVertexCount]int
 	var nextHop [TrefoilVertexCount][TrefoilVertexCount]int
 	for s := range TrefoilVertexCount {

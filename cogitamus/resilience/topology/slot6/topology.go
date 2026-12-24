@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/WillBeebe/catena-labs/cogitamus/resilience/spec"
+	"github.com/WillBeebe/catena-labs/cogitamus/resilience/topology/slot6/internal/slot6w5"
 )
 
 const (
@@ -244,7 +245,10 @@ func NewTopology(kind TopologyKind, name string, slots []spec.SlotID, edges []Ed
 		regDeg = minDeg
 	}
 
-	triangles := countTriangles(adjMat)
+	triangles, err := countTriangles(adjMat)
+	if err != nil {
+		return nil, err
+	}
 
 	t := &Topology{
 		kind:       kind,
@@ -261,9 +265,10 @@ func NewTopology(kind TopologyKind, name string, slots []spec.SlotID, edges []Ed
 	if err != nil {
 		return nil, err
 	}
-	kappa, cutWitness := exactMinVertexCut(t.adjMat, allOnline, t.slots)
-	lambda := exactMinEdgeCut(t.adjMat, allOnline)
-	sp := computeShortestPathsAndBetweenness(t.adjList, allOnline)
+	sp, err := computeShortestPathsAndBetweennessChecked(t.adjList, allOnline)
+	if err != nil {
+		return nil, err
+	}
 
 	t.intact = IntactSummary{
 		Kind:             kind,
@@ -276,9 +281,9 @@ func NewTopology(kind TopologyKind, name string, slots []spec.SlotID, edges []Ed
 		IsRegular:        isRegular,
 		RegularDegree:    regDeg,
 		TriangleCount:    triangles,
-		MinVertexCut:     kappa,
-		MinVertexCutSet:  cutWitness,
-		MinEdgeCut:       lambda,
+		MinVertexCut:     conn.MinVertexCut,
+		MinVertexCutSet:  slices.Clone(conn.MinVertexCutSet),
+		MinEdgeCut:       conn.MinEdgeCut,
 		Connected:        conn.IsConnected,
 		Diameter:         sp.diameter,
 		MeanShortestPath: sp.meanShortestPath,
@@ -288,21 +293,12 @@ func NewTopology(kind TopologyKind, name string, slots []spec.SlotID, edges []Ed
 	return t, nil
 }
 
-func countTriangles(adjMat [SlotCount][SlotCount]bool) int {
-	triangles := 0
-	for i := range SlotCount {
-		for j := i + 1; j < SlotCount; j++ {
-			if !adjMat[i][j] {
-				continue
-			}
-			for k := j + 1; k < SlotCount; k++ {
-				if adjMat[i][k] && adjMat[j][k] {
-					triangles++
-				}
-			}
-		}
+func countTriangles(adjMat [SlotCount][SlotCount]bool) (int, error) {
+	n, err := slot6w5.TryCountTriangles(adjMatBits(adjMat))
+	if err != nil {
+		return 0, fmt.Errorf("%w: fari5 count_triangles: %v", ErrInvalidTopology, err)
 	}
-	return triangles
+	return int(n), nil
 }
 
 // Kind returns the topology kind identifier.
