@@ -2,43 +2,51 @@ package grader
 
 import (
 	"fmt"
-	"math"
-	"math/bits"
+	"unicode/utf8"
 
+	"github.com/WillBeebe/catena-labs/cogitamus/resilience/eval/grader/internal/graderw5"
 	"github.com/WillBeebe/catena-labs/cogitamus/resilience/spec"
 )
 
 const numFactorialMasks = 16
 
+func mapGraderError(ge graderw5.GraderError) error {
+	switch ge.Kind {
+	case "probe_mismatch":
+		return fmt.Errorf("%w: %s", ErrProbeMismatch, ge.Msg)
+	case "tamper_detected":
+		return fmt.Errorf("%w: %s", ErrTamperDetected, ge.Msg)
+	case "invalid_input":
+		return fmt.Errorf("%w: %s", ErrInvalidInput, ge.Msg)
+	default:
+		return fmt.Errorf("%w: %s", ErrInvalidInput, ge.Msg)
+	}
+}
+
 // MaskIndex maps a spec.ControlMask to its canonical 4-bit subset index [0..15]:
 // bit 0 = D, bit 1 = N, bit 2 = L, bit 3 = C.
 func MaskIndex(m spec.ControlMask) int {
-	var idx int
-	if m.Depth {
-		idx |= 1 << 0
+	idx, err := graderw5.TryMaskIndex(m.Depth, m.Noise, m.Lateral, m.ThreeSixty)
+	if err != nil {
+		panic(err)
 	}
-	if m.Noise {
-		idx |= 1 << 1
-	}
-	if m.Lateral {
-		idx |= 1 << 2
-	}
-	if m.ThreeSixty {
-		idx |= 1 << 3
-	}
-	return idx
+	return int(idx)
 }
 
 // MaskFromIndex converts a canonical 4-bit index [0..15] into spec.ControlMask.
 func MaskFromIndex(idx int) (spec.ControlMask, error) {
-	if idx < 0 || idx >= numFactorialMasks {
-		return spec.ControlMask{}, fmt.Errorf("%w: mask index %d outside [0..15]", ErrInvalidInput, idx)
+	res, err := graderw5.TryMaskFromIndex(int64(idx))
+	if err != nil {
+		return spec.ControlMask{}, fmt.Errorf("%w: %v", ErrInvalidInput, err)
+	}
+	if !res.Ok {
+		return spec.ControlMask{}, mapGraderError(res.Err)
 	}
 	return spec.ControlMask{
-		Depth:      idx&(1<<0) != 0,
-		Noise:      idx&(1<<1) != 0,
-		Lateral:    idx&(1<<2) != 0,
-		ThreeSixty: idx&(1<<3) != 0,
+		Depth:      res.Val.Depth,
+		Noise:      res.Val.Noise,
+		Lateral:    res.Val.Lateral,
+		ThreeSixty: res.Val.ThreeSixty,
 	}, nil
 }
 
@@ -74,87 +82,60 @@ type RoutingComparison struct {
 	BaselineDiscrepancy float64           `json:"baseline_discrepancy"`
 }
 
+func decompositionFromW5(d graderw5.DecompositionOut) InteractionReport {
+	var scores [numFactorialMasks]float64
+	copy(scores[:], d.Scores)
+	var inc [numFactorialMasks]float64
+	copy(inc[:], d.Increments)
+
+	singletonGains := make(map[spec.SwitchRole]float64, len(d.SingletonGains))
+	for _, item := range d.SingletonGains {
+		singletonGains[spec.SwitchRole(item.Name)] = item.Value
+	}
+	pairIncrements := make(map[string]float64, len(d.PairIncrements))
+	for _, item := range d.PairIncrements {
+		pairIncrements[item.Name] = item.Value
+	}
+	tripleIncrements := make(map[string]float64, len(d.TripleIncrements))
+	for _, item := range d.TripleIncrements {
+		tripleIncrements[item.Name] = item.Value
+	}
+	leaveOneOut := make(map[spec.SwitchRole]float64, len(d.LeaveOneOutLoss))
+	for _, item := range d.LeaveOneOutLoss {
+		leaveOneOut[spec.SwitchRole(item.Name)] = item.Value
+	}
+	return InteractionReport{
+		Scores:                scores,
+		Baseline:              d.Baseline,
+		SingletonGains:        singletonGains,
+		AdditivePrediction:    d.AdditivePrediction,
+		CeilingExceeded:       d.CeilingExceeded,
+		JointScore:            d.JointScore,
+		Surplus:               d.Surplus,
+		Increments:            inc,
+		PairIncrements:        pairIncrements,
+		TripleIncrements:      tripleIncrements,
+		FourWayIncrement:      d.FourWayIncrement,
+		HigherOrderSurplusSum: d.HigherOrderSurplusSum,
+		ReconstructedJoint:    d.ReconstructedJoint,
+		LeaveOneOutLoss:       leaveOneOut,
+	}
+}
+
 // ComputeDecomposition computes the exact additive prediction, joint surplus,
 // leave-one-out losses, and full 16-subset Möbius interaction increments per
 // docs/resilient-intelligence/protocol.md §4.
 //
 // Input scores[maskIdx] must be finite percentage-point scores in [0, 100].
 func ComputeDecomposition(scores [numFactorialMasks]float64) (InteractionReport, error) {
-	for i, v := range scores {
-		if math.IsNaN(v) || math.IsInf(v, 0) || v < 0 || v > 100 {
-			return InteractionReport{}, fmt.Errorf("%w: score[%d]=%v outside [0,100]", ErrInvalidInput, i, v)
-		}
+	res, err := graderw5.TryComputeDecomposition(scores[:], false)
+	if err != nil {
+		return InteractionReport{}, fmt.Errorf("%w: %v", ErrInvalidInput, err)
 	}
-
-	baseline := scores[0]
-	var inc [numFactorialMasks]float64
-	inc[0] = baseline
-	for mask := 1; mask < numFactorialMasks; mask++ {
-		var properSum float64
-		for sub := 0; sub < mask; sub++ {
-			if (sub & mask) == sub {
-				properSum += inc[sub]
-			}
-		}
-		inc[mask] = scores[mask] - properSum
+	if !res.Ok {
+		return InteractionReport{}, mapGraderError(res.Err)
 	}
-
-	switches := []struct {
-		role spec.SwitchRole
-		idx  int
-	}{
-		{spec.SwitchDepth, 1 << 0},
-		{spec.SwitchNoise, 1 << 1},
-		{spec.SwitchLateral, 1 << 2},
-		{spec.SwitchThreeSixty, 1 << 3},
-	}
-
-	singletonGains := make(map[spec.SwitchRole]float64, 4)
-	leaveOneOut := make(map[spec.SwitchRole]float64, 4)
-	additive := baseline
-	for _, sw := range switches {
-		gain := scores[sw.idx] - baseline
-		singletonGains[sw.role] = gain
-		additive += gain
-		leaveOneOut[sw.role] = scores[15] - scores[15^sw.idx]
-	}
-
-	pairIncrements := make(map[string]float64, 6)
-	tripleIncrements := make(map[string]float64, 4)
-	var higherOrderSum float64
-	reconstructed := inc[0]
-	for mask := 1; mask < numFactorialMasks; mask++ {
-		reconstructed += inc[mask]
-		pop := bits.OnesCount(uint(mask))
-		if pop >= 2 {
-			higherOrderSum += inc[mask]
-		}
-		m, _ := MaskFromIndex(mask)
-		switch pop {
-		case 2:
-			pairIncrements[m.MaskCode()] = inc[mask]
-		case 3:
-			tripleIncrements[m.MaskCode()] = inc[mask]
-		}
-	}
-
-	joint := scores[15]
-	return InteractionReport{
-		Scores:                scores,
-		Baseline:              baseline,
-		SingletonGains:        singletonGains,
-		AdditivePrediction:    additive,
-		CeilingExceeded:       additive > 100.0,
-		JointScore:            joint,
-		Surplus:               joint - additive,
-		Increments:            inc,
-		PairIncrements:        pairIncrements,
-		TripleIncrements:      tripleIncrements,
-		FourWayIncrement:      inc[15],
-		HigherOrderSurplusSum: higherOrderSum,
-		ReconstructedJoint:    reconstructed,
-		LeaveOneOutLoss:       leaveOneOut,
-	}, nil
+	return decompositionFromW5(res.Val), nil
 }
 
 // CompareRoutingAndDamage evaluates OverlapGain G in damaged and healthy runs
@@ -179,17 +160,22 @@ func CompareRoutingAndDamage(
 		return RoutingComparison{}, fmt.Errorf("overlap healthy: %w", err)
 	}
 
-	gDamaged := od.JointScore - pd.JointScore
-	gHealthy := oh.JointScore - ph.JointScore
+	res, err := graderw5.TryCompareRoutingAndDamage(privateDamaged[:], overlapDamaged[:], privateHealthy[:], overlapHealthy[:])
+	if err != nil {
+		return RoutingComparison{}, fmt.Errorf("%w: %v", ErrInvalidInput, err)
+	}
+	if !res.Ok {
+		return RoutingComparison{}, mapGraderError(res.Err)
+	}
 	return RoutingComparison{
 		PrivateDamaged:      pd,
 		OverlapDamaged:      od,
 		PrivateHealthy:      ph,
 		OverlapHealthy:      oh,
-		OverlapGainDamaged:  gDamaged,
-		OverlapGainHealthy:  gHealthy,
-		DamageAdvantage:     gDamaged - gHealthy,
-		BaselineDiscrepancy: (od.Surplus - pd.Surplus) - gDamaged,
+		OverlapGainDamaged:  res.Val.OverlapGainDamaged,
+		OverlapGainHealthy:  res.Val.OverlapGainHealthy,
+		DamageAdvantage:     res.Val.DamageAdvantage,
+		BaselineDiscrepancy: res.Val.BaselineDiscrepancy,
 	}, nil
 }
 
@@ -210,18 +196,30 @@ func ScoresFromReports(reports map[int]EpisodeReport) ([numFactorialMasks]float6
 // MarginalErrorRate computes the percentage [0..100] of observations corrupted
 // for a source slice of observations given FaultTruth.
 func MarginalErrorRate(sourceObsIDs []string, ft spec.FaultTruth) (float64, error) {
-	if len(sourceObsIDs) == 0 {
-		return 0, fmt.Errorf("%w: empty sourceObsIDs", ErrInvalidInput)
+	if len(sourceObsIDs) > 512 {
+		return 0, fmt.Errorf("%w: sourceObsIDs length %d exceeds limit 512", ErrInvalidInput, len(sourceObsIDs))
+	}
+	for _, id := range sourceObsIDs {
+		if !utf8.ValidString(id) || len(id) > 256 {
+			return 0, fmt.Errorf("%w: invalid observation id in sourceObsIDs", ErrInvalidInput)
+		}
 	}
 	corrupted := make(map[string]bool, len(ft.CorruptedObservations))
 	for _, co := range ft.CorruptedObservations {
-		corrupted[co.ObservationID] = len(co.Fields) > 0
-	}
-	var bad int
-	for _, id := range sourceObsIDs {
-		if corrupted[id] {
-			bad++
+		if len(co.Fields) > 0 && utf8.ValidString(co.ObservationID) && len(co.ObservationID) <= 256 {
+			corrupted[co.ObservationID] = true
 		}
 	}
-	return pct(bad, len(sourceObsIDs)), nil
+	cmap, err := toF5BoolMap(corrupted, 512, 256, "corrupted_observations")
+	if err != nil {
+		return 0, err
+	}
+	res, err := graderw5.TryMarginalErrorRate(sourceObsIDs, false, cmap)
+	if err != nil {
+		return 0, fmt.Errorf("%w: %v", ErrInvalidInput, err)
+	}
+	if !res.Ok {
+		return 0, mapGraderError(res.Err)
+	}
+	return res.Val, nil
 }

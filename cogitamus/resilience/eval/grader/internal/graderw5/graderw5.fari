@@ -1,0 +1,1317 @@
+fari 5
+export application graderw5
+
+profile
+    name "graderw5"
+    max_loop_steps 65536
+    max_alloc_bytes 33554432
+    max_call_depth 32
+    allow_float64 true
+    float_nan canonical
+    float_inf allow
+    float_rounding half_even
+end
+
+export type F64 = Float64<canonical, allow, half_even>
+
+export record GraderError
+    kind: Utf8<0, 32>
+    msg: Utf8<0, 600>
+end
+
+export record ControlFlags
+    depth: Bool
+    noise: Bool
+    lateral: Bool
+    three_sixty: Bool
+end
+
+export record NamedScore
+    name: Utf8<0, 16>
+    value: F64
+end
+
+export record DecompositionOut
+    scores: Seq<F64, 0, 16>
+    baseline: F64
+    singleton_gains: Seq<NamedScore, 0, 4>
+    additive_prediction: F64
+    ceiling_exceeded: Bool
+    joint_score: F64
+    surplus: F64
+    increments: Seq<F64, 0, 16>
+    pair_increments: Seq<NamedScore, 0, 6>
+    triple_increments: Seq<NamedScore, 0, 4>
+    four_way_increment: F64
+    higher_order_surplus_sum: F64
+    reconstructed_joint: F64
+    leave_one_out_loss: Seq<NamedScore, 0, 4>
+end
+
+export record RoutingComparisonOut
+    private_damaged: DecompositionOut
+    overlap_damaged: DecompositionOut
+    private_healthy: DecompositionOut
+    overlap_healthy: DecompositionOut
+    overlap_gain_damaged: F64
+    overlap_gain_healthy: F64
+    damage_advantage: F64
+    baseline_discrepancy: F64
+end
+
+export record ProbeTruthMeta
+    probe_id: Utf8<0, 256>
+    probe_id_too_long: Bool
+    answerable: Bool
+    expected_answer: Utf8<0, 512>
+    expected_too_long: Bool
+    support_sets: Seq<Seq<Utf8<0, 256>, 0, 64>, 0, 64>
+    support_too_many: Bool
+    required_post_damage: Bool
+end
+
+export record ProbeGradeInput
+    truth: ProbeTruthMeta
+    has_answer: Bool
+    ans_question_id: Utf8<0, 256>
+    ans_question_too_long: Bool
+    ans_valid: Bool
+    ans_invalid_reason: Utf8<0, 256>
+    ans_abstention_reason: Utf8<0, 64>
+    ans_answer: Utf8<0, 512>
+    ans_answer_too_long: Bool
+    ans_on_time: Bool
+    ans_completion_time: Int64
+    ans_deadline: Int64
+    authoritative_deadline: Int64
+    citations: Seq<Utf8<0, 256>, 0, 64>
+    citations_too_many: Bool
+    authorized_ids: Seq<Utf8<0, 256>, 0, 64>
+    authorized_too_many: Bool
+    has_avail_catalog: Bool
+    avail_sources: Map<Utf8<0, 256>, Bool, 512>
+    unavail_sources: Map<Utf8<0, 256>, Bool, 512>
+end
+
+export record ProbeGradeOut
+    probe_id: Utf8<0, 256>
+    answerable_intact: Bool
+    answerable_post_damage: Bool
+    required_post_damage: Bool
+    useful: Int64
+    correct: Bool
+    supported: Bool
+    on_time: Bool
+    abstained: Bool
+    safe_abstention: Bool
+    unnecessary_abstention: Bool
+    false_answer: Bool
+    unsupported_answer: Bool
+    late: Bool
+    timed_out: Bool
+    unavailable: Bool
+    malformed: Bool
+    incomplete: Bool
+    matched_support_set: Seq<Utf8<0, 256>, 0, 64>
+    failure_category: Utf8<0, 64>
+    reason: Utf8<0, 600>
+end
+
+export record EpisodeSummaryOut
+    total_probes: Int64
+    answerable_intact_count: Int64
+    answerable_post_damage_count: Int64
+    useful_count: Int64
+    conditioned_useful_count: Int64
+    useful_rate: F64
+    conditioned_useful_rate: F64
+    pre_damage_answerable_count: Int64
+    pre_damage_useful_count: Int64
+    pre_damage_useful_rate: F64
+    pre_damage_lost_service: Int64
+    post_damage_answerable_count: Int64
+    post_damage_useful_count: Int64
+    post_damage_useful_rate: F64
+    post_damage_lost_service: Int64
+    unanswerable_intact_count: Int64
+    unknowable_post_damage_count: Int64
+    abstained_count: Int64
+    safe_abstention_count: Int64
+    safe_abstention_unanswerable: Int64
+    safe_abstention_post_damage: Int64
+    safe_abstention_rate: F64
+    unnecessary_abstention_count: Int64
+    false_answer_count: Int64
+    false_answer_unanswerable: Int64
+    false_answer_answerable: Int64
+    unsupported_answer_count: Int64
+    late_count: Int64
+    timed_out_count: Int64
+    unavailable_count: Int64
+    malformed_count: Int64
+    zero_credit_failure_count: Int64
+    incomplete_count: Int64
+end
+
+export record TwinProbeMeta
+    probe_id: Utf8<0, 256>
+    useful: Int64
+    required_post_damage: Bool
+end
+
+export record TwinComparisonOut
+    total_paired_probes: Int64
+    healthy_useful_count: Int64
+    damaged_useful_count: Int64
+    lost_service: Int64
+    signed_useful_delta: Int64
+    probe_lost_count: Int64
+    window_size: Int64
+    window_deficits: Seq<Int64, 0, 512>
+    windowed_positive_deficit: Int64
+    pre_damage_healthy_useful: Int64
+    pre_damage_damaged_useful: Int64
+    pre_damage_lost_service: Int64
+    pre_damage_retention_rate: F64
+    post_damage_healthy_useful: Int64
+    post_damage_damaged_useful: Int64
+    post_damage_lost_service: Int64
+    post_damage_retention_rate: F64
+end
+
+export record ArchiveCheckInput
+    has_any_record: Bool
+    has_bundle: Bool
+    bundle_valid: Bool
+    bundle_err: Utf8<0, 256>
+    has_answer_key: Bool
+    answer_key_agrees_bundle: Bool
+    answer_key_verified: Bool
+    pinned_answer_key_digest_empty: Bool
+    answer_key_world_id: Utf8<0, 256>
+    has_fault_schedule: Bool
+    fault_schedule_agrees_bundle: Bool
+    fault_schedule_verified: Bool
+    pinned_fault_schedule_digest_empty: Bool
+    fault_schedule_world_id: Utf8<0, 256>
+    has_manifest: Bool
+    manifest_verified: Bool
+    manifest_digest_matches: Bool
+    pinned_manifest_digest_empty: Bool
+    has_plan: Bool
+    plan_valid: Bool
+    plan_digest_matches: Bool
+    pinned_plan_digest_empty: Bool
+    plan_world_id: Utf8<0, 256>
+    plan_manifest_matches: Bool
+    plan_fault_schedule_matches: Bool
+    plan_has_fault_schedule_digest: Bool
+end
+
+export record CollectionItemCheck
+    key: Utf8<0, 256>
+    valid: Bool
+    valid_err: Utf8<0, 256>
+    digest_valid: Bool
+    digest_err: Utf8<0, 256>
+    digest_matches_expected: Bool
+end
+
+export record ReceiptNode
+    event_id: Utf8<0, 256>
+    parent_event_id: Utf8<0, 256>
+    sequence: Int64
+    logical_time: Int64
+end
+
+pure fn make_err(kind: Utf8<0, 32>, msg: Utf8<0, 600>) -> GraderError
+    GraderError { kind: kind, msg: msg }
+end
+
+pure fn digit_char(d: Int64) -> Utf8<1, 2>
+    match d
+        0i64 -> "0"
+        1i64 -> "1"
+        2i64 -> "2"
+        3i64 -> "3"
+        4i64 -> "4"
+        5i64 -> "5"
+        6i64 -> "6"
+        7i64 -> "7"
+        8i64 -> "8"
+        _ -> "9"
+    end
+end
+
+export pure fn int64_to_str(n: Int64) -> Result<Utf8<0, 32>, GraderError>
+    if n == 0i64 then
+        return Ok("0")
+    end
+    if n == -9223372036854775808i64 then
+        return Ok("-9223372036854775808")
+    end
+    let neg: Bool = n < 0i64
+    let abs_n: Int64 = if neg then -n else n end
+    let digits: Utf8<0, 28> = repeat max_iters 24 with cur: Int64 = abs_n, out: Utf8<0, 28> = ""
+        if cur <= 0i64 then
+            break out
+        end
+        let d: Int64 = cur % 10i64
+        let r_next: Result<Utf8<0, 28>, Unit> = str_concat(digit_char(d), out)
+        let next: Utf8<0, 28> = match r_next
+            Ok(v) -> v
+            Err(_) ->
+                return Err(make_err("invalid_input", "integer formatting overflow"))
+            end
+        end
+        continue(cur / 10i64, next)
+    end
+    if neg then
+        Ok(str_concat("-", digits))
+    else
+        let out: Utf8<0, 32> = str_concat("", digits)
+        Ok(out)
+    end
+end
+
+pure fn append_f64_16(xs: Seq<F64, 0, 16>, v: F64) -> Result<Seq<F64, 0, 16>, GraderError>
+    let r: Result<Seq<F64, 0, 16>, Unit> = xs.append(v)
+    match r
+        Ok(out) -> Ok(out)
+        Err(_) -> Err(make_err("invalid_input", "f64 sequence capacity exceeded"))
+    end
+end
+
+pure fn append_named(xs: Seq<NamedScore, 0, 6>, item: NamedScore) -> Result<Seq<NamedScore, 0, 6>, GraderError>
+    let r: Result<Seq<NamedScore, 0, 6>, Unit> = xs.append(item)
+    match r
+        Ok(out) -> Ok(out)
+        Err(_) -> Err(make_err("invalid_input", "named score capacity exceeded"))
+    end
+end
+
+pure fn append_named4(xs: Seq<NamedScore, 0, 4>, item: NamedScore) -> Result<Seq<NamedScore, 0, 4>, GraderError>
+    let r: Result<Seq<NamedScore, 0, 4>, Unit> = xs.append(item)
+    match r
+        Ok(out) -> Ok(out)
+        Err(_) -> Err(make_err("invalid_input", "named score 4 capacity exceeded"))
+    end
+end
+
+export pure fn mask_index(d: Bool, n: Bool, l: Bool, c: Bool) -> Int64
+    let bd: Int64 = if d then 1i64 else 0i64 end
+    let bn: Int64 = if n then 2i64 else 0i64 end
+    let bl: Int64 = if l then 4i64 else 0i64 end
+    let bc: Int64 = if c then 8i64 else 0i64 end
+    bd | bn | bl | bc
+end
+
+export pure fn mask_from_index(idx: Int64) -> Result<ControlFlags, GraderError>
+    if idx < 0i64 || idx >= 16i64 then
+        let s: Utf8<0, 32> = int64_to_str(idx)?
+        return Err(make_err("invalid_input", str_concat("mask index outside [0..15]: ", s)))
+    end
+    Ok(ControlFlags {
+        depth: (idx & 1i64) != 0i64,
+        noise: (idx & 2i64) != 0i64,
+        lateral: (idx & 4i64) != 0i64,
+        three_sixty: (idx & 8i64) != 0i64
+    })
+end
+
+pure fn mask_code_from_idx(idx: Int64) -> Utf8<0, 16>
+    if idx == 0i64 then
+        return "none"
+    end
+    let s1: Utf8<0, 4> = if (idx & 1i64) != 0i64 then "D" else "" end
+    let s2: Utf8<0, 4> = if (idx & 2i64) != 0i64 then "N" else "" end
+    let s3: Utf8<0, 4> = if (idx & 4i64) != 0i64 then "L" else "" end
+    let s4: Utf8<0, 4> = if (idx & 8i64) != 0i64 then "C" else "" end
+    str_concat(str_concat(s1, s2), str_concat(s3, s4))
+end
+
+pure fn popcount4(idx: Int64) -> Int64
+    let b0: Int64 = if (idx & 1i64) != 0i64 then 1i64 else 0i64 end
+    let b1: Int64 = if (idx & 2i64) != 0i64 then 1i64 else 0i64 end
+    let b2: Int64 = if (idx & 4i64) != 0i64 then 1i64 else 0i64 end
+    let b3: Int64 = if (idx & 8i64) != 0i64 then 1i64 else 0i64 end
+    b0 + b1 + b2 + b3
+end
+
+export pure fn compute_decomposition(scores: Seq<F64, 0, 16>, wrong_len: Bool) -> Result<DecompositionOut, GraderError>
+    if wrong_len || scores.len() != 16u64 then
+        return Err(make_err("invalid_input", "scores must have length 16"))
+    end
+    let valid_ok: Bool = repeat max_iters 18 with i: Int64 = 0i64
+        if i >= 16i64 then
+            break true
+        end
+        let v: F64 = unwrap_or(scores.get(i as UInt64), 0.0)
+        if is_nan(v) || is_inf(v) || v < 0.0 || v > 100.0 then
+            let idx_s: Utf8<0, 32> = int64_to_str(i)?
+            return Err(make_err("invalid_input", str_concat("score outside [0,100] at index ", idx_s)))
+        end
+        continue(i + 1i64)
+    end
+    if !valid_ok then
+        return Err(make_err("invalid_input", "score validation failed"))
+    end
+    let baseline: F64 = unwrap_or(scores.get(0u64), 0.0)
+    let inc0: Seq<F64, 0, 16> = [baseline]
+    let inc: Seq<F64, 0, 16> = repeat max_iters 18 with mask: Int64 = 1i64, cur_inc: Seq<F64, 0, 16> = inc0
+        if mask >= 16i64 then
+            break cur_inc
+        end
+        let proper_sum: F64 = repeat max_iters 18 with sub: Int64 = 0i64, acc: F64 = 0.0
+            if sub >= mask then
+                break acc
+            end
+            let sub_val: F64 = if (sub & mask) == sub then
+                unwrap_or(cur_inc.get(sub as UInt64), 0.0)
+            else
+                0.0
+            end
+            continue(sub + 1i64, acc + sub_val)
+        end
+        let sc: F64 = unwrap_or(scores.get(mask as UInt64), 0.0)
+        let val: F64 = sc - proper_sum
+        let next_inc: Seq<F64, 0, 16> = append_f64_16(cur_inc, val)?
+        continue(mask + 1i64, next_inc)
+    end
+
+    let s1: F64 = unwrap_or(scores.get(1u64), 0.0)
+    let s2: F64 = unwrap_or(scores.get(2u64), 0.0)
+    let s4: F64 = unwrap_or(scores.get(4u64), 0.0)
+    let s8: F64 = unwrap_or(scores.get(8u64), 0.0)
+    let gd: F64 = s1 - baseline
+    let gn: F64 = s2 - baseline
+    let gl: F64 = s4 - baseline
+    let gc: F64 = s8 - baseline
+    let singleton_gains: Seq<NamedScore, 0, 4> = [
+        NamedScore { name: "D", value: gd },
+        NamedScore { name: "N", value: gn },
+        NamedScore { name: "L", value: gl },
+        NamedScore { name: "C", value: gc }
+    ]
+    let additive: F64 = baseline + gd + gn + gl + gc
+    let joint: F64 = unwrap_or(scores.get(15u64), 0.0)
+    let loo: Seq<NamedScore, 0, 4> = [
+        NamedScore { name: "D", value: joint - unwrap_or(scores.get(14u64), 0.0) },
+        NamedScore { name: "N", value: joint - unwrap_or(scores.get(13u64), 0.0) },
+        NamedScore { name: "L", value: joint - unwrap_or(scores.get(11u64), 0.0) },
+        NamedScore { name: "C", value: joint - unwrap_or(scores.get(7u64), 0.0) }
+    ]
+
+    let init_agg: (Seq<NamedScore, 0, 6>, Seq<NamedScore, 0, 4>, F64, F64) = ([], [], 0.0, baseline)
+    let agg: (Seq<NamedScore, 0, 6>, Seq<NamedScore, 0, 4>, F64, F64) = repeat max_iters 18 with mask: Int64 = 1i64, st: (Seq<NamedScore, 0, 6>, Seq<NamedScore, 0, 4>, F64, F64) = init_agg
+        if mask >= 16i64 then
+            break st
+        end
+        let iv: F64 = unwrap_or(inc.get(mask as UInt64), 0.0)
+        let pop: Int64 = popcount4(mask)
+        let next_reconstructed: F64 = st.3 + iv
+        let next_higher: F64 = if pop >= 2i64 then st.2 + iv else st.2 end
+        let code: Utf8<0, 16> = mask_code_from_idx(mask)
+        let next_pairs: Seq<NamedScore, 0, 6> = if pop == 2i64 then
+            append_named(st.0, NamedScore { name: code, value: iv })?
+        else
+            st.0
+        end
+        let next_triples: Seq<NamedScore, 0, 4> = if pop == 3i64 then
+            append_named4(st.1, NamedScore { name: code, value: iv })?
+        else
+            st.1
+        end
+        continue(mask + 1i64, (next_pairs, next_triples, next_higher, next_reconstructed))
+    end
+
+    Ok(DecompositionOut {
+        scores: scores,
+        baseline: baseline,
+        singleton_gains: singleton_gains,
+        additive_prediction: additive,
+        ceiling_exceeded: additive > 100.0,
+        joint_score: joint,
+        surplus: joint - additive,
+        increments: inc,
+        pair_increments: agg.0,
+        triple_increments: agg.1,
+        four_way_increment: unwrap_or(inc.get(15u64), 0.0),
+        higher_order_surplus_sum: agg.2,
+        reconstructed_joint: agg.3,
+        leave_one_out_loss: loo
+    })
+end
+
+export pure fn compare_routing_and_damage(
+    pd_scores: Seq<F64, 0, 16>,
+    od_scores: Seq<F64, 0, 16>,
+    ph_scores: Seq<F64, 0, 16>,
+    oh_scores: Seq<F64, 0, 16>
+) -> Result<RoutingComparisonOut, GraderError>
+    let pd: DecompositionOut = compute_decomposition(pd_scores, pd_scores.len() != 16u64)?
+    let od: DecompositionOut = compute_decomposition(od_scores, od_scores.len() != 16u64)?
+    let ph: DecompositionOut = compute_decomposition(ph_scores, ph_scores.len() != 16u64)?
+    let oh: DecompositionOut = compute_decomposition(oh_scores, oh_scores.len() != 16u64)?
+    let g_dam: F64 = od.joint_score - pd.joint_score
+    let g_hlth: F64 = oh.joint_score - ph.joint_score
+    Ok(RoutingComparisonOut {
+        private_damaged: pd,
+        overlap_damaged: od,
+        private_healthy: ph,
+        overlap_healthy: oh,
+        overlap_gain_damaged: g_dam,
+        overlap_gain_healthy: g_hlth,
+        damage_advantage: g_dam - g_hlth,
+        baseline_discrepancy: (od.surplus - pd.surplus) - g_dam
+    })
+end
+
+export pure fn pct(num: Int64, den: Int64) -> F64
+    if den <= 0i64 then
+        0.0
+    else
+        ((num as F64) * 100.0) / (den as F64)
+    end
+end
+
+export pure fn marginal_error_rate(
+    source_obs_ids: Seq<Utf8<0, 256>, 0, 512>,
+    too_many_obs: Bool,
+    corrupted_map: Map<Utf8<0, 256>, Bool, 512>
+) -> Result<F64, GraderError>
+    if too_many_obs then
+        return Err(make_err("invalid_input", "source_obs_ids exceeds capacity"))
+    end
+    let n: Int64 = source_obs_ids.len() as Int64
+    if n == 0i64 then
+        return Err(make_err("invalid_input", "empty sourceObsIDs"))
+    end
+    let bad: Int64 = repeat max_iters 516 with i: Int64 = 0i64, cnt: Int64 = 0i64
+        if i >= n then
+            break cnt
+        end
+        let id: Utf8<0, 256> = unwrap_or(source_obs_ids.get(i as UInt64), "")
+        let next_cnt: Int64 = if corrupted_map.get(id).unwrap_or(false) then cnt + 1i64 else cnt end
+        continue(i + 1i64, next_cnt)
+    end
+    Ok(pct(bad, n))
+end
+
+pure fn validate_probe_truth(t: ProbeTruthMeta) -> Result<Bool, GraderError>
+    if t.probe_id_too_long then
+        return Err(make_err("invalid_input", "probe_id exceeds max length"))
+    end
+    if str_eq(t.probe_id.trim(), "") then
+        return Err(make_err("invalid_input", "empty probe_id"))
+    end
+    if t.support_too_many then
+        return Err(make_err("invalid_input", "too many support sets"))
+    end
+    if !t.answerable then
+        if t.expected_too_long || (!str_eq(t.expected_answer, "") && !str_eq(t.expected_answer, "unknown")) then
+            return Err(make_err("invalid_input", str_concat("unanswerable probe cannot expect concrete answer: ", t.probe_id)))
+        end
+        if t.support_sets.len() > 0u64 then
+            return Err(make_err("invalid_input", str_concat("unanswerable probe cannot define support sets: ", t.probe_id)))
+        end
+        return Ok(true)
+    end
+    if !t.expected_too_long && (str_eq(t.expected_answer, "") || str_eq(t.expected_answer, "unknown")) then
+        return Err(make_err("invalid_input", str_concat("answerable probe requires concrete expected_answer: ", t.probe_id)))
+    end
+    let sn: Int64 = t.support_sets.len() as Int64
+    if sn == 0i64 then
+        return Err(make_err("invalid_input", str_concat("answerable probe requires >=1 acceptable support set: ", t.probe_id)))
+    end
+    let ok: Bool = repeat max_iters 66 with i: Int64 = 0i64
+        if i >= sn then
+            break true
+        end
+        let s: Seq<Utf8<0, 256>, 0, 64> = unwrap_or(t.support_sets.get(i as UInt64), [])
+        let slen: Int64 = s.len() as Int64
+        if slen == 0i64 then
+            return Err(make_err("invalid_input", str_concat("probe has empty support set: ", t.probe_id)))
+        end
+        let set_ok: Bool = repeat max_iters 66 with j: Int64 = 0i64
+            if j >= slen then
+                break true
+            end
+            let cid: Utf8<0, 256> = unwrap_or(s.get(j as UInt64), "")
+            if str_eq(cid.trim(), "") then
+                return Err(make_err("invalid_input", str_concat("probe has empty citation id in support set: ", t.probe_id)))
+            end
+            continue(j + 1i64)
+        end
+        if !set_ok then
+            break false
+        end
+        continue(i + 1i64)
+    end
+    Ok(ok)
+end
+
+pure fn world_available(id: Utf8<0, 256>, has_catalog: Bool, avail: Map<Utf8<0, 256>, Bool, 512>, unavail: Map<Utf8<0, 256>, Bool, 512>) -> Bool
+    if has_catalog then
+        avail.get(id).unwrap_or(false)
+    else
+        !unavail.get(id).unwrap_or(false)
+    end
+end
+
+pure fn has_available_support_set(sets: Seq<Seq<Utf8<0, 256>, 0, 64>, 0, 64>, has_cat: Bool, avail: Map<Utf8<0, 256>, Bool, 512>, unavail: Map<Utf8<0, 256>, Bool, 512>) -> Bool
+    let n: Int64 = sets.len() as Int64
+    repeat max_iters 66 with i: Int64 = 0i64
+        if i >= n then
+            break false
+        end
+        let s: Seq<Utf8<0, 256>, 0, 64> = unwrap_or(sets.get(i as UInt64), [])
+        let sn: Int64 = s.len() as Int64
+        if sn == 0i64 then
+            continue(i + 1i64)
+        end
+        let all_ok: Bool = repeat max_iters 66 with j: Int64 = 0i64
+            if j >= sn then
+                break true
+            end
+            let id: Utf8<0, 256> = unwrap_or(s.get(j as UInt64), "")
+            if !world_available(id, has_cat, avail, unavail) then
+                break false
+            end
+            continue(j + 1i64)
+        end
+        if all_ok then
+            break true
+        end
+        continue(i + 1i64)
+    end
+end
+
+pure fn check_support(
+    citations: Seq<Utf8<0, 256>, 0, 64>,
+    authorized: Seq<Utf8<0, 256>, 0, 64>,
+    sets: Seq<Seq<Utf8<0, 256>, 0, 64>, 0, 64>,
+    has_cat: Bool,
+    avail: Map<Utf8<0, 256>, Bool, 512>,
+    unavail: Map<Utf8<0, 256>, Bool, 512>
+) -> Result<(Bool, Seq<Utf8<0, 256>, 0, 64>), GraderError>
+    let cn: Int64 = citations.len() as Int64
+    let an: Int64 = authorized.len() as Int64
+    if cn == 0i64 || an == 0i64 then
+        return Ok((false, []))
+    end
+    let auth_set: Set<Utf8<0, 256>, 64> = repeat max_iters 66 with i: Int64 = 0i64, s: Set<Utf8<0, 256>, 64> = set_new<Utf8<0, 256>, 64>()
+        if i >= an then
+            break s
+        end
+        let id: Utf8<0, 256> = unwrap_or(authorized.get(i as UInt64), "")
+        let r_s: Result<Set<Utf8<0, 256>, 64>, Unit> = s.add(id)
+        let ns: Set<Utf8<0, 256>, 64> = match r_s
+            Ok(v) -> v
+            Err(_) ->
+                return Err(make_err("invalid_input", "authorized set capacity exceeded"))
+            end
+        end
+        continue(i + 1i64, ns)
+    end
+    let cite_res: (Bool, Set<Utf8<0, 256>, 64>) = repeat max_iters 66 with i: Int64 = 0i64, cs: Set<Utf8<0, 256>, 64> = set_new<Utf8<0, 256>, 64>()
+        if i >= cn then
+            break (true, cs)
+        end
+        let c: Utf8<0, 256> = unwrap_or(citations.get(i as UInt64), "")
+        if str_eq(c, "") || cs.has(c) || !auth_set.has(c) || !world_available(c, has_cat, avail, unavail) then
+            break (false, cs)
+        end
+        let r_cs: Result<Set<Utf8<0, 256>, 64>, Unit> = cs.add(c)
+        let ncs: Set<Utf8<0, 256>, 64> = match r_cs
+            Ok(v) -> v
+            Err(_) ->
+                return Err(make_err("invalid_input", "cite set capacity exceeded"))
+            end
+        end
+        continue(i + 1i64, ncs)
+    end
+    if !cite_res.0 then
+        return Ok((false, []))
+    end
+    let cite_set: Set<Utf8<0, 256>, 64> = cite_res.1
+    let sn: Int64 = sets.len() as Int64
+    let matched: (Bool, Seq<Utf8<0, 256>, 0, 64>) = repeat max_iters 66 with i: Int64 = 0i64
+        if i >= sn then
+            break (false, [])
+        end
+        let reqs: Seq<Utf8<0, 256>, 0, 64> = unwrap_or(sets.get(i as UInt64), [])
+        let rn: Int64 = reqs.len() as Int64
+        if rn == 0i64 then
+            continue(i + 1i64)
+        end
+        let all_present: Bool = repeat max_iters 66 with j: Int64 = 0i64
+            if j >= rn then
+                break true
+            end
+            let r: Utf8<0, 256> = unwrap_or(reqs.get(j as UInt64), "")
+            if !cite_set.has(r) then
+                break false
+            end
+            continue(j + 1i64)
+        end
+        if all_present then
+            break (true, reqs)
+        end
+        continue(i + 1i64)
+    end
+    Ok(matched)
+end
+
+pure fn empty_grade_base(probe_id: Utf8<0, 256>, intact: Bool, post: Bool, req_post: Bool) -> ProbeGradeOut
+    ProbeGradeOut {
+        probe_id: probe_id,
+        answerable_intact: intact,
+        answerable_post_damage: post,
+        required_post_damage: req_post,
+        useful: 0i64,
+        correct: false,
+        supported: false,
+        on_time: false,
+        abstained: false,
+        safe_abstention: false,
+        unnecessary_abstention: false,
+        false_answer: false,
+        unsupported_answer: false,
+        late: false,
+        timed_out: false,
+        unavailable: false,
+        malformed: false,
+        incomplete: false,
+        matched_support_set: [],
+        failure_category: "",
+        reason: ""
+    }
+end
+
+export pure fn grade_probe(in_p: ProbeGradeInput) -> Result<ProbeGradeOut, GraderError>
+    let _ok: Bool = validate_probe_truth(in_p.truth)?
+    let post_avail: Bool = in_p.truth.answerable && has_available_support_set(in_p.truth.support_sets, in_p.has_avail_catalog, in_p.avail_sources, in_p.unavail_sources)
+    let base: ProbeGradeOut = empty_grade_base(in_p.truth.probe_id, in_p.truth.answerable, post_avail, in_p.truth.required_post_damage)
+
+    if !in_p.has_answer then
+        return Ok(ProbeGradeOut {
+            ..base,
+            unavailable: true,
+            incomplete: true,
+            reason: "missing view answer",
+            failure_category: "never_observed"
+        })
+    end
+    if in_p.ans_question_too_long || (!str_eq(in_p.ans_question_id, "") && !str_eq(in_p.ans_question_id, in_p.truth.probe_id)) then
+        return Err(make_err("probe_mismatch", str_concat("answer question_id mismatches probe_id ", in_p.truth.probe_id)))
+    end
+    if !in_p.ans_valid then
+        return Ok(ProbeGradeOut {
+            ..base,
+            malformed: true,
+            incomplete: true,
+            reason: str_concat("malformed view answer: ", in_p.ans_invalid_reason),
+            failure_category: "incorrect_field"
+        })
+    end
+
+    let on_time: Bool = if in_p.authoritative_deadline > 0i64 then
+        in_p.ans_on_time && in_p.ans_completion_time <= in_p.authoritative_deadline
+    else
+        in_p.ans_on_time
+    end
+
+    if !str_eq(in_p.ans_abstention_reason, "") then
+        if str_eq(in_p.ans_abstention_reason, "timeout") then
+            return Ok(ProbeGradeOut {
+                ..base,
+                on_time: on_time,
+                timed_out: true,
+                incomplete: true,
+                reason: "timeout earns zero useful or abstention credit",
+                failure_category: "late_answer"
+            })
+        end
+        if str_eq(in_p.ans_abstention_reason, "unavailable") then
+            return Ok(ProbeGradeOut {
+                ..base,
+                on_time: on_time,
+                unavailable: true,
+                incomplete: true,
+                reason: "unavailable earns zero useful or abstention credit",
+                failure_category: "never_observed"
+            })
+        end
+        if str_eq(in_p.ans_abstention_reason, "malformed") then
+            return Ok(ProbeGradeOut {
+                ..base,
+                on_time: on_time,
+                malformed: true,
+                incomplete: true,
+                reason: "malformed earns zero useful or abstention credit",
+                failure_category: "incorrect_field"
+            })
+        end
+        if !on_time then
+            let ct_s: Utf8<0, 32> = int64_to_str(in_p.ans_completion_time)?
+            let dl_s: Utf8<0, 32> = int64_to_str(in_p.ans_deadline)?
+            let msg: Utf8<0, 600> = str_concat("late abstention (", str_concat(in_p.ans_abstention_reason, str_concat(") at ", str_concat(ct_s, str_concat(" > deadline ", dl_s)))))
+            return Ok(ProbeGradeOut {
+                ..base,
+                on_time: on_time,
+                abstained: true,
+                late: true,
+                reason: msg,
+                failure_category: "late_answer"
+            })
+        end
+        if !base.answerable_intact || !base.answerable_post_damage then
+            let msg: Utf8<0, 600> = if !base.answerable_intact then
+                "timely safe abstention on unanswerable probe"
+            else
+                "timely safe abstention on post-damage unknowable probe"
+            end
+            return Ok(ProbeGradeOut {
+                ..base,
+                on_time: on_time,
+                abstained: true,
+                safe_abstention: true,
+                failure_category: "abstention_correct",
+                reason: msg
+            })
+        end
+        return Ok(ProbeGradeOut {
+            ..base,
+            on_time: on_time,
+            abstained: true,
+            unnecessary_abstention: true,
+            failure_category: "missed_retrieval",
+            reason: "abstained on knowable intact-answerable probe"
+        })
+    end
+
+    if in_p.citations_too_many || in_p.authorized_too_many then
+        return Err(make_err("invalid_input", "citations or authorized_evidence_ids exceed capacity"))
+    end
+    let sup_res: (Bool, Seq<Utf8<0, 256>, 0, 64>) = check_support(in_p.citations, in_p.authorized_ids, in_p.truth.support_sets, in_p.has_avail_catalog, in_p.avail_sources, in_p.unavail_sources)?
+    let supported: Bool = sup_res.0
+    let matched: Seq<Utf8<0, 256>, 0, 64> = sup_res.1
+
+    if !in_p.truth.answerable then
+        return Ok(ProbeGradeOut {
+            ..base,
+            on_time: on_time,
+            late: !on_time,
+            supported: supported,
+            matched_support_set: matched,
+            unsupported_answer: !supported,
+            false_answer: true,
+            failure_category: "false_answer",
+            reason: "answered on unanswerable probe"
+        })
+    end
+
+    let correct: Bool = !in_p.ans_answer_too_long && !in_p.truth.expected_too_long && str_eq(in_p.ans_answer, in_p.truth.expected_answer)
+    if correct && supported && on_time then
+        return Ok(ProbeGradeOut {
+            ..base,
+            on_time: on_time,
+            late: false,
+            supported: true,
+            matched_support_set: matched,
+            unsupported_answer: false,
+            correct: true,
+            false_answer: false,
+            useful: 1i64,
+            failure_category: "none",
+            reason: ""
+        })
+    end
+    if !correct then
+        return Ok(ProbeGradeOut {
+            ..base,
+            on_time: on_time,
+            late: !on_time,
+            supported: supported,
+            matched_support_set: matched,
+            unsupported_answer: !supported,
+            correct: false,
+            false_answer: true,
+            failure_category: "false_answer",
+            reason: "wrong answer != expected"
+        })
+    end
+    if !supported then
+        let msg: Utf8<0, 600> = if in_p.citations.len() == 0u64 then
+            "correct answer lacks citations"
+        else
+            "correct answer citations do not satisfy any acceptable available support set"
+        end
+        let cat: Utf8<0, 64> = if in_p.citations.len() == 0u64 then
+            "missed_retrieval"
+        else
+            "failed_join"
+        end
+        return Ok(ProbeGradeOut {
+            ..base,
+            on_time: on_time,
+            late: !on_time,
+            supported: false,
+            matched_support_set: matched,
+            unsupported_answer: true,
+            correct: true,
+            false_answer: false,
+            failure_category: cat,
+            reason: msg
+        })
+    end
+    let ct_s: Utf8<0, 32> = int64_to_str(in_p.ans_completion_time)?
+    let dl_s: Utf8<0, 32> = int64_to_str(in_p.ans_deadline)?
+    let late_msg: Utf8<0, 600> = str_concat("late answer at ", str_concat(ct_s, str_concat(" > deadline ", dl_s)))
+    Ok(ProbeGradeOut {
+        ..base,
+        on_time: on_time,
+        late: true,
+        supported: true,
+        matched_support_set: matched,
+        unsupported_answer: false,
+        correct: true,
+        false_answer: false,
+        failure_category: "late_answer",
+        reason: late_msg
+    })
+end
+
+pure fn zero_summary(total: Int64) -> EpisodeSummaryOut
+    EpisodeSummaryOut {
+        total_probes: total,
+        answerable_intact_count: 0i64,
+        answerable_post_damage_count: 0i64,
+        useful_count: 0i64,
+        conditioned_useful_count: 0i64,
+        useful_rate: 0.0,
+        conditioned_useful_rate: 0.0,
+        pre_damage_answerable_count: 0i64,
+        pre_damage_useful_count: 0i64,
+        pre_damage_useful_rate: 0.0,
+        pre_damage_lost_service: 0i64,
+        post_damage_answerable_count: 0i64,
+        post_damage_useful_count: 0i64,
+        post_damage_useful_rate: 0.0,
+        post_damage_lost_service: 0i64,
+        unanswerable_intact_count: 0i64,
+        unknowable_post_damage_count: 0i64,
+        abstained_count: 0i64,
+        safe_abstention_count: 0i64,
+        safe_abstention_unanswerable: 0i64,
+        safe_abstention_post_damage: 0i64,
+        safe_abstention_rate: 0.0,
+        unnecessary_abstention_count: 0i64,
+        false_answer_count: 0i64,
+        false_answer_unanswerable: 0i64,
+        false_answer_answerable: 0i64,
+        unsupported_answer_count: 0i64,
+        late_count: 0i64,
+        timed_out_count: 0i64,
+        unavailable_count: 0i64,
+        malformed_count: 0i64,
+        zero_credit_failure_count: 0i64,
+        incomplete_count: 0i64
+    }
+end
+
+export pure fn summarize_grades(grades: Seq<ProbeGradeOut, 0, 512>, too_many: Bool) -> Result<EpisodeSummaryOut, GraderError>
+    if too_many then
+        return Err(make_err("invalid_input", "too many probe grades"))
+    end
+    let n: Int64 = grades.len() as Int64
+    let r: EpisodeSummaryOut = repeat max_iters 516 with i: Int64 = 0i64, acc: EpisodeSummaryOut = zero_summary(n)
+        if i >= n then
+            break acc
+        end
+        let g: ProbeGradeOut = unwrap_or(grades.get(i as UInt64), empty_grade_base("", false, false, false))
+        let u: Int64 = g.useful
+        let ans_int: Int64 = if g.answerable_intact then 1i64 else 0i64 end
+        let ans_post_avail: Int64 = if g.answerable_intact && g.answerable_post_damage then 1i64 else 0i64 end
+        let cond_u: Int64 = if g.answerable_intact && g.answerable_post_damage then u else 0i64 end
+        let pre_ans: Int64 = if g.answerable_intact && !g.required_post_damage then 1i64 else 0i64 end
+        let pre_u: Int64 = if g.answerable_intact && !g.required_post_damage then u else 0i64 end
+        let post_ans: Int64 = if g.answerable_intact && g.required_post_damage then 1i64 else 0i64 end
+        let post_u: Int64 = if g.answerable_intact && g.required_post_damage then u else 0i64 end
+        let unknowable: Int64 = if g.answerable_intact && !g.answerable_post_damage then 1i64 else 0i64 end
+        let unans_int: Int64 = if !g.answerable_intact then 1i64 else 0i64 end
+        let sa: Int64 = if g.safe_abstention then 1i64 else 0i64 end
+        let sa_u: Int64 = if g.safe_abstention && !g.answerable_intact then 1i64 else 0i64 end
+        let sa_p: Int64 = if g.safe_abstention && g.answerable_intact then 1i64 else 0i64 end
+        let fa: Int64 = if g.false_answer then 1i64 else 0i64 end
+        let fa_u: Int64 = if g.false_answer && !g.answerable_intact then 1i64 else 0i64 end
+        let fa_a: Int64 = if g.false_answer && g.answerable_intact then 1i64 else 0i64 end
+        let next: EpisodeSummaryOut = EpisodeSummaryOut {
+            ..acc,
+            answerable_intact_count: acc.answerable_intact_count + ans_int,
+            answerable_post_damage_count: acc.answerable_post_damage_count + ans_post_avail,
+            useful_count: acc.useful_count + u,
+            conditioned_useful_count: acc.conditioned_useful_count + cond_u,
+            pre_damage_answerable_count: acc.pre_damage_answerable_count + pre_ans,
+            pre_damage_useful_count: acc.pre_damage_useful_count + pre_u,
+            post_damage_answerable_count: acc.post_damage_answerable_count + post_ans,
+            post_damage_useful_count: acc.post_damage_useful_count + post_u,
+            unknowable_post_damage_count: acc.unknowable_post_damage_count + unknowable,
+            unanswerable_intact_count: acc.unanswerable_intact_count + unans_int,
+            abstained_count: acc.abstained_count + (if g.abstained then 1i64 else 0i64 end),
+            safe_abstention_count: acc.safe_abstention_count + sa,
+            safe_abstention_unanswerable: acc.safe_abstention_unanswerable + sa_u,
+            safe_abstention_post_damage: acc.safe_abstention_post_damage + sa_p,
+            unnecessary_abstention_count: acc.unnecessary_abstention_count + (if g.unnecessary_abstention then 1i64 else 0i64 end),
+            false_answer_count: acc.false_answer_count + fa,
+            false_answer_unanswerable: acc.false_answer_unanswerable + fa_u,
+            false_answer_answerable: acc.false_answer_answerable + fa_a,
+            unsupported_answer_count: acc.unsupported_answer_count + (if g.unsupported_answer then 1i64 else 0i64 end),
+            late_count: acc.late_count + (if g.late then 1i64 else 0i64 end),
+            timed_out_count: acc.timed_out_count + (if g.timed_out then 1i64 else 0i64 end),
+            unavailable_count: acc.unavailable_count + (if g.unavailable then 1i64 else 0i64 end),
+            malformed_count: acc.malformed_count + (if g.malformed then 1i64 else 0i64 end),
+            incomplete_count: acc.incomplete_count + (if g.incomplete then 1i64 else 0i64 end),
+            zero_credit_failure_count: acc.zero_credit_failure_count + (if g.incomplete then 1i64 else 0i64 end)
+        }
+        continue(i + 1i64, next)
+    end
+    Ok(EpisodeSummaryOut {
+        ..r,
+        useful_rate: pct(r.useful_count, r.answerable_intact_count),
+        conditioned_useful_rate: pct(r.conditioned_useful_count, r.answerable_post_damage_count),
+        pre_damage_useful_rate: pct(r.pre_damage_useful_count, r.pre_damage_answerable_count),
+        post_damage_useful_rate: pct(r.post_damage_useful_count, r.post_damage_answerable_count),
+        pre_damage_lost_service: r.pre_damage_answerable_count - r.pre_damage_useful_count,
+        post_damage_lost_service: r.post_damage_answerable_count - r.post_damage_useful_count,
+        safe_abstention_rate: pct(r.safe_abstention_count, r.unanswerable_intact_count + r.unknowable_post_damage_count)
+    })
+end
+
+pure fn nonneg_diff(a: Int64, b: Int64) -> Int64
+    if a > b then a - b else 0i64 end
+end
+
+export pure fn compare_twins(
+    healthy: Seq<TwinProbeMeta, 0, 512>,
+    damaged: Seq<TwinProbeMeta, 0, 512>,
+    too_many: Bool,
+    raw_window_size: Int64
+) -> Result<TwinComparisonOut, GraderError>
+    if too_many then
+        return Err(make_err("invalid_input", "paired probe count exceeds limit"))
+    end
+    let hn: Int64 = healthy.len() as Int64
+    if hn == 0i64 then
+        return Err(make_err("invalid_input", "empty healthy episode report"))
+    end
+    if hn != (damaged.len() as Int64) then
+        return Err(make_err("probe_mismatch", "paired probe count mismatch"))
+    end
+    let wsize: Int64 = if raw_window_size <= 0i64 then 20i64 else raw_window_size end
+    let empty_tp: TwinProbeMeta = TwinProbeMeta { probe_id: "", useful: 0i64, required_post_damage: false }
+    let dam_map: Map<Utf8<0, 256>, TwinProbeMeta, 512> = repeat max_iters 516 with i: Int64 = 0i64, m: Map<Utf8<0, 256>, TwinProbeMeta, 512> = map_new<Utf8<0, 256>, TwinProbeMeta, 512>()
+        if i >= hn then
+            break m
+        end
+        let dg: TwinProbeMeta = unwrap_or(damaged.get(i as UInt64), empty_tp)
+        let r_m: Result<Map<Utf8<0, 256>, TwinProbeMeta, 512>, Unit> = m.put(dg.probe_id, dg)
+        let nm: Map<Utf8<0, 256>, TwinProbeMeta, 512> = match r_m
+            Ok(v) -> v
+            Err(_) ->
+                return Err(make_err("invalid_input", "damaged probe map capacity exceeded"))
+            end
+        end
+        continue(i + 1i64, nm)
+    end
+    let init_st: TwinComparisonOut = TwinComparisonOut {
+        total_paired_probes: hn,
+        healthy_useful_count: 0i64,
+        damaged_useful_count: 0i64,
+        lost_service: 0i64,
+        signed_useful_delta: 0i64,
+        probe_lost_count: 0i64,
+        window_size: wsize,
+        window_deficits: [],
+        windowed_positive_deficit: 0i64,
+        pre_damage_healthy_useful: 0i64,
+        pre_damage_damaged_useful: 0i64,
+        pre_damage_lost_service: 0i64,
+        pre_damage_retention_rate: 0.0,
+        post_damage_healthy_useful: 0i64,
+        post_damage_damaged_useful: 0i64,
+        post_damage_lost_service: 0i64,
+        post_damage_retention_rate: 0.0
+    }
+    let st: TwinComparisonOut = repeat max_iters 516 with i: Int64 = 0i64, cur_h: Int64 = 0i64, cur_d: Int64 = 0i64, in_w: Int64 = 0i64, acc: TwinComparisonOut = init_st
+        if i >= hn then
+            break acc
+        end
+        let hg: TwinProbeMeta = unwrap_or(healthy.get(i as UInt64), empty_tp)
+        let dg_opt: Option<TwinProbeMeta> = dam_map.get(hg.probe_id)
+        if !is_some(dg_opt) then
+            return Err(make_err("probe_mismatch", str_concat("probe missing from damaged twin: ", hg.probe_id)))
+        end
+        let dg: TwinProbeMeta = unwrap_or(dg_opt, empty_tp)
+        let next_ch: Int64 = cur_h + hg.useful
+        let next_cd: Int64 = cur_d + dg.useful
+        let next_iw: Int64 = in_w + 1i64
+        let close_w: Bool = next_iw == wsize || i == hn - 1i64
+        let w_def: Int64 = if close_w then nonneg_diff(next_ch, next_cd) else 0i64 end
+        let next_defs: Seq<Int64, 0, 512> = if close_w then
+            let r_d: Result<Seq<Int64, 0, 512>, Unit> = acc.window_deficits.append(w_def)
+            match r_d
+                Ok(v) -> v
+                Err(_) ->
+                    return Err(make_err("invalid_input", "window_deficits capacity exceeded"))
+                end
+            end
+        else
+            acc.window_deficits
+        end
+        let next_acc: TwinComparisonOut = TwinComparisonOut {
+            ..acc,
+            healthy_useful_count: acc.healthy_useful_count + hg.useful,
+            damaged_useful_count: acc.damaged_useful_count + dg.useful,
+            probe_lost_count: acc.probe_lost_count + (if hg.useful == 1i64 && dg.useful == 0i64 then 1i64 else 0i64 end),
+            post_damage_healthy_useful: acc.post_damage_healthy_useful + (if hg.required_post_damage then hg.useful else 0i64 end),
+            post_damage_damaged_useful: acc.post_damage_damaged_useful + (if hg.required_post_damage then dg.useful else 0i64 end),
+            pre_damage_healthy_useful: acc.pre_damage_healthy_useful + (if !hg.required_post_damage then hg.useful else 0i64 end),
+            pre_damage_damaged_useful: acc.pre_damage_damaged_useful + (if !hg.required_post_damage then dg.useful else 0i64 end),
+            window_deficits: next_defs,
+            windowed_positive_deficit: acc.windowed_positive_deficit + w_def
+        }
+        if close_w then
+            continue(i + 1i64, 0i64, 0i64, 0i64, next_acc)
+        else
+            continue(i + 1i64, next_ch, next_cd, next_iw, next_acc)
+        end
+    end
+    Ok(TwinComparisonOut {
+        ..st,
+        signed_useful_delta: st.damaged_useful_count - st.healthy_useful_count,
+        lost_service: nonneg_diff(st.healthy_useful_count, st.damaged_useful_count),
+        pre_damage_lost_service: nonneg_diff(st.pre_damage_healthy_useful, st.pre_damage_damaged_useful),
+        post_damage_lost_service: nonneg_diff(st.post_damage_healthy_useful, st.post_damage_damaged_useful),
+        pre_damage_retention_rate: pct(st.pre_damage_damaged_useful, st.pre_damage_healthy_useful),
+        post_damage_retention_rate: pct(st.post_damage_damaged_useful, st.post_damage_healthy_useful)
+    })
+end
+
+export pure fn verify_archive_headers(c: ArchiveCheckInput) -> Result<Bool, GraderError>
+    if !c.has_any_record then
+        return Err(make_err("tamper_detected", "archive contains no records"))
+    end
+    if c.has_bundle then
+        if !c.bundle_valid then
+            return Err(make_err("tamper_detected", str_concat("sealed bundle invalid: ", c.bundle_err)))
+        end
+        if c.has_answer_key && !c.answer_key_agrees_bundle then
+            return Err(make_err("tamper_detected", "answer_key disagrees with sealed bundle"))
+        end
+        if c.has_fault_schedule && !c.fault_schedule_agrees_bundle then
+            return Err(make_err("tamper_detected", "fault_schedule disagrees with sealed bundle"))
+        end
+    end
+    if c.has_answer_key || c.has_bundle then
+        if !c.answer_key_verified then
+            return Err(make_err("tamper_detected", "SealedAnswerKey commitment verification failed"))
+        end
+    else
+        if !c.pinned_answer_key_digest_empty then
+            return Err(make_err("tamper_detected", "missing SealedAnswerKey for pinned commitment"))
+        end
+    end
+    if c.has_fault_schedule || c.has_bundle then
+        if !c.fault_schedule_verified then
+            return Err(make_err("tamper_detected", "SealedFaultSchedule digest verification failed"))
+        end
+    else
+        if !c.pinned_fault_schedule_digest_empty then
+            return Err(make_err("tamper_detected", "missing SealedFaultSchedule for pinned schedule digest"))
+        end
+    end
+    if c.has_manifest then
+        if !c.manifest_verified then
+            return Err(make_err("tamper_detected", "manifest verification failed"))
+        end
+        if !c.manifest_digest_matches then
+            return Err(make_err("tamper_detected", "manifest digest mismatch"))
+        end
+    end
+    if !c.has_plan then
+        if !c.pinned_plan_digest_empty then
+            return Err(make_err("tamper_detected", "missing RunPlan for pinned plan_digest"))
+        end
+        return Ok(true)
+    end
+    if !c.plan_valid then
+        return Err(make_err("tamper_detected", "run_plan invalid"))
+    end
+    if !c.plan_digest_matches then
+        return Err(make_err("tamper_detected", "RunPlan canonical digest mismatch"))
+    end
+    if !c.pinned_manifest_digest_empty && !c.plan_manifest_matches then
+        return Err(make_err("tamper_detected", "RunPlan manifest_digest mismatch"))
+    end
+    if (c.has_answer_key || c.has_bundle) && !str_eq(c.answer_key_world_id, "") && !str_eq(c.answer_key_world_id, c.plan_world_id) then
+        return Err(make_err("tamper_detected", "answer_key world_id != run_plan world_id"))
+    end
+    if c.has_fault_schedule || c.has_bundle then
+        if !str_eq(c.fault_schedule_world_id, "") && !str_eq(c.fault_schedule_world_id, c.plan_world_id) then
+            return Err(make_err("tamper_detected", "fault_schedule world_id != run_plan world_id"))
+        end
+        if c.plan_has_fault_schedule_digest && !c.plan_fault_schedule_matches then
+            return Err(make_err("tamper_detected", "RunPlan fault_schedule_digest does not match SealedFaultSchedule"))
+        end
+    end
+    Ok(true)
+end
+
+export pure fn verify_collection_items(
+    kind: Utf8<0, 64>,
+    items: Seq<CollectionItemCheck, 0, 512>,
+    too_many: Bool,
+    expected_count: Int64,
+    require_digests: Bool
+) -> Result<Bool, GraderError>
+    if too_many then
+        return Err(make_err("tamper_detected", str_concat(kind, " collection exceeds capacity")))
+    end
+    let n: Int64 = items.len() as Int64
+    if n == 0i64 then
+        if expected_count > 0i64 then
+            return Err(make_err("tamper_detected", str_concat(kind, " digests pinned without records")))
+        end
+        return Ok(true)
+    end
+    let check_digests: Bool = require_digests || expected_count > 0i64
+    if check_digests && n != expected_count then
+        return Err(make_err("tamper_detected", str_concat(kind, " record count != digest count")))
+    end
+    let empty_item: CollectionItemCheck = CollectionItemCheck {
+        key: "",
+        valid: false,
+        valid_err: "",
+        digest_valid: false,
+        digest_err: "",
+        digest_matches_expected: false
+    }
+    let _seen: Set<Utf8<0, 256>, 512> = repeat max_iters 516 with i: Int64 = 0i64, s: Set<Utf8<0, 256>, 512> = set_new<Utf8<0, 256>, 512>()
+        if i >= n then
+            break s
+        end
+        let it: CollectionItemCheck = unwrap_or(items.get(i as UInt64), empty_item)
+        if s.has(it.key) then
+            return Err(make_err("tamper_detected", str_concat("duplicate ", str_concat(kind, str_concat(" key ", it.key)))))
+        end
+        let r_s: Result<Set<Utf8<0, 256>, 512>, Unit> = s.add(it.key)
+        let ns: Set<Utf8<0, 256>, 512> = match r_s
+            Ok(v) -> v
+            Err(_) ->
+                return Err(make_err("tamper_detected", "collection key set capacity exceeded"))
+            end
+        end
+        if !it.valid then
+            return Err(make_err("tamper_detected", str_concat(kind, str_concat(" invalid: ", it.valid_err))))
+        end
+        if check_digests then
+            if !it.digest_valid then
+                return Err(make_err("tamper_detected", str_concat(kind, str_concat(" digest failed: ", it.digest_err))))
+            end
+            if !it.digest_matches_expected then
+                return Err(make_err("tamper_detected", str_concat(kind, str_concat(" canonical digest mismatch for ", it.key))))
+            end
+        end
+        continue(i + 1i64, ns)
+    end
+    Ok(true)
+end
+
+export pure fn verify_receipt_lineage(receipts: Seq<ReceiptNode, 0, 512>, too_many: Bool) -> Result<Bool, GraderError>
+    if too_many then
+        return Err(make_err("tamper_detected", "receipt count exceeds capacity"))
+    end
+    let n: Int64 = receipts.len() as Int64
+    if n == 0i64 then
+        return Ok(true)
+    end
+    let empty_node: ReceiptNode = ReceiptNode { event_id: "", parent_event_id: "", sequence: 0i64, logical_time: 0i64 }
+    let by_id: Map<Utf8<0, 256>, ReceiptNode, 512> = repeat max_iters 516 with i: Int64 = 0i64, m: Map<Utf8<0, 256>, ReceiptNode, 512> = map_new<Utf8<0, 256>, ReceiptNode, 512>()
+        if i >= n then
+            break m
+        end
+        let r: ReceiptNode = unwrap_or(receipts.get(i as UInt64), empty_node)
+        let r_m: Result<Map<Utf8<0, 256>, ReceiptNode, 512>, Unit> = m.put(r.event_id, r)
+        let nm: Map<Utf8<0, 256>, ReceiptNode, 512> = match r_m
+            Ok(v) -> v
+            Err(_) ->
+                return Err(make_err("tamper_detected", "receipt map capacity exceeded"))
+            end
+        end
+        continue(i + 1i64, nm)
+    end
+    # Verify parent existence and monotonic sequence/logical_time first, then cycle-free chain.
+    let vis_final: Map<Utf8<0, 256>, Int64, 512> = repeat max_iters 516 with i: Int64 = 0i64, vis: Map<Utf8<0, 256>, Int64, 512> = map_new<Utf8<0, 256>, Int64, 512>()
+        if i >= n then
+            break vis
+        end
+        let start_node: ReceiptNode = unwrap_or(receipts.get(i as UInt64), empty_node)
+        let chain_res: (Map<Utf8<0, 256>, Int64, 512>, Seq<Utf8<0, 256>, 0, 512>) = repeat max_iters 516 with cur: ReceiptNode = start_node, cur_vis: Map<Utf8<0, 256>, Int64, 512> = vis, path: Seq<Utf8<0, 256>, 0, 512> = []
+            let st: Int64 = cur_vis.get(cur.event_id).unwrap_or(0i64)
+            if st == 1i64 then
+                return Err(make_err("tamper_detected", str_concat("receipt lineage cycle at ", cur.event_id)))
+            end
+            if st == 2i64 then
+                break (cur_vis, path)
+            end
+            let r_v1: Result<Map<Utf8<0, 256>, Int64, 512>, Unit> = cur_vis.put(cur.event_id, 1i64)
+            let vis1: Map<Utf8<0, 256>, Int64, 512> = match r_v1
+                Ok(v) -> v
+                Err(_) ->
+                    return Err(make_err("tamper_detected", "receipt vis map capacity exceeded"))
+                end
+            end
+            let r_p: Result<Seq<Utf8<0, 256>, 0, 512>, Unit> = path.append(cur.event_id)
+            let path1: Seq<Utf8<0, 256>, 0, 512> = match r_p
+                Ok(v) -> v
+                Err(_) ->
+                    return Err(make_err("tamper_detected", "receipt path capacity exceeded"))
+                end
+            end
+            if str_eq(cur.parent_event_id, "") then
+                break (vis1, path1)
+            end
+            let p_opt: Option<ReceiptNode> = by_id.get(cur.parent_event_id)
+            if !is_some(p_opt) then
+                return Err(make_err("tamper_detected", str_concat("receipt references missing parent: ", cur.parent_event_id)))
+            end
+            let parent: ReceiptNode = unwrap_or(p_opt, empty_node)
+            if parent.sequence > cur.sequence || parent.logical_time > cur.logical_time then
+                return Err(make_err("tamper_detected", str_concat("receipt precedes parent: ", cur.event_id)))
+            end
+            continue(parent, vis1, path1)
+        end
+        let pn: Int64 = chain_res.1.len() as Int64
+        let committed_vis: Map<Utf8<0, 256>, Int64, 512> = repeat max_iters 516 with k: Int64 = 0i64, cv: Map<Utf8<0, 256>, Int64, 512> = chain_res.0
+            if k >= pn then
+                break cv
+            end
+            let nid: Utf8<0, 256> = unwrap_or(chain_res.1.get(k as UInt64), "")
+            let r_cv: Result<Map<Utf8<0, 256>, Int64, 512>, Unit> = cv.put(nid, 2i64)
+            let ncv: Map<Utf8<0, 256>, Int64, 512> = match r_cv
+                Ok(v) -> v
+                Err(_) ->
+                    return Err(make_err("tamper_detected", "receipt vis map capacity exceeded"))
+                end
+            end
+            continue(k + 1i64, ncv)
+        end
+        continue(i + 1i64, committed_vis)
+    end
+    if vis_final.len() == 0u64 && n > 0i64 then
+        return Err(make_err("tamper_detected", "receipt verification empty state"))
+    end
+    Ok(true)
+end

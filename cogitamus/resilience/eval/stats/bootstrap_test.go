@@ -285,7 +285,8 @@ func TestEvalStatsImportBlindingAndNoGlobalMathRand(t *testing.T) {
 			if strings.Contains(p, "lab/resilience/control") || strings.Contains(p, "lab/resilience/world") {
 				t.Fatalf("%s imports forbidden package %q", entry.Name(), p)
 			}
-			if p == "github.com/WillBeebe/catena-labs/cogitamus/resilience/spec" {
+			if p == "github.com/WillBeebe/catena-labs/cogitamus/resilience/spec" ||
+				p == "github.com/WillBeebe/catena-labs/cogitamus/resilience/eval/stats/internal/statsw5" {
 				continue
 			}
 			if isTest && p == "github.com/WillBeebe/catena-labs/cogitamus/resilience/sealed" {

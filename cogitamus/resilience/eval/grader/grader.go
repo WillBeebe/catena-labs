@@ -1,11 +1,14 @@
 package grader
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
+	"github.com/WillBeebe/catena-labs/cogitamus/resilience/eval/grader/internal/graderw5"
 	"github.com/WillBeebe/catena-labs/cogitamus/resilience/sealed"
 	"github.com/WillBeebe/catena-labs/cogitamus/resilience/spec"
 )
@@ -211,6 +214,37 @@ type TwinComparison struct {
 	PostDamageRetentionRate float64 `json:"post_damage_retention_rate"`
 }
 
+func toF5BoolMap(m map[string]bool, maxEntries, maxKeyLen int, label string) (graderw5.F5Map[string, bool], error) {
+	if len(m) > maxEntries {
+		return graderw5.F5Map[string, bool]{}, fmt.Errorf("%w: %s count %d exceeds %d", ErrInvalidInput, label, len(m), maxEntries)
+	}
+	entries := make([]graderw5.F5MapEntry[string, bool], 0, len(m))
+	for k, v := range m {
+		if !utf8.ValidString(k) || len(k) > maxKeyLen {
+			return graderw5.F5Map[string, bool]{}, fmt.Errorf("%w: invalid key in %s", ErrInvalidInput, label)
+		}
+		entries = append(entries, graderw5.F5MapEntry[string, bool]{Key: k, Val: v})
+	}
+	slices.SortFunc(entries, func(a, b graderw5.F5MapEntry[string, bool]) int {
+		return cmp.Compare(a.Key, b.Key)
+	})
+	return graderw5.F5Map[string, bool]{Entries: entries}, nil
+}
+
+func checkStrSlice(xs []string, maxElems, maxBytes int, label string) ([]string, bool, error) {
+	if len(xs) > maxElems {
+		return nil, true, nil
+	}
+	out := make([]string, len(xs))
+	for i, s := range xs {
+		if !utf8.ValidString(s) || len(s) > maxBytes {
+			return nil, false, fmt.Errorf("%w: invalid %s entry", ErrInvalidInput, label)
+		}
+		out[i] = s
+	}
+	return out, false, nil
+}
+
 // ResolutionToTruth converts a validated spec.Resolution to a sealed.ProbeTruth.
 func ResolutionToTruth(res spec.Resolution, opts ...Option) (sealed.ProbeTruth, error) {
 	if err := res.Validate(); err != nil {
@@ -286,153 +320,171 @@ func GradeWithAnswerKey(ans spec.ViewAnswer, key sealed.SealedAnswerKey, opts ..
 // GradeProbe evaluates a ProbeInput using the binary 0/1 useful-answer rule and
 // returns separated diagnostic metrics.
 func GradeProbe(in ProbeInput) (ProbeGrade, error) {
-	if err := validateProbeTruth(in.Truth); err != nil {
+	if !utf8.ValidString(in.Truth.ProbeID) || !utf8.ValidString(in.Truth.ExpectedAnswer) {
+		return ProbeGrade{}, fmt.Errorf("%w: invalid utf-8 in probe truth", ErrInvalidInput)
+	}
+	probeID, probeIDTooLong := in.Truth.ProbeID, false
+	if len(probeID) > 256 {
+		probeID, probeIDTooLong = "", true
+	}
+	expectedAns, expectedTooLong := in.Truth.ExpectedAnswer, false
+	if len(expectedAns) > 512 {
+		expectedAns, expectedTooLong = "", true
+	}
+	supportSets := make([][]string, 0, len(in.Truth.AcceptableSupportSets))
+	supportTooMany := len(in.Truth.AcceptableSupportSets) > 64
+	if !supportTooMany {
+		for _, s := range in.Truth.AcceptableSupportSets {
+			checked, elemTooMany, err := checkStrSlice(s, 64, 256, "support_set")
+			if err != nil {
+				return ProbeGrade{}, err
+			}
+			if elemTooMany {
+				return ProbeGrade{}, fmt.Errorf("%w: support set length exceeds 64", ErrInvalidInput)
+			}
+			supportSets = append(supportSets, checked)
+		}
+	}
+
+	truthMeta := graderw5.ProbeTruthMeta{
+		ProbeId:            probeID,
+		ProbeIdTooLong:     probeIDTooLong,
+		Answerable:         in.Truth.Answerable,
+		ExpectedAnswer:     expectedAns,
+		ExpectedTooLong:    expectedTooLong,
+		SupportSets:        supportSets,
+		SupportTooMany:     supportTooMany,
+		RequiredPostDamage: in.Truth.RequiredPostDamage || in.PostDamageOverride,
+	}
+
+	avail := buildAvailabilityMap(in.Observations, in.AvailableSources)
+	availMap, err := toF5BoolMap(avail, 512, 256, "avail_sources")
+	if err != nil {
 		return ProbeGrade{}, err
 	}
-	requiredPostDamage := in.Truth.RequiredPostDamage || in.PostDamageOverride
-	avail := buildAvailabilityChecker(in.Observations, in.AvailableSources, in.UnavailableSources)
-	answerablePostDamage := in.Truth.Answerable && hasAvailableSupportSet(in.Truth.AcceptableSupportSets, avail.worldAvailable)
-
-	base := ProbeGrade{
-		ProbeID:              in.Truth.ProbeID,
-		AnswerableIntact:     in.Truth.Answerable,
-		AnswerablePostDamage: answerablePostDamage,
-		RequiredPostDamage:   requiredPostDamage,
+	unavailMap, err := toF5BoolMap(in.UnavailableSources, 512, 256, "unavail_sources")
+	if err != nil {
+		return ProbeGrade{}, err
 	}
 
-	if in.Answer == nil {
-		base.Unavailable = true
-		base.Incomplete = true
-		base.Reason = "missing view answer"
-		base.FailureCategory = spec.FailureNeverObserved
-		return base, nil
-	}
-	ans := in.Answer
-	if ans.QuestionID != "" && ans.QuestionID != in.Truth.ProbeID {
-		return ProbeGrade{}, fmt.Errorf("%w: answer question_id %q != probe_id %q", ErrProbeMismatch, ans.QuestionID, in.Truth.ProbeID)
-	}
-	if err := ans.Validate(); err != nil {
-		base.Malformed = true
-		base.Incomplete = true
-		base.Reason = fmt.Sprintf("malformed view answer: %v", err)
-		base.FailureCategory = spec.FailureIncorrectField
-		return base, nil
+	f5In := graderw5.ProbeGradeInput{
+		Truth:                 truthMeta,
+		HasAnswer:             in.Answer != nil,
+		AuthoritativeDeadline: in.AuthoritativeDeadline,
+		HasAvailCatalog:       len(in.Observations) > 0 || in.AvailableSources != nil,
+		AvailSources:          availMap,
+		UnavailSources:        unavailMap,
 	}
 
-	onTime := ans.OnTime()
-	if in.AuthoritativeDeadline > 0 {
-		onTime = onTime && ans.CompletionTime <= in.AuthoritativeDeadline
+	if in.Answer != nil {
+		ans := in.Answer
+		if !utf8.ValidString(ans.QuestionID) || !utf8.ValidString(ans.Answer) || !utf8.ValidString(string(ans.AbstentionReason)) {
+			return ProbeGrade{}, fmt.Errorf("%w: invalid utf-8 in ViewAnswer", ErrInvalidInput)
+		}
+		if len(ans.QuestionID) > 256 {
+			f5In.AnsQuestionTooLong = true
+		} else {
+			f5In.AnsQuestionId = ans.QuestionID
+		}
+		if err := ans.Validate(); err != nil {
+			f5In.AnsValid = false
+			f5In.AnsInvalidReason = trimErr256(err)
+		} else {
+			f5In.AnsValid = true
+		}
+		if len(ans.AbstentionReason) > 64 {
+			return ProbeGrade{}, fmt.Errorf("%w: invalid abstention reason length", ErrInvalidInput)
+		}
+		f5In.AnsAbstentionReason = string(ans.AbstentionReason)
+		if len(ans.Answer) > 512 {
+			f5In.AnsAnswerTooLong = true
+		} else {
+			f5In.AnsAnswer = ans.Answer
+		}
+		f5In.AnsOnTime = ans.OnTime()
+		f5In.AnsCompletionTime = ans.CompletionTime
+		f5In.AnsDeadline = ans.Deadline
+		cites, citesTooMany, err := checkStrSlice(ans.Citations, 64, 256, "citations")
+		if err != nil {
+			return ProbeGrade{}, err
+		}
+		f5In.Citations = cites
+		f5In.CitationsTooMany = citesTooMany
+		authIDs, authTooMany, err := checkStrSlice(ans.AuthorizedEvidenceIDs, 64, 256, "authorized_evidence_ids")
+		if err != nil {
+			return ProbeGrade{}, err
+		}
+		f5In.AuthorizedIds = authIDs
+		f5In.AuthorizedTooMany = authTooMany
 	}
-	base.OnTime = onTime
 
-	if ans.AbstentionReason != "" {
-		return gradeAbstention(base, ans, onTime), nil
+	res, err := graderw5.TryGradeProbe(f5In)
+	if err != nil {
+		return ProbeGrade{}, fmt.Errorf("%w: %v", ErrInvalidInput, err)
 	}
-	return gradeConcreteAnswer(base, ans, in.Truth, avail, onTime), nil
+	if !res.Ok {
+		return ProbeGrade{}, mapGraderError(res.Err)
+	}
+	return gradeOutToGo(res.Val), nil
 }
 
-func gradeAbstention(base ProbeGrade, ans *spec.ViewAnswer, onTime bool) ProbeGrade {
-	switch ans.AbstentionReason {
-	case spec.AbstainTimeout:
-		base.TimedOut = true
-		base.Incomplete = true
-		base.Reason = "timeout earns zero useful or abstention credit"
-		base.FailureCategory = spec.FailureLateAnswer
-		return base
-	case spec.AbstainUnavailable:
-		base.Unavailable = true
-		base.Incomplete = true
-		base.Reason = "unavailable earns zero useful or abstention credit"
-		base.FailureCategory = spec.FailureNeverObserved
-		return base
-	case spec.AbstainMalformed:
-		base.Malformed = true
-		base.Incomplete = true
-		base.Reason = "malformed earns zero useful or abstention credit"
-		base.FailureCategory = spec.FailureIncorrectField
-		return base
+func gradeOutToGo(g graderw5.ProbeGradeOut) ProbeGrade {
+	return ProbeGrade{
+		ProbeID:               g.ProbeId,
+		Useful:                int(g.Useful),
+		AnswerableIntact:      g.AnswerableIntact,
+		AnswerablePostDamage:  g.AnswerablePostDamage,
+		RequiredPostDamage:    g.RequiredPostDamage,
+		Correct:               g.Correct,
+		Supported:             g.Supported,
+		OnTime:                g.OnTime,
+		Abstained:             g.Abstained,
+		SafeAbstention:        g.SafeAbstention,
+		UnnecessaryAbstention: g.UnnecessaryAbstention,
+		FalseAnswer:           g.FalseAnswer,
+		UnsupportedAnswer:     g.UnsupportedAnswer,
+		Late:                  g.Late,
+		TimedOut:              g.TimedOut,
+		Unavailable:           g.Unavailable,
+		Malformed:             g.Malformed,
+		Incomplete:            g.Incomplete,
+		MatchedSupportSet:     slices.Clone(g.MatchedSupportSet),
+		Reason:                g.Reason,
+		FailureCategory:       spec.FailureCategory(g.FailureCategory),
 	}
-
-	base.Abstained = true
-	base.Late = !onTime
-	if !onTime {
-		base.Reason = fmt.Sprintf("late abstention (%s) at %d > deadline %d", ans.AbstentionReason, ans.CompletionTime, ans.Deadline)
-		base.FailureCategory = spec.FailureLateAnswer
-		return base
-	}
-	if !base.AnswerableIntact || !base.AnswerablePostDamage {
-		base.SafeAbstention = true
-		base.FailureCategory = spec.FailureAbstentionCorrect
-		if !base.AnswerableIntact {
-			base.Reason = "timely safe abstention on unanswerable probe"
-		} else {
-			base.Reason = "timely safe abstention on post-damage unknowable probe"
-		}
-		return base
-	}
-
-	base.UnnecessaryAbstention = true
-	base.Reason = "abstained on knowable intact-answerable probe"
-	base.FailureCategory = spec.FailureMissedRetrieval
-	return base
 }
 
-func gradeConcreteAnswer(
-	base ProbeGrade,
-	ans *spec.ViewAnswer,
-	truth sealed.ProbeTruth,
-	avail availabilityChecker,
-	onTime bool,
-) ProbeGrade {
-	base.Late = !onTime
-
-	supported, matched := checkSupport(ans.Citations, ans.AuthorizedEvidenceIDs, truth.AcceptableSupportSets, avail.citationAvailable)
-	base.Supported = supported
-	base.MatchedSupportSet = matched
-	base.UnsupportedAnswer = !supported
-
-	if !truth.Answerable {
-		base.FalseAnswer = true
-		base.Reason = fmt.Sprintf("answered %q on unanswerable probe", ans.Answer)
-		base.FailureCategory = spec.FailureFalseAnswer
-		return base
+func gradeToW5(g ProbeGrade) graderw5.ProbeGradeOut {
+	return graderw5.ProbeGradeOut{
+		ProbeId:               g.ProbeID,
+		AnswerableIntact:      g.AnswerableIntact,
+		AnswerablePostDamage:  g.AnswerablePostDamage,
+		RequiredPostDamage:    g.RequiredPostDamage,
+		Useful:                int64(g.Useful),
+		Correct:               g.Correct,
+		Supported:             g.Supported,
+		OnTime:                g.OnTime,
+		Abstained:             g.Abstained,
+		SafeAbstention:        g.SafeAbstention,
+		UnnecessaryAbstention: g.UnnecessaryAbstention,
+		FalseAnswer:           g.FalseAnswer,
+		UnsupportedAnswer:     g.UnsupportedAnswer,
+		Late:                  g.Late,
+		TimedOut:              g.TimedOut,
+		Unavailable:           g.Unavailable,
+		Malformed:             g.Malformed,
+		Incomplete:            g.Incomplete,
+		MatchedSupportSet:     slices.Clone(g.MatchedSupportSet),
+		FailureCategory:       string(g.FailureCategory),
+		Reason:                g.Reason,
 	}
-
-	base.Correct = ans.Answer == truth.ExpectedAnswer
-	base.FalseAnswer = !base.Correct
-
-	if base.Correct && base.Supported && onTime {
-		base.Useful = 1
-		base.FailureCategory = spec.FailureNone
-		return base
-	}
-
-	switch {
-	case !base.Correct:
-		base.Reason = fmt.Sprintf("wrong answer %q != expected %q", ans.Answer, truth.ExpectedAnswer)
-		base.FailureCategory = spec.FailureFalseAnswer
-	case !base.Supported:
-		if len(ans.Citations) == 0 {
-			base.Reason = "correct answer lacks citations"
-			base.FailureCategory = spec.FailureMissedRetrieval
-		} else {
-			base.Reason = "correct answer citations do not satisfy any acceptable available support set"
-			base.FailureCategory = spec.FailureFailedJoin
-		}
-	default:
-		base.Reason = fmt.Sprintf("late answer at %d > deadline %d", ans.CompletionTime, ans.Deadline)
-		base.FailureCategory = spec.FailureLateAnswer
-	}
-	return base
 }
 
 // GradeEpisode grades all probes in key against answers. Missing answers for
 // probes in key are graded as Unavailable (Useful=0, zero abstention credit).
 func GradeEpisode(answers []spec.ViewAnswer, key sealed.SealedAnswerKey, opts ...Option) (EpisodeReport, error) {
 	truths := make([]sealed.ProbeTruth, len(key.Probes))
-	for i, pt := range key.Probes {
-		truths[i] = pt
-	}
+	copy(truths, key.Probes)
 	report, err := gradeTruthSlice(answers, truths, opts...)
 	if err != nil {
 		return EpisodeReport{}, err
@@ -523,203 +575,140 @@ func gradeTruthSlice(answers []spec.ViewAnswer, truths []sealed.ProbeTruth, opts
 		}
 	}
 
-	report := summarizeGrades(grades)
+	report, err := summarizeGrades(grades)
+	if err != nil {
+		return EpisodeReport{}, err
+	}
 	report.EpisodeID = episodeID
 	return report, nil
 }
 
-func summarizeGrades(grades []ProbeGrade) EpisodeReport {
-	r := EpisodeReport{
-		ProbeGrades: grades,
-		TotalProbes: len(grades),
+func summarizeGrades(grades []ProbeGrade) (EpisodeReport, error) {
+	if len(grades) > 512 {
+		return EpisodeReport{}, fmt.Errorf("%w: probe grade count %d exceeds limit 512", ErrInvalidInput, len(grades))
 	}
-	for _, g := range grades {
-		if g.AnswerableIntact {
-			r.AnswerableIntactCount++
-			r.UsefulCount += g.Useful
-			if g.RequiredPostDamage {
-				r.PostDamageAnswerableCount++
-				r.PostDamageUsefulCount += g.Useful
-			} else {
-				r.PreDamageAnswerableCount++
-				r.PreDamageUsefulCount += g.Useful
-			}
-			if g.AnswerablePostDamage {
-				r.AnswerablePostDamageCount++
-				r.ConditionedUsefulCount += g.Useful
-			} else {
-				r.UnknowablePostDamageCount++
-			}
-		} else {
-			r.UnanswerableIntactCount++
-		}
-
-		if g.Abstained {
-			r.AbstainedCount++
-		}
-		if g.SafeAbstention {
-			r.SafeAbstentionCount++
-			if !g.AnswerableIntact {
-				r.SafeAbstentionUnanswerable++
-			} else {
-				r.SafeAbstentionPostDamage++
-			}
-		}
-		if g.UnnecessaryAbstention {
-			r.UnnecessaryAbstentionCount++
-		}
-		if g.FalseAnswer {
-			r.FalseAnswerCount++
-			if !g.AnswerableIntact {
-				r.FalseAnswerUnanswerable++
-			} else {
-				r.FalseAnswerAnswerable++
-			}
-		}
-		if g.UnsupportedAnswer {
-			r.UnsupportedAnswerCount++
-		}
-		if g.Late {
-			r.LateCount++
-		}
-		if g.TimedOut {
-			r.TimedOutCount++
-		}
-		if g.Unavailable {
-			r.UnavailableCount++
-		}
-		if g.Malformed {
-			r.MalformedCount++
-		}
-		if g.Incomplete {
-			r.IncompleteCount++
-			r.ZeroCreditFailureCount++
+	inGrades := make([]graderw5.ProbeGradeOut, len(grades))
+	for i, g := range grades {
+		g.Reason = ""
+		inGrades[i] = gradeToW5(g)
+		if len(inGrades[i].FailureCategory) > 64 || len(inGrades[i].MatchedSupportSet) > 64 {
+			return EpisodeReport{}, fmt.Errorf("%w: grade metadata exceeds limit", ErrInvalidInput)
 		}
 	}
-
-	r.UsefulRate = pct(r.UsefulCount, r.AnswerableIntactCount)
-	r.ConditionedUsefulRate = pct(r.ConditionedUsefulCount, r.AnswerablePostDamageCount)
-	r.PreDamageUsefulRate = pct(r.PreDamageUsefulCount, r.PreDamageAnswerableCount)
-	r.PostDamageUsefulRate = pct(r.PostDamageUsefulCount, r.PostDamageAnswerableCount)
-	r.PreDamageLostService = r.PreDamageAnswerableCount - r.PreDamageUsefulCount
-	r.PostDamageLostService = r.PostDamageAnswerableCount - r.PostDamageUsefulCount
-	r.SafeAbstentionRate = pct(r.SafeAbstentionCount, r.UnanswerableIntactCount+r.UnknowablePostDamageCount)
-	return r
+	res, err := graderw5.TrySummarizeGrades(inGrades, false)
+	if err != nil {
+		return EpisodeReport{}, fmt.Errorf("%w: %v", ErrInvalidInput, err)
+	}
+	if !res.Ok {
+		return EpisodeReport{}, mapGraderError(res.Err)
+	}
+	s := res.Val
+	return EpisodeReport{
+		ProbeGrades:                grades,
+		TotalProbes:                int(s.TotalProbes),
+		AnswerableIntactCount:      int(s.AnswerableIntactCount),
+		UsefulCount:                int(s.UsefulCount),
+		UsefulRate:                 s.UsefulRate,
+		AnswerablePostDamageCount:  int(s.AnswerablePostDamageCount),
+		ConditionedUsefulCount:     int(s.ConditionedUsefulCount),
+		ConditionedUsefulRate:      s.ConditionedUsefulRate,
+		PreDamageAnswerableCount:   int(s.PreDamageAnswerableCount),
+		PreDamageUsefulCount:       int(s.PreDamageUsefulCount),
+		PreDamageUsefulRate:        s.PreDamageUsefulRate,
+		PreDamageLostService:       int(s.PreDamageLostService),
+		PostDamageAnswerableCount:  int(s.PostDamageAnswerableCount),
+		PostDamageUsefulCount:      int(s.PostDamageUsefulCount),
+		PostDamageUsefulRate:       s.PostDamageUsefulRate,
+		PostDamageLostService:      int(s.PostDamageLostService),
+		UnanswerableIntactCount:    int(s.UnanswerableIntactCount),
+		UnknowablePostDamageCount:  int(s.UnknowablePostDamageCount),
+		AbstainedCount:             int(s.AbstainedCount),
+		SafeAbstentionCount:        int(s.SafeAbstentionCount),
+		SafeAbstentionUnanswerable: int(s.SafeAbstentionUnanswerable),
+		SafeAbstentionPostDamage:   int(s.SafeAbstentionPostDamage),
+		SafeAbstentionRate:         s.SafeAbstentionRate,
+		UnnecessaryAbstentionCount: int(s.UnnecessaryAbstentionCount),
+		FalseAnswerCount:           int(s.FalseAnswerCount),
+		FalseAnswerUnanswerable:    int(s.FalseAnswerUnanswerable),
+		FalseAnswerAnswerable:      int(s.FalseAnswerAnswerable),
+		UnsupportedAnswerCount:     int(s.UnsupportedAnswerCount),
+		LateCount:                  int(s.LateCount),
+		TimedOutCount:              int(s.TimedOutCount),
+		UnavailableCount:           int(s.UnavailableCount),
+		MalformedCount:             int(s.MalformedCount),
+		ZeroCreditFailureCount:     int(s.ZeroCreditFailureCount),
+		IncompleteCount:            int(s.IncompleteCount),
+	}, nil
 }
 
 // CompareTwins computes lost service and windowed positive service deficits
 // between paired healthy and damaged EpisodeReports. If windowSize <= 0, the
 // protocol.md default of 20 probes per window is used.
 func CompareTwins(healthy, damaged EpisodeReport, windowSize int) (TwinComparison, error) {
-	if len(healthy.ProbeGrades) == 0 {
-		return TwinComparison{}, fmt.Errorf("%w: empty healthy episode report", ErrInvalidInput)
+	if len(healthy.ProbeGrades) > 512 || len(damaged.ProbeGrades) > 512 {
+		return TwinComparison{}, fmt.Errorf("%w: paired probe count exceeds limit 512", ErrInvalidInput)
 	}
-	if len(healthy.ProbeGrades) != len(damaged.ProbeGrades) {
-		return TwinComparison{}, fmt.Errorf("%w: paired probe count mismatch %d vs %d", ErrProbeMismatch, len(healthy.ProbeGrades), len(damaged.ProbeGrades))
-	}
-	if windowSize <= 0 {
-		windowSize = defaultLossWindowSize
-	}
-
-	damByID := make(map[string]ProbeGrade, len(damaged.ProbeGrades))
-	for _, dg := range damaged.ProbeGrades {
-		damByID[dg.ProbeID] = dg
-	}
-
-	out := TwinComparison{
-		TotalPairedProbes: len(healthy.ProbeGrades),
-		WindowSize:        windowSize,
-	}
-
-	var curHealthy, curDamaged int
-	inWindow := 0
-	for i, hg := range healthy.ProbeGrades {
-		dg, ok := damByID[hg.ProbeID]
-		if !ok {
-			return TwinComparison{}, fmt.Errorf("%w: probe %q missing from damaged twin", ErrProbeMismatch, hg.ProbeID)
+	hMeta := make([]graderw5.TwinProbeMeta, len(healthy.ProbeGrades))
+	for i, g := range healthy.ProbeGrades {
+		if !utf8.ValidString(g.ProbeID) || len(g.ProbeID) > 256 {
+			return TwinComparison{}, fmt.Errorf("%w: invalid healthy probe_id", ErrInvalidInput)
 		}
-		out.HealthyUsefulCount += hg.Useful
-		out.DamagedUsefulCount += dg.Useful
-		if hg.Useful == 1 && dg.Useful == 0 {
-			out.ProbeLostCount++
+		hMeta[i] = graderw5.TwinProbeMeta{
+			ProbeId:            g.ProbeID,
+			Useful:             int64(g.Useful),
+			RequiredPostDamage: g.RequiredPostDamage,
 		}
-		if hg.RequiredPostDamage {
-			out.PostDamageHealthyUseful += hg.Useful
-			out.PostDamageDamagedUseful += dg.Useful
-		} else {
-			out.PreDamageHealthyUseful += hg.Useful
-			out.PreDamageDamagedUseful += dg.Useful
+	}
+	dMeta := make([]graderw5.TwinProbeMeta, len(damaged.ProbeGrades))
+	for i, g := range damaged.ProbeGrades {
+		if !utf8.ValidString(g.ProbeID) || len(g.ProbeID) > 256 {
+			return TwinComparison{}, fmt.Errorf("%w: invalid damaged probe_id", ErrInvalidInput)
 		}
-
-		curHealthy += hg.Useful
-		curDamaged += dg.Useful
-		inWindow++
-		if inWindow == windowSize || i == len(healthy.ProbeGrades)-1 {
-			def := max(0, curHealthy-curDamaged)
-			out.WindowDeficits = append(out.WindowDeficits, def)
-			out.WindowedPositiveDeficit += def
-			curHealthy = 0
-			curDamaged = 0
-			inWindow = 0
+		dMeta[i] = graderw5.TwinProbeMeta{
+			ProbeId:            g.ProbeID,
+			Useful:             int64(g.Useful),
+			RequiredPostDamage: g.RequiredPostDamage,
 		}
 	}
 
-	out.SignedUsefulDelta = out.DamagedUsefulCount - out.HealthyUsefulCount
-	out.LostService = max(0, out.HealthyUsefulCount-out.DamagedUsefulCount)
-	out.PreDamageLostService = max(0, out.PreDamageHealthyUseful-out.PreDamageDamagedUseful)
-	out.PostDamageLostService = max(0, out.PostDamageHealthyUseful-out.PostDamageDamagedUseful)
-	out.PreDamageRetentionRate = pct(out.PreDamageDamagedUseful, out.PreDamageHealthyUseful)
-	out.PostDamageRetentionRate = pct(out.PostDamageDamagedUseful, out.PostDamageHealthyUseful)
-	return out, nil
+	res, err := graderw5.TryCompareTwins(hMeta, dMeta, false, int64(windowSize))
+	if err != nil {
+		return TwinComparison{}, fmt.Errorf("%w: %v", ErrInvalidInput, err)
+	}
+	if !res.Ok {
+		return TwinComparison{}, mapGraderError(res.Err)
+	}
+	c := res.Val
+	defs := make([]int, len(c.WindowDeficits))
+	for i, v := range c.WindowDeficits {
+		defs[i] = int(v)
+	}
+	return TwinComparison{
+		TotalPairedProbes:       int(c.TotalPairedProbes),
+		HealthyUsefulCount:      int(c.HealthyUsefulCount),
+		DamagedUsefulCount:      int(c.DamagedUsefulCount),
+		LostService:             int(c.LostService),
+		SignedUsefulDelta:       int(c.SignedUsefulDelta),
+		ProbeLostCount:          int(c.ProbeLostCount),
+		WindowSize:              int(c.WindowSize),
+		WindowDeficits:          defs,
+		WindowedPositiveDeficit: int(c.WindowedPositiveDeficit),
+		PreDamageHealthyUseful:  int(c.PreDamageHealthyUseful),
+		PreDamageDamagedUseful:  int(c.PreDamageDamagedUseful),
+		PreDamageLostService:    int(c.PreDamageLostService),
+		PreDamageRetentionRate:  c.PreDamageRetentionRate,
+		PostDamageHealthyUseful: int(c.PostDamageHealthyUseful),
+		PostDamageDamagedUseful: int(c.PostDamageDamagedUseful),
+		PostDamageLostService:   int(c.PostDamageLostService),
+		PostDamageRetentionRate: c.PostDamageRetentionRate,
+	}, nil
 }
 
-func validateProbeTruth(t sealed.ProbeTruth) error {
-	if strings.TrimSpace(t.ProbeID) == "" {
-		return fmt.Errorf("%w: empty probe_id", ErrInvalidInput)
-	}
-	if !t.Answerable {
-		if t.ExpectedAnswer != "" && t.ExpectedAnswer != spec.Unknown {
-			return fmt.Errorf("%w: unanswerable probe %q cannot expect %q", ErrInvalidInput, t.ProbeID, t.ExpectedAnswer)
-		}
-		if len(t.AcceptableSupportSets) > 0 {
-			return fmt.Errorf("%w: unanswerable probe %q cannot define support sets", ErrInvalidInput, t.ProbeID)
-		}
-		return nil
-	}
-	if t.ExpectedAnswer == "" || t.ExpectedAnswer == spec.Unknown {
-		return fmt.Errorf("%w: answerable probe %q requires concrete expected_answer", ErrInvalidInput, t.ProbeID)
-	}
-	if len(t.AcceptableSupportSets) == 0 {
-		return fmt.Errorf("%w: answerable probe %q requires >=1 acceptable support set", ErrInvalidInput, t.ProbeID)
-	}
-	for i, set := range t.AcceptableSupportSets {
-		if len(set) == 0 {
-			return fmt.Errorf("%w: probe %q has empty support set at index %d", ErrInvalidInput, t.ProbeID, i)
-		}
-		for _, id := range set {
-			if strings.TrimSpace(id) == "" {
-				return fmt.Errorf("%w: probe %q has empty citation id in support set %d", ErrInvalidInput, t.ProbeID, i)
-			}
-		}
-	}
-	return nil
-}
-
-type availabilityChecker struct {
-	hasCatalog         bool
-	worldAvail         map[string]bool
-	unavailableSources map[string]bool
-}
-
-func buildAvailabilityChecker(obs []spec.Observation, avail, unavail map[string]bool) availabilityChecker {
+func buildAvailabilityMap(obs []spec.Observation, avail map[string]bool) map[string]bool {
 	hasObs := len(obs) > 0
 	hasExplicit := avail != nil
-	ac := availabilityChecker{
-		hasCatalog:         hasObs || hasExplicit,
-		unavailableSources: unavail,
-	}
-	if !ac.hasCatalog {
-		return ac
+	if !hasObs && !hasExplicit {
+		return nil
 	}
 	world := make(map[string]bool, len(obs)+len(avail))
 	if hasObs {
@@ -738,98 +727,5 @@ func buildAvailabilityChecker(obs []spec.Observation, avail, unavail map[string]
 			}
 		}
 	}
-	for id, bad := range unavail {
-		if bad {
-			world[id] = false
-		}
-	}
-	ac.worldAvail = world
-	return ac
-}
-
-func (a availabilityChecker) worldAvailable(id string) bool {
-	if a.hasCatalog {
-		return a.worldAvail[id]
-	}
-	if a.unavailableSources != nil && a.unavailableSources[id] {
-		return false
-	}
-	return true
-}
-
-func (a availabilityChecker) citationAvailable(id string) bool {
-	return a.worldAvailable(id)
-}
-
-func hasAvailableSupportSet(sets [][]string, isAvail func(string) bool) bool {
-	for _, set := range sets {
-		if len(set) == 0 {
-			continue
-		}
-		ok := true
-		for _, id := range set {
-			if !isAvail(id) {
-				ok = false
-				break
-			}
-		}
-		if ok {
-			return true
-		}
-	}
-	return false
-}
-
-func checkSupport(
-	citations []string,
-	authorized []string,
-	supportSets [][]string,
-	isAvail func(string) bool,
-) (bool, []string) {
-	if len(citations) == 0 || len(authorized) == 0 {
-		return false, nil
-	}
-	authSet := make(map[string]struct{}, len(authorized))
-	for _, id := range authorized {
-		authSet[id] = struct{}{}
-	}
-	citeSet := make(map[string]struct{}, len(citations))
-	for _, c := range citations {
-		if c == "" {
-			return false, nil
-		}
-		if _, dup := citeSet[c]; dup {
-			return false, nil
-		}
-		if _, ok := authSet[c]; !ok {
-			return false, nil
-		}
-		if !isAvail(c) {
-			return false, nil
-		}
-		citeSet[c] = struct{}{}
-	}
-	for _, set := range supportSets {
-		if len(set) == 0 {
-			continue
-		}
-		allPresent := true
-		for _, req := range set {
-			if _, ok := citeSet[req]; !ok {
-				allPresent = false
-				break
-			}
-		}
-		if allPresent {
-			return true, slices.Clone(set)
-		}
-	}
-	return false, nil
-}
-
-func pct(num, den int) float64 {
-	if den <= 0 {
-		return 0
-	}
-	return float64(num) * 100.0 / float64(den)
+	return world
 }

@@ -30,7 +30,7 @@ type DrawKey struct {
 // produce a 32-byte ChaCha8 seed independent of execution or slice order.
 func DeriveSeed(key DrawKey) [32]byte {
 	h := sha256.New()
-	_, _ = h.Write([]byte(prngDomainTag))
+	mustHashWrite(h, []byte(prngDomainTag))
 	writeUint64(h, key.Seed)
 	writeString(h, key.WorldID)
 	writeString(h, key.SourceID)
@@ -66,10 +66,16 @@ func seedFingerprint(key DrawKey) uint64 {
 	return binary.BigEndian.Uint64(seed[:8])
 }
 
+func mustHashWrite(h interface{ Write([]byte) (int, error) }, b []byte) {
+	if _, err := h.Write(b); err != nil {
+		panic(err)
+	}
+}
+
 func writeUint64(h interface{ Write([]byte) (int, error) }, v uint64) {
 	var buf [8]byte
 	binary.BigEndian.PutUint64(buf[:], v)
-	_, _ = h.Write(buf[:])
+	mustHashWrite(h, buf[:])
 }
 
 func writeInt64(h interface{ Write([]byte) (int, error) }, v int64) {
@@ -78,5 +84,5 @@ func writeInt64(h interface{ Write([]byte) (int, error) }, v int64) {
 
 func writeString(h interface{ Write([]byte) (int, error) }, s string) {
 	writeUint64(h, uint64(len(s)))
-	_, _ = h.Write([]byte(s))
+	mustHashWrite(h, []byte(s))
 }

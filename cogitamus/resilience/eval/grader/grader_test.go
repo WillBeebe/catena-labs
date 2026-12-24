@@ -1208,8 +1208,9 @@ func TestImportBlindingAndNoGlobalMathRand(t *testing.T) {
 	}
 	fset := token.NewFileSet()
 	const (
-		specImport   = "github.com/WillBeebe/catena-labs/cogitamus/resilience/spec"
-		sealedImport = "github.com/WillBeebe/catena-labs/cogitamus/resilience/sealed"
+		specImport     = "github.com/WillBeebe/catena-labs/cogitamus/resilience/spec"
+		sealedImport   = "github.com/WillBeebe/catena-labs/cogitamus/resilience/sealed"
+		graderW5Import = "github.com/WillBeebe/catena-labs/cogitamus/resilience/eval/grader/internal/graderw5"
 	)
 	for _, entry := range entries {
 		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".go") {
@@ -1230,7 +1231,7 @@ func TestImportBlindingAndNoGlobalMathRand(t *testing.T) {
 			if strings.Contains(p, "/control") {
 				t.Fatalf("forbidden control import %q in %s", p, entry.Name())
 			}
-			if p == specImport || p == sealedImport {
+			if p == specImport || p == sealedImport || p == graderW5Import {
 				continue
 			}
 			firstSeg, _, _ := strings.Cut(p, "/")

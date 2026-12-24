@@ -4,10 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"math"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
+	"github.com/WillBeebe/catena-labs/cogitamus/resilience/eval/faults/internal/faultsw5"
 	"github.com/WillBeebe/catena-labs/cogitamus/resilience/sealed"
 	"github.com/WillBeebe/catena-labs/cogitamus/resilience/spec"
 )
@@ -34,14 +35,6 @@ var (
 	// ErrScheduleMismatch indicates a failed schedule commitment verification.
 	ErrScheduleMismatch = errors.New("faults: schedule commitment mismatch")
 )
-
-var canonicalEstimateFields = [5]spec.EstimateField{
-	spec.FieldObject,
-	spec.FieldColor,
-	spec.FieldHorizontal,
-	spec.FieldVertical,
-	spec.FieldAction,
-}
 
 // Config configures one deterministic fault and noise injection pass.
 type Config struct {
@@ -74,117 +67,124 @@ func ConfigFromRunPlan(plan spec.RunPlan, regime spec.NoiseRegime, offlineSlots 
 }
 
 type normalizedConfig struct {
-	scheduleID      string
-	worldID         string
-	contractVersion string
-	salt            string
-	seed            uint64
-	regime          spec.NoiseRegime
-	rate            float64
-	offlineSlots    []spec.SlotID
-	outageMask      uint8
-	startTurn       int
-	endTurn         int
-	targetFields    []spec.EstimateField
+	scheduleID          string
+	worldID             string
+	contractVersion     string
+	salt                string
+	seed                uint64
+	regime              spec.NoiseRegime
+	rate                float64
+	offlineSlots        []spec.SlotID
+	outageMask          uint8
+	startTurn           int
+	endTurn             int
+	targetFields        []spec.EstimateField
+	scheduleRegimeLabel string
+}
+
+func boundedIDArg(s string, maxBytes int, label string) (string, bool, error) {
+	if !utf8.ValidString(s) {
+		return "", false, fmt.Errorf("%w: %s invalid utf-8", ErrInvalidConfig, label)
+	}
+	if len(s) > maxBytes {
+		return "", true, nil
+	}
+	return s, false, nil
+}
+
+func toFieldStrings(fields []spec.EstimateField) ([]string, bool, error) {
+	if len(fields) > 64 {
+		return nil, true, nil
+	}
+	out := make([]string, len(fields))
+	for i, f := range fields {
+		s := string(f)
+		if !utf8.ValidString(s) {
+			return nil, false, fmt.Errorf("%w: invalid utf-8 target field", ErrInvalidConfig)
+		}
+		if len(s) > 64 {
+			return nil, false, fmt.Errorf("%w: invalid target field %q", ErrInvalidConfig, f)
+		}
+		out[i] = s
+	}
+	return out, false, nil
 }
 
 func normalizeConfig(cfg Config) (normalizedConfig, error) {
-	if !spec.IsValidID(cfg.WorldID) {
-		return normalizedConfig{}, fmt.Errorf("%w: invalid world_id %q", ErrInvalidConfig, cfg.WorldID)
+	schedID, schedTooLong, err := boundedIDArg(cfg.ScheduleID, 512, "schedule_id")
+	if err != nil {
+		return normalizedConfig{}, err
 	}
-	if !cfg.Regime.Valid() {
+	worldID, widTooLong, err := boundedIDArg(cfg.WorldID, 512, "world_id")
+	if err != nil {
+		return normalizedConfig{}, err
+	}
+	contractVer, cvTooLong, err := boundedIDArg(cfg.ContractVersion, 512, "contract_version")
+	if err != nil {
+		return normalizedConfig{}, err
+	}
+	if !utf8.ValidString(string(cfg.Regime)) || len(cfg.Regime) > 64 {
 		return normalizedConfig{}, fmt.Errorf("%w: invalid noise regime %q", ErrInvalidConfig, cfg.Regime)
 	}
-	if math.IsNaN(cfg.CorruptionRate) || math.IsInf(cfg.CorruptionRate, 0) || cfg.CorruptionRate < 0 || cfg.CorruptionRate > 1 {
-		return normalizedConfig{}, fmt.Errorf("%w: corruption_rate %v outside [0..1]", ErrInvalidConfig, cfg.CorruptionRate)
-	}
-	rate := cfg.CorruptionRate
-	switch cfg.Regime {
-	case spec.NoiseClean:
-		rate = 0
-	default:
-		if rate == 0 {
-			rate = DefaultCorruptionRate
-		}
-	}
-
-	startTurn := cfg.OutageStartTurn
-	endTurn := cfg.OutageEndTurn
-	if startTurn == 0 {
-		startTurn = DefaultOutageStartTurn
-	}
-	if endTurn == 0 {
-		endTurn = DefaultOutageEndTurn
-	}
-	if startTurn < 1 || endTurn < startTurn || endTurn > spec.DefaultBudgets().MaxObservations {
-		return normalizedConfig{}, fmt.Errorf("%w: outage turns [%d..%d] outside [1..%d]", ErrInvalidConfig, startTurn, endTurn, spec.DefaultBudgets().MaxObservations)
-	}
-
-	mask, err := MaskForOutageSubset(cfg.OfflineSlots)
+	slots, slotsTooMany, err := toSlotStrings(cfg.OfflineSlots)
 	if err != nil {
 		return normalizedConfig{}, err
 	}
-	offline, err := OutageSubsetForMask(mask)
+	fields, fieldsTooMany, err := toFieldStrings(cfg.TargetFields)
 	if err != nil {
 		return normalizedConfig{}, err
 	}
 
-	targetFields, err := normalizeTargetFields(cfg.TargetFields)
+	raw := faultsw5.RawConfigInput{
+		ScheduleId:             schedID,
+		ScheduleIdTooLong:      schedTooLong,
+		WorldId:                worldID,
+		WorldIdTooLong:         widTooLong,
+		ContractVersion:        contractVer,
+		ContractVersionTooLong: cvTooLong,
+		DefaultContractVersion: spec.ContractVersion,
+		Regime:                 string(cfg.Regime),
+		CorruptionRate:         cfg.CorruptionRate,
+		OfflineSlots:           slots,
+		OfflineSlotsTooMany:    slotsTooMany,
+		OutageStartTurn:        int64(cfg.OutageStartTurn),
+		OutageEndTurn:          int64(cfg.OutageEndTurn),
+		MaxObservations:        int64(spec.DefaultBudgets().MaxObservations),
+		TargetFields:           fields,
+		TargetFieldsTooMany:    fieldsTooMany,
+	}
+	res, err := faultsw5.TryNormalizeConfig(raw)
 	if err != nil {
-		return normalizedConfig{}, err
+		return normalizedConfig{}, fmt.Errorf("%w: %v", ErrInvalidConfig, err)
+	}
+	if !res.Ok {
+		return normalizedConfig{}, mapFaultError(res.Err)
 	}
 
-	contractVersion := cfg.ContractVersion
-	if contractVersion == "" {
-		contractVersion = spec.ContractVersion
-	} else if !spec.IsValidID(contractVersion) {
-		return normalizedConfig{}, fmt.Errorf("%w: invalid contract_version %q", ErrInvalidConfig, contractVersion)
+	v := res.Val
+	offline := make([]spec.SlotID, len(v.OfflineSlots))
+	for i, s := range v.OfflineSlots {
+		offline[i] = spec.SlotID(s)
 	}
-
-	scheduleID := cfg.ScheduleID
-	if scheduleID == "" {
-		scheduleID = fmt.Sprintf("sched-%s-%s-m%02d", cfg.WorldID, cfg.Regime, mask)
-	} else if !spec.IsValidID(scheduleID) {
-		return normalizedConfig{}, fmt.Errorf("%w: invalid schedule_id %q", ErrInvalidConfig, scheduleID)
+	targetFields := make([]spec.EstimateField, len(v.TargetFields))
+	for i, f := range v.TargetFields {
+		targetFields[i] = spec.EstimateField(f)
 	}
-
 	return normalizedConfig{
-		scheduleID:      scheduleID,
-		worldID:         cfg.WorldID,
-		contractVersion: contractVersion,
-		salt:            cfg.Salt,
-		seed:            cfg.Seed,
-		regime:          cfg.Regime,
-		rate:            rate,
-		offlineSlots:    offline,
-		outageMask:      mask,
-		startTurn:       startTurn,
-		endTurn:         endTurn,
-		targetFields:    targetFields,
+		scheduleID:          v.ScheduleId,
+		worldID:             v.WorldId,
+		contractVersion:     v.ContractVersion,
+		salt:                cfg.Salt,
+		seed:                cfg.Seed,
+		regime:              spec.NoiseRegime(v.Regime),
+		rate:                v.Rate,
+		offlineSlots:        offline,
+		outageMask:          v.OutageMask,
+		startTurn:           int(v.StartTurn),
+		endTurn:             int(v.EndTurn),
+		targetFields:        targetFields,
+		scheduleRegimeLabel: v.ScheduleRegimeLabel,
 	}, nil
-}
-
-func normalizeTargetFields(fields []spec.EstimateField) ([]spec.EstimateField, error) {
-	if len(fields) == 0 {
-		return slices.Clone(canonicalEstimateFields[:]), nil
-	}
-	seen := make(map[spec.EstimateField]struct{}, len(fields))
-	for _, f := range fields {
-		if !f.Valid() {
-			return nil, fmt.Errorf("%w: invalid target field %q", ErrInvalidConfig, f)
-		}
-		if _, dup := seen[f]; dup {
-			return nil, fmt.Errorf("%w: duplicate target field %q", ErrInvalidConfig, f)
-		}
-		seen[f] = struct{}{}
-	}
-	ordered := make([]spec.EstimateField, 0, len(seen))
-	for _, f := range canonicalEstimateFields {
-		if _, ok := seen[f]; ok {
-			ordered = append(ordered, f)
-		}
-	}
-	return ordered, nil
 }
 
 // ObservationInput pairs a host observation with its logical slot, optional
@@ -278,36 +278,40 @@ func Inject(cfg Config, records []ObservationInput) (InjectionResult, error) {
 	if err != nil {
 		return InjectionResult{}, err
 	}
+	if len(records) == 0 {
+		return InjectionResult{}, fmt.Errorf("%w: observations cannot be empty", ErrInvalidInput)
+	}
+	if len(records) > 256 {
+		return InjectionResult{}, fmt.Errorf("%w: observation count %d exceeds limit 256", ErrInvalidInput, len(records))
+	}
 
-	work, err := prepareWorkRecords(records)
+	work, metas, err := prepareWorkRecordsAndMeta(records)
 	if err != nil {
 		return InjectionResult{}, err
 	}
 
-	// Sort working indices into a strictly canonical order so every downstream
-	// step is independent of input slice permutation or map iteration order.
-	sortedOrder := make([]int, len(work))
-	for i := range work {
-		sortedOrder[i] = i
+	targetStrs := make([]string, len(nc.targetFields))
+	for i, f := range nc.targetFields {
+		targetStrs[i] = string(f)
 	}
-	slices.SortFunc(sortedOrder, func(a, b int) int {
-		wa, wb := work[a], work[b]
-		if wa.obs.Turn != wb.obs.Turn {
-			return cmpInt(wa.obs.Turn, wb.obs.Turn)
-		}
-		if wa.slot != wb.slot {
-			return strings.Compare(string(wa.slot), string(wb.slot))
-		}
-		if wa.effectiveSource != wb.effectiveSource {
-			return strings.Compare(wa.effectiveSource, wb.effectiveSource)
-		}
-		return strings.Compare(wa.obs.ID, wb.obs.ID)
-	})
+	planRes, err := faultsw5.TryPlanObservations(
+		metas, false, string(nc.regime), nc.outageMask,
+		int64(nc.startTurn), int64(nc.endTurn), targetStrs,
+	)
+	if err != nil {
+		return InjectionResult{}, fmt.Errorf("%w: %v", ErrInvalidInput, err)
+	}
+	if !planRes.Ok {
+		return InjectionResult{}, mapFaultError(planRes.Err)
+	}
+	plan := planRes.Val
 
-	// Step 1: Apply 6-slot offline outage schedule across [startTurn..endTurn].
-	for _, idx := range sortedOrder {
-		w := &work[idx]
-		if IsSlotOffline(nc.offlineSlots, w.slot, w.obs.Turn, nc.startTurn, nc.endTurn) {
+	// Apply planned lineage metadata and Step 1: 6-slot offline outage schedule.
+	for _, pl := range plan.SortedPlans {
+		w := &work[pl.OrigIdx]
+		w.effectiveSource = pl.EffectiveSource
+		w.parentInTurnID = pl.ParentInTurnId
+		if pl.Offline {
 			applyOutage(w)
 		}
 	}
@@ -325,15 +329,21 @@ func Inject(cfg Config, records []ObservationInput) (InjectionResult, error) {
 	case spec.NoiseClean:
 		// Zero noise events and zero hidden causes.
 	case spec.NoiseIndependent:
-		noiseEvents = applyIndependentNoise(nc, work, sortedOrder)
+		noiseEvents, err = applyIndependentNoise(nc, work, plan.SortedPlans)
+		if err != nil {
+			return InjectionResult{}, err
+		}
 	case spec.NoiseShared:
-		noiseEvents, hiddenCauses = applySharedNoise(nc, work, sortedOrder)
+		noiseEvents, hiddenCauses, err = applySharedNoise(nc, work, plan.SortedPlans, plan.SharedTurns)
+		if err != nil {
+			return InjectionResult{}, err
+		}
 	}
 
 	// Step 3: Assemble canonical FaultTruth, SealedFaultSchedule, and outputs.
 	corruptedObs := make([]spec.CorruptedObservation, 0)
-	for _, idx := range sortedOrder {
-		w := work[idx]
+	for _, pl := range plan.SortedPlans {
+		w := work[pl.OrigIdx]
 		if !w.corrupted {
 			continue
 		}
@@ -354,7 +364,7 @@ func Inject(cfg Config, records []ObservationInput) (InjectionResult, error) {
 		ScheduleID:      nc.scheduleID,
 		WorldID:         nc.worldID,
 		ContractVersion: nc.contractVersion,
-		Regime:          formatScheduleRegime(nc.regime, nc.outageMask),
+		Regime:          nc.scheduleRegimeLabel,
 		Salt:            nc.salt,
 		Events:          events,
 	}
@@ -404,30 +414,45 @@ func Inject(cfg Config, records []ObservationInput) (InjectionResult, error) {
 	}, nil
 }
 
-func prepareWorkRecords(records []ObservationInput) ([]workRecord, error) {
+func prepareWorkRecordsAndMeta(records []ObservationInput) ([]workRecord, []faultsw5.ObsMeta, error) {
 	work := make([]workRecord, len(records))
-	byID := make(map[string]int, len(records))
+	metas := make([]faultsw5.ObsMeta, len(records))
 
 	for i, rec := range records {
 		if err := rec.Observation.Validate(); err != nil {
-			return nil, fmt.Errorf("%w: observation[%d]: %v", ErrInvalidInput, i, err)
-		}
-		if _, dup := byID[rec.Observation.ID]; dup {
-			return nil, fmt.Errorf("%w: duplicate observation id %q", ErrInvalidInput, rec.Observation.ID)
+			return nil, nil, fmt.Errorf("%w: observation[%d]: %v", ErrInvalidInput, i, err)
 		}
 		if rec.Slot != "" && !rec.Slot.Valid() {
-			return nil, fmt.Errorf("%w: observation %q has invalid slot %q", ErrInvalidInput, rec.Observation.ID, rec.Slot)
+			return nil, nil, fmt.Errorf("%w: observation %q has invalid slot %q", ErrInvalidInput, rec.Observation.ID, rec.Slot)
 		}
 		if rec.SourceID != "" && !spec.IsValidID(rec.SourceID) {
-			return nil, fmt.Errorf("%w: observation %q has invalid source_id %q", ErrInvalidInput, rec.Observation.ID, rec.SourceID)
+			return nil, nil, fmt.Errorf("%w: observation %q has invalid source_id %q", ErrInvalidInput, rec.Observation.ID, rec.SourceID)
 		}
-		for field, val := range rec.Fields {
-			if err := spec.ValidateSceneField(field, val); err != nil {
-				return nil, fmt.Errorf("%w: observation %q field %q: %v", ErrInvalidInput, rec.Observation.ID, field, err)
+		if len(rec.Observation.ID) > 256 || len(rec.Observation.SourceRoot) > 256 || len(rec.SourceID) > 256 {
+			return nil, nil, fmt.Errorf("%w: observation[%d] identifier length exceeds 256", ErrInvalidInput, i)
+		}
+		if len(rec.Observation.ParentIDs) > 32 {
+			return nil, nil, fmt.Errorf("%w: observation %q parent count exceeds 32", ErrInvalidInput, rec.Observation.ID)
+		}
+		for _, pid := range rec.Observation.ParentIDs {
+			if !utf8.ValidString(pid) || len(pid) > 256 {
+				return nil, nil, fmt.Errorf("%w: observation %q has invalid parent id", ErrInvalidInput, rec.Observation.ID)
 			}
 		}
 
-		byID[rec.Observation.ID] = i
+		presentFields := make([]string, 0, len(rec.Fields))
+		for field, val := range rec.Fields {
+			if err := spec.ValidateSceneField(field, val); err != nil {
+				return nil, nil, fmt.Errorf("%w: observation %q field %q: %v", ErrInvalidInput, rec.Observation.ID, field, err)
+			}
+			if val != "" && val != spec.Unknown {
+				presentFields = append(presentFields, string(field))
+			}
+		}
+		if len(presentFields) > 8 {
+			return nil, nil, fmt.Errorf("%w: observation %q field count exceeds 8", ErrInvalidInput, rec.Observation.ID)
+		}
+
 		var clonedFields map[spec.EstimateField]string
 		if rec.Fields != nil {
 			clonedFields = maps.Clone(rec.Fields)
@@ -443,72 +468,21 @@ func prepareWorkRecords(records []ObservationInput) ([]workRecord, error) {
 			explicitSource: explicitSrc,
 			fields:         clonedFields,
 		}
-	}
-
-	// Verify no lineage cycles exist within the batch and resolve order-invariant
-	// effectiveSource + same-turn parent links.
-	const (
-		unvisited = 0
-		visiting  = 1
-		visited   = 2
-	)
-	state := make([]int, len(work))
-	var checkCycle func(idx int) error
-	checkCycle = func(idx int) error {
-		switch state[idx] {
-		case visiting:
-			return fmt.Errorf("%w: observation lineage cycle at %q", ErrInvalidInput, work[idx].obs.ID)
-		case visited:
-			return nil
-		}
-		state[idx] = visiting
-		for _, pid := range work[idx].obs.ParentIDs {
-			if pIdx, ok := byID[pid]; ok {
-				if err := checkCycle(pIdx); err != nil {
-					return err
-				}
-			}
-		}
-		state[idx] = visited
-		return nil
-	}
-	for i := range work {
-		if err := checkCycle(i); err != nil {
-			return nil, err
+		metas[i] = faultsw5.ObsMeta{
+			OrigIdx:           int64(i),
+			Id:                rec.Observation.ID,
+			Turn:              int64(rec.Observation.Turn),
+			Slot:              string(rec.Slot),
+			SourceRoot:        rec.Observation.SourceRoot,
+			ExplicitSource:    explicitSrc,
+			HasExplicitSource: rec.SourceID != "",
+			Status:            string(rec.Observation.Status),
+			ParentIds:         nonNilStrings(rec.Observation.ParentIDs),
+			PresentFields:     presentFields,
 		}
 	}
 
-	for i := range work {
-		w := &work[i]
-		// Link same-turn copy/derivative observations to their root ancestor in the
-		// same (SourceRoot, Turn) so copied records inherit parent corruption rather
-		// than inventing an independent observation error.
-		ancIdx := i
-		for len(work[ancIdx].obs.ParentIDs) == 1 {
-			pid := work[ancIdx].obs.ParentIDs[0]
-			pIdx, ok := byID[pid]
-			if !ok {
-				break
-			}
-			p := work[pIdx]
-			if p.obs.Turn != w.obs.Turn || p.obs.SourceRoot != w.obs.SourceRoot {
-				break
-			}
-			ancIdx = pIdx
-		}
-		if ancIdx != i {
-			w.parentInTurnID = work[ancIdx].obs.ID
-		}
-		rootObs := work[ancIdx].obs
-		rootExplicit := work[ancIdx].explicitSource
-		if records[ancIdx].SourceID != "" {
-			w.effectiveSource = rootExplicit
-		} else {
-			w.effectiveSource = rootObs.SourceRoot + "#" + rootObs.ID
-		}
-	}
-
-	return work, nil
+	return work, metas, nil
 }
 
 func applyOutage(w *workRecord) {
@@ -523,100 +497,87 @@ func applyOutage(w *workRecord) {
 	}
 }
 
-func applyIndependentNoise(nc normalizedConfig, work []workRecord, sortedOrder []int) []sealed.FaultEvent {
-	type corruptionRecord struct {
-		field    spec.EstimateField
-		wrongVal string
-	}
-	rootResults := make(map[string]corruptionRecord)
-	events := make([]sealed.FaultEvent, 0)
+func applyIndependentNoise(nc normalizedConfig, work []workRecord, sortedPlans []faultsw5.ObsPlan) ([]sealed.FaultEvent, error) {
+	decisions := make([]faultsw5.IndDecisionInput, 0)
 
-	// Pass A: Draw independently for root observations (no same-turn ancestor).
-	for _, idx := range sortedOrder {
-		w := &work[idx]
-		if w.offline || w.obs.Status != spec.ObsAvailable || w.parentInTurnID != "" {
+	// Pass A: Draw independently for Fari-identified root observations using ChaCha8.
+	for _, pl := range sortedPlans {
+		if !pl.IsIndRoot {
 			continue
 		}
-		eligible := eligibleFieldsForRecord(w.fields, nc.targetFields)
-		if len(eligible) == 0 {
-			continue
-		}
-
+		w := &work[pl.OrigIdx]
 		trigKey := DrawKey{
 			Seed:     nc.seed,
 			WorldID:  nc.worldID,
-			SourceID: w.effectiveSource,
+			SourceID: pl.EffectiveSource,
 			SlotID:   w.slot,
-			Turn:     w.obs.Turn,
+			Turn:     int(pl.Turn),
 			Purpose:  "noise_independent_trigger",
 		}
 		if NewRNG(trigKey.Seed, trigKey.WorldID, trigKey.SourceID, trigKey.SlotID, trigKey.Turn, trigKey.Purpose).Float64() >= nc.rate {
 			continue
 		}
 
-		fieldRNG := NewRNG(nc.seed, nc.worldID, w.effectiveSource, w.slot, w.obs.Turn, "noise_independent_field")
-		field := eligible[fieldRNG.IntN(len(eligible))]
+		fieldRNG := NewRNG(nc.seed, nc.worldID, pl.EffectiveSource, w.slot, int(pl.Turn), "noise_independent_field")
+		field := spec.EstimateField(pl.EligibleFields[fieldRNG.IntN(len(pl.EligibleFields))])
 
 		var excluded map[string]struct{}
 		if cleanVal, ok := w.fields[field]; ok && cleanVal != "" && cleanVal != spec.Unknown {
 			excluded = map[string]struct{}{cleanVal: {}}
 		}
 		candidates := vocabCandidates(field, excluded)
-		valRNG := NewRNG(nc.seed, nc.worldID, w.effectiveSource, w.slot, w.obs.Turn, "noise_independent_target:"+string(field))
+		valRNG := NewRNG(nc.seed, nc.worldID, pl.EffectiveSource, w.slot, int(pl.Turn), "noise_independent_target:"+string(field))
 		wrongVal := candidates[valRNG.IntN(len(candidates))]
 
-		applyFieldCorruption(w, field, wrongVal)
-		rootResults[w.obs.ID] = corruptionRecord{field: field, wrongVal: wrongVal}
-		events = append(events, buildNoiseEvent(
-			fmt.Sprintf("noise-ind-t%d-%s", w.obs.Turn, w.obs.ID),
-			slotOrUnassigned(w.slot),
-			w.obs.Turn,
-			nc.rate,
-			seedFingerprint(trigKey),
-			fmt.Sprintf("independent_%s_corruption", field),
-			map[string]string{
-				"observation_id": w.obs.ID,
-				"source_id":      w.effectiveSource,
-				"field":          string(field),
-				"target":         wrongVal,
-				"regime":         string(spec.NoiseIndependent),
-			},
-		))
+		decisions = append(decisions, faultsw5.IndDecisionInput{
+			ObsId:     pl.Id,
+			Corrupted: true,
+			Field:     string(field),
+			WrongVal:  wrongVal,
+		})
 	}
 
-	// Pass B: Propagate same-turn root corruptions to derived copy observations.
-	for _, idx := range sortedOrder {
-		w := &work[idx]
-		if w.offline || w.obs.Status != spec.ObsAvailable || w.parentInTurnID == "" {
-			continue
+	// Pass B: Propagate root corruptions to same-turn descendants via Fari 5.
+	propRes, err := faultsw5.TryPropagateIndependentNoise(sortedPlans, decisions)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrInvalidInput, err)
+	}
+	if !propRes.Ok {
+		return nil, mapFaultError(propRes.Err)
+	}
+
+	events := make([]sealed.FaultEvent, 0, len(propRes.Val))
+	for _, act := range propRes.Val {
+		w := &work[act.OrigIdx]
+		field := spec.EstimateField(act.Field)
+		applyFieldCorruption(w, field, act.WrongVal)
+
+		fp := seedFingerprint(DrawKey{
+			Seed:     nc.seed,
+			WorldID:  nc.worldID,
+			SourceID: act.EffectiveSource,
+			SlotID:   w.slot,
+			Turn:     int(act.Turn),
+			Purpose:  "noise_independent_trigger",
+		})
+		params := map[string]string{
+			"observation_id": act.ObsId,
+			"source_id":      act.EffectiveSource,
+			"field":          act.Field,
+			"target":         act.WrongVal,
+			"regime":         string(spec.NoiseIndependent),
 		}
-		res, parentCorrupted := rootResults[w.parentInTurnID]
-		if !parentCorrupted {
-			continue
+		if act.Propagated {
+			params["parent_id"] = act.ParentInTurnId
 		}
-		applyFieldCorruption(w, res.field, res.wrongVal)
 		events = append(events, buildNoiseEvent(
-			fmt.Sprintf("noise-ind-t%d-%s", w.obs.Turn, w.obs.ID),
+			act.EventId,
 			slotOrUnassigned(w.slot),
-			w.obs.Turn,
+			int(act.Turn),
 			nc.rate,
-			seedFingerprint(DrawKey{
-				Seed:     nc.seed,
-				WorldID:  nc.worldID,
-				SourceID: w.effectiveSource,
-				SlotID:   w.slot,
-				Turn:     w.obs.Turn,
-				Purpose:  "noise_independent_trigger",
-			}),
-			fmt.Sprintf("propagated_%s_corruption", res.field),
-			map[string]string{
-				"observation_id": w.obs.ID,
-				"parent_id":      w.parentInTurnID,
-				"source_id":      w.effectiveSource,
-				"field":          string(res.field),
-				"target":         res.wrongVal,
-				"regime":         string(spec.NoiseIndependent),
-			},
+			fp,
+			act.Label,
+			params,
 		))
 	}
 
@@ -626,34 +587,18 @@ func applyIndependentNoise(nc normalizedConfig, work []workRecord, sortedOrder [
 		}
 		return strings.Compare(a.EventID, b.EventID)
 	})
-	return events
+	return events, nil
 }
 
-func applySharedNoise(nc normalizedConfig, work []workRecord, sortedOrder []int) ([]sealed.FaultEvent, []spec.HiddenCause) {
-	byTurn := make(map[int][]int)
-	var turns []int
-	for _, idx := range sortedOrder {
-		w := work[idx]
-		if w.offline || w.obs.Status != spec.ObsAvailable {
-			continue
-		}
-		if _, exists := byTurn[w.obs.Turn]; !exists {
-			turns = append(turns, w.obs.Turn)
-		}
-		byTurn[w.obs.Turn] = append(byTurn[w.obs.Turn], idx)
-	}
-	slices.Sort(turns)
-
+func applySharedNoise(nc normalizedConfig, work []workRecord, sortedPlans []faultsw5.ObsPlan, groups []faultsw5.SharedTurnGroup) ([]sealed.FaultEvent, []spec.HiddenCause, error) {
 	events := make([]sealed.FaultEvent, 0)
 	causes := make([]spec.HiddenCause, 0)
 
-	for _, turn := range turns {
-		indices := byTurn[turn]
-		eligible := sharedEligibleFields(work, indices, nc.targetFields)
-		if len(eligible) == 0 {
+	for _, grp := range groups {
+		if len(grp.EligibleFields) == 0 {
 			continue
 		}
-
+		turn := int(grp.Turn)
 		trigKey := DrawKey{
 			Seed:     nc.seed,
 			WorldID:  nc.worldID,
@@ -667,13 +612,11 @@ func applySharedNoise(nc normalizedConfig, work []workRecord, sortedOrder []int)
 		}
 
 		fieldRNG := NewRNG(nc.seed, nc.worldID, sharedCommonCauseSourceID, "", turn, "noise_shared_field")
-		field := eligible[fieldRNG.IntN(len(eligible))]
+		field := spec.EstimateField(grp.EligibleFields[fieldRNG.IntN(len(grp.EligibleFields))])
 
-		// Collect all intact values for field across co-affected observations so the
-		// coherent wrong target genuinely flips every affected observation.
 		intactValues := make(map[string]struct{})
-		for _, idx := range indices {
-			w := work[idx]
+		for _, pIdx := range grp.ObsIndices {
+			w := work[sortedPlans[pIdx].OrigIdx]
 			if v, ok := w.fields[field]; ok && v != "" && v != spec.Unknown {
 				intactValues[v] = struct{}{}
 			}
@@ -682,13 +625,11 @@ func applySharedNoise(nc normalizedConfig, work []workRecord, sortedOrder []int)
 		valRNG := NewRNG(nc.seed, nc.worldID, sharedCommonCauseSourceID, "", turn, "noise_shared_target:"+string(field))
 		wrongVal := candidates[valRNG.IntN(len(candidates))]
 
-		affectedIDs := make([]string, 0, len(indices))
+		affectedIDs := make([]string, 0, len(grp.ObsIndices))
 		slotSet := make(map[string]struct{})
-		for _, idx := range indices {
-			w := &work[idx]
+		for _, pIdx := range grp.ObsIndices {
+			w := &work[sortedPlans[pIdx].OrigIdx]
 			if w.fields != nil {
-				// If observation only populated a subset of fields and omits field, skip
-				// unless no observation in the turn populated field.
 				if _, hasField := w.fields[field]; !hasField && len(w.fields) > 0 {
 					continue
 				}
@@ -708,21 +649,28 @@ func applySharedNoise(nc normalizedConfig, work []workRecord, sortedOrder []int)
 		}
 		slices.Sort(slots)
 
-		causeID := fmt.Sprintf("hc-shared-t%d", turn)
+		metaRes, err := faultsw5.TryFormatSharedNoiseMeta(grp.Turn, string(field))
+		if err != nil {
+			return nil, nil, fmt.Errorf("%w: %v", ErrInvalidInput, err)
+		}
+		if !metaRes.Ok {
+			return nil, nil, mapFaultError(metaRes.Err)
+		}
+		meta := metaRes.Val
 		causes = append(causes, spec.HiddenCause{
-			CauseID:              causeID,
+			CauseID:              meta.CauseId,
 			Kind:                 sharedCauseKind,
 			AffectedObservations: affectedIDs,
 		})
 		events = append(events, buildNoiseEvent(
-			fmt.Sprintf("noise-shared-t%d", turn),
+			meta.EventId,
 			strings.Join(slots, ","),
 			turn,
 			nc.rate,
 			seedFingerprint(trigKey),
-			fmt.Sprintf("shared_%s_corruption", field),
+			meta.Label,
 			map[string]string{
-				"cause_id":     causeID,
+				"cause_id":     meta.CauseId,
 				"observations": strings.Join(affectedIDs, ","),
 				"field":        string(field),
 				"target":       wrongVal,
@@ -731,58 +679,7 @@ func applySharedNoise(nc normalizedConfig, work []workRecord, sortedOrder []int)
 		))
 	}
 
-	return events, causes
-}
-
-func eligibleFieldsForRecord(fields map[spec.EstimateField]string, allowed []spec.EstimateField) []spec.EstimateField {
-	if len(fields) == 0 {
-		return slices.Clone(allowed)
-	}
-	out := make([]spec.EstimateField, 0, len(allowed))
-	for _, f := range allowed {
-		if val, ok := fields[f]; ok && val != "" && val != spec.Unknown {
-			out = append(out, f)
-		}
-	}
-	if len(out) == 0 {
-		// Fall back to allowed fields if caller provided only Unknown placeholders.
-		return slices.Clone(allowed)
-	}
-	return out
-}
-
-func sharedEligibleFields(work []workRecord, indices []int, allowed []spec.EstimateField) []spec.EstimateField {
-	// Prefer fields populated across every available observation in the turn so
-	// shared corruption hits all sources uniformly; fall back to the union.
-	counts := make(map[spec.EstimateField]int, len(allowed))
-	withFields := 0
-	for _, idx := range indices {
-		elig := eligibleFieldsForRecord(work[idx].fields, allowed)
-		if len(work[idx].fields) > 0 {
-			withFields++
-		}
-		for _, f := range elig {
-			counts[f]++
-		}
-	}
-	if withFields == 0 {
-		return slices.Clone(allowed)
-	}
-	intersection := make([]spec.EstimateField, 0, len(allowed))
-	union := make([]spec.EstimateField, 0, len(allowed))
-	for _, f := range allowed {
-		c := counts[f]
-		if c == len(indices) {
-			intersection = append(intersection, f)
-		}
-		if c > 0 {
-			union = append(union, f)
-		}
-	}
-	if len(intersection) > 0 {
-		return intersection
-	}
-	return union
+	return events, causes, nil
 }
 
 func vocabCandidates(field spec.EstimateField, exclude map[string]struct{}) []string {
@@ -812,7 +709,6 @@ func vocabCandidates(field spec.EstimateField, exclude map[string]struct{}) []st
 	if len(candidates) > 0 {
 		return candidates
 	}
-	// Fallback when exclusions exhaust a small axis vocabulary: allow any known token.
 	for _, tok := range base {
 		if tok != spec.Unknown {
 			candidates = append(candidates, tok)
@@ -858,15 +754,15 @@ func buildNoiseEvent(eventID, targetSlot string, turn int, rate float64, fp uint
 	}
 }
 
-func formatScheduleRegime(regime spec.NoiseRegime, outageMask uint8) string {
-	return fmt.Sprintf("%s_outage_m%02d", regime, outageMask)
-}
-
 func slotOrUnassigned(slot spec.SlotID) string {
-	if slot == "" {
-		return "unassigned"
+	s, err := faultsw5.TrySlotOrUnassigned(string(slot))
+	if err != nil {
+		if slot == "" {
+			return "unassigned"
+		}
+		return string(slot)
 	}
-	return string(slot)
+	return s
 }
 
 func cloneObservation(o spec.Observation) spec.Observation {
@@ -885,17 +781,6 @@ func nonNilStrings(s []string) []string {
 		return []string{}
 	}
 	return slices.Clone(s)
-}
-
-func cmpInt(a, b int) int {
-	switch {
-	case a < b:
-		return -1
-	case a > b:
-		return 1
-	default:
-		return 0
-	}
 }
 
 func cmpInt64(a, b int64) int {

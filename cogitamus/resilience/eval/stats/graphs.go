@@ -1,14 +1,13 @@
 package stats
 
 import (
-	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"math/bits"
-	"slices"
+	"unicode/utf8"
 
+	"github.com/WillBeebe/catena-labs/cogitamus/resilience/eval/stats/internal/statsw5"
 	"github.com/WillBeebe/catena-labs/cogitamus/resilience/spec"
 )
 
@@ -60,30 +59,6 @@ func AllPossiblePairs() [6]UndirectedEdge {
 	return canonicalPairs
 }
 
-func canonicalPairIndex(u, v spec.SwitchRole) (int, UndirectedEdge, error) {
-	bu, err := roleBit(u)
-	if err != nil {
-		return -1, UndirectedEdge{}, err
-	}
-	bv, err := roleBit(v)
-	if err != nil {
-		return -1, UndirectedEdge{}, err
-	}
-	if bu == bv {
-		return -1, UndirectedEdge{}, fmt.Errorf("%w: self-loop edge %q -> %q", spec.ErrInvalidContract, u, v)
-	}
-	if bu > bv {
-		u, v = v, u
-	}
-	target := UndirectedEdge{A: u, B: v}
-	for i, p := range canonicalPairs {
-		if p == target {
-			return i, p, nil
-		}
-	}
-	return -1, UndirectedEdge{}, fmt.Errorf("%w: unrecognized switch pair %q-%q", spec.ErrInvalidContract, u, v)
-}
-
 // ChallengeGraph represents one canonical undirected challenge design over a
 // ControlMask and its active symmetric ChallengeEdges.
 type ChallengeGraph struct {
@@ -103,30 +78,16 @@ type ChallengeGraph struct {
 	CanonicalDigest   string               `json:"canonical_digest"`
 }
 
-func buildChallengeGraph(mask spec.ControlMask, edgeBitmask uint8) ChallengeGraph {
-	active := bits.OnesCount(uint(MaskIndex(mask)))
-	possible := active * (active - 1) / 2
-
-	undirected := make([]UndirectedEdge, 0, bits.OnesCount8(edgeBitmask))
-	directed := make([]spec.ChallengeEdge, 0, bits.OnesCount8(edgeBitmask)*2)
-	for i, pair := range canonicalPairs {
-		if edgeBitmask&(1<<i) == 0 {
-			continue
-		}
+func graphFromSpec(gs statsw5.ChallengeGraphSpec) ChallengeGraph {
+	mask := maskFromW5(gs.Mask)
+	undirected := make([]UndirectedEdge, 0, len(gs.PairIndices))
+	directed := make([]spec.ChallengeEdge, 0, len(gs.PairIndices)*2)
+	for _, pidx := range gs.PairIndices {
+		pair := canonicalPairs[pidx]
 		undirected = append(undirected, pair)
 		d := pair.Directed()
 		directed = append(directed, d[0], d[1])
 	}
-
-	edgeCount := len(undirected)
-	mode := spec.ReviewPrivate
-	if edgeCount > 0 {
-		mode = spec.ReviewOverlapping
-	}
-	isPrivate := edgeCount == 0
-	isOverlap := active >= 2 && edgeCount == possible
-	isEndpoint := isPrivate || isOverlap
-	code := mask.MaskCode()
 
 	type canonicalPayload struct {
 		Mask  spec.ControlMask     `json:"mask"`
@@ -139,19 +100,19 @@ func buildChallengeGraph(mask spec.ControlMask, edgeBitmask uint8) ChallengeGrap
 	sum := sha256.Sum256(raw)
 
 	return ChallengeGraph{
-		DesignID:          fmt.Sprintf("g-%s-e%02x", code, edgeBitmask),
+		DesignID:          gs.DesignId,
 		Mask:              mask,
-		MaskCode:          code,
-		ActiveCount:       active,
-		PossiblePairs:     possible,
-		EdgeCount:         edgeCount,
-		EdgeBitmask:       edgeBitmask,
+		MaskCode:          gs.MaskCode,
+		ActiveCount:       int(gs.ActiveCount),
+		PossiblePairs:     int(gs.PossiblePairs),
+		EdgeCount:         int(gs.EdgeCount),
+		EdgeBitmask:       gs.EdgeBitmask,
 		UndirectedEdges:   undirected,
 		ChallengeEdges:    directed,
-		ReviewMode:        mode,
-		IsPrivateEndpoint: isPrivate,
-		IsOverlapEndpoint: isOverlap,
-		IsEndpoint:        isEndpoint,
+		ReviewMode:        spec.ReviewMode(gs.ReviewMode),
+		IsPrivateEndpoint: gs.IsPrivateEndpoint,
+		IsOverlapEndpoint: gs.IsOverlapEndpoint,
+		IsEndpoint:        gs.IsEndpoint,
 		CanonicalDigest:   hex.EncodeToString(sum[:]),
 	}
 }
@@ -162,60 +123,42 @@ func ReproduceGraph(mask spec.ControlMask, edges []spec.ChallengeEdge) (Challeng
 	if len(edges) > 12 {
 		return ChallengeGraph{}, fmt.Errorf("%w: challenge edge count %d exceeds 12", spec.ErrBudgetExceeded, len(edges))
 	}
-
-	seenDirected := make(map[spec.ChallengeEdge]struct{}, len(edges))
-	pairMaskCounts := [6]int{}
-	pairDirs := [6][2]bool{}
-
-	for _, edge := range edges {
+	inEdges := make([]statsw5.DirectedEdgeInput, len(edges))
+	for i, edge := range edges {
 		if err := edge.Validate(); err != nil {
 			return ChallengeGraph{}, err
 		}
-		if !mask.Has(edge.From) || !mask.Has(edge.To) {
-			return ChallengeGraph{}, fmt.Errorf("%w: challenge edge %q->%q uses inactive control in mask %s", spec.ErrInvalidContract, edge.From, edge.To, mask.MaskCode())
+		if !utf8.ValidString(string(edge.From)) || len(edge.From) > 16 || !utf8.ValidString(string(edge.To)) || len(edge.To) > 16 {
+			return ChallengeGraph{}, fmt.Errorf("%w: invalid switch role in edge", spec.ErrInvalidContract)
 		}
-		if _, dup := seenDirected[edge]; dup {
-			return ChallengeGraph{}, fmt.Errorf("%w: duplicate challenge edge %q->%q", spec.ErrInvalidContract, edge.From, edge.To)
-		}
-		seenDirected[edge] = struct{}{}
-
-		pIdx, pair, err := canonicalPairIndex(edge.From, edge.To)
-		if err != nil {
-			return ChallengeGraph{}, err
-		}
-		pairMaskCounts[pIdx]++
-		if edge.From == pair.A {
-			pairDirs[pIdx][0] = true
-		} else {
-			pairDirs[pIdx][1] = true
+		inEdges[i] = statsw5.DirectedEdgeInput{
+			FromRole: string(edge.From),
+			ToRole:   string(edge.To),
 		}
 	}
-
-	var edgeBitmask uint8
-	for i := range 6 {
-		switch pairMaskCounts[i] {
-		case 0:
-		case 2:
-			if !pairDirs[i][0] || !pairDirs[i][1] {
-				return ChallengeGraph{}, fmt.Errorf("%w: corrupted directionality on pair %s", spec.ErrInvalidContract, canonicalPairs[i].Code())
-			}
-			edgeBitmask |= 1 << i
-		default:
-			return ChallengeGraph{}, fmt.Errorf("%w: unpaired directed challenge edge on %s (undirected graph requires bidirectional pair)", spec.ErrInvalidContract, canonicalPairs[i].Code())
-		}
+	res, err := statsw5.TryReproduceGraphSpec(int64(MaskIndex(mask)), inEdges, false)
+	if err != nil {
+		return ChallengeGraph{}, fmt.Errorf("%w: %v", spec.ErrInvalidContract, err)
 	}
-
-	return buildChallengeGraph(mask, edgeBitmask), nil
+	if !res.Ok {
+		return ChallengeGraph{}, mapStatsError(res.Err)
+	}
+	return graphFromSpec(res.Val), nil
 }
 
 // EligiblePairIndices returns the canonical pair indices (subset of 0..5) whose
 // both endpoints are active in mask.
 func EligiblePairIndices(mask spec.ControlMask) []int {
-	var out []int
-	for i, p := range canonicalPairs {
-		if mask.Has(p.A) && mask.Has(p.B) {
-			out = append(out, i)
-		}
+	res, err := statsw5.TryEligiblePairIndices(int64(MaskIndex(mask)))
+	if err != nil || !res.Ok {
+		return nil
+	}
+	if len(res.Val) == 0 {
+		return nil
+	}
+	out := make([]int, len(res.Val))
+	for i, v := range res.Val {
+		out[i] = int(v)
 	}
 	return out
 }
@@ -223,30 +166,16 @@ func EligiblePairIndices(mask spec.ControlMask) []int {
 // Enumerate113Graphs deterministically enumerates all 113 undirected challenge
 // graphs across all 16 control masks (1 + 4 + 12 + 32 + 64 = 113).
 func Enumerate113Graphs() []ChallengeGraph {
-	masks := AllControlMasks()
-	ordered := slices.Clone(masks[:])
-	slices.SortStableFunc(ordered, func(a, b spec.ControlMask) int {
-		ca := bits.OnesCount(uint(MaskIndex(a)))
-		cb := bits.OnesCount(uint(MaskIndex(b)))
-		if ca != cb {
-			return ca - cb
-		}
-		return MaskIndex(a) - MaskIndex(b)
-	})
-
-	graphs := make([]ChallengeGraph, 0, TotalDesignCount)
-	for _, mask := range ordered {
-		eligible := EligiblePairIndices(mask)
-		numSubsets := 1 << len(eligible)
-		for sub := range numSubsets {
-			var edgeBitmask uint8
-			for bit, pairIdx := range eligible {
-				if sub&(1<<bit) != 0 {
-					edgeBitmask |= 1 << pairIdx
-				}
-			}
-			graphs = append(graphs, buildChallengeGraph(mask, edgeBitmask))
-		}
+	res, err := statsw5.TryEnumerate113GraphSpecs()
+	if err != nil {
+		panic(err)
+	}
+	if !res.Ok {
+		panic(mapStatsError(res.Err))
+	}
+	graphs := make([]ChallengeGraph, len(res.Val))
+	for i, gs := range res.Val {
+		graphs[i] = graphFromSpec(gs)
 	}
 	return graphs
 }
@@ -255,6 +184,23 @@ func Enumerate113Graphs() []ChallengeGraph {
 // 0..4 (expected [1, 4, 12, 32, 64] for all 113 graphs).
 func GraphCountsByOrder(graphs []ChallengeGraph) [5]int {
 	var counts [5]int
+	if len(graphs) <= 256 {
+		ac := make([]int64, len(graphs))
+		for i, g := range graphs {
+			ac[i] = int64(g.ActiveCount)
+		}
+		res, err := statsw5.TryGraphCountsByOrder(ac, false)
+		if err != nil {
+			panic(err)
+		}
+		if !res.Ok {
+			panic(mapStatsError(res.Err))
+		}
+		for i := range 5 {
+			counts[i] = int(res.Val[i])
+		}
+		return counts
+	}
 	for _, g := range graphs {
 		if g.ActiveCount >= 0 && g.ActiveCount <= 4 {
 			counts[g.ActiveCount]++
@@ -298,96 +244,46 @@ type LogicalCollapseReport struct {
 // logical conditions, deduplicates the 5 zero-edge pairs (none, D, N, L, C)
 // into 27 distinct executions, and verifies membership in the 113 graphs.
 func EvaluateLogicalCollapse() (LogicalCollapseReport, error) {
-	all113 := Enumerate113Graphs()
-	byID := make(map[string]ChallengeGraph, len(all113))
-	for _, g := range all113 {
-		byID[g.DesignID] = g
+	res, err := statsw5.TryEvaluateLogicalCollapseSpecs()
+	if err != nil {
+		return LogicalCollapseReport{}, fmt.Errorf("%w: %v", spec.ErrInvalidContract, err)
 	}
-
-	masks := AllControlMasks()
-	ordered := slices.Clone(masks[:])
-	slices.SortStableFunc(ordered, func(a, b spec.ControlMask) int {
-		ca := bits.OnesCount(uint(MaskIndex(a)))
-		cb := bits.OnesCount(uint(MaskIndex(b)))
-		if ca != cb {
-			return ca - cb
-		}
-		return MaskIndex(a) - MaskIndex(b)
-	})
-
-	conditions := make([]LogicalCondition, 0, LogicalConditionCount)
-	distinctMap := make(map[string]ChallengeGraph, DistinctEndpointCount)
-	var distinct []ChallengeGraph
-	var collapsed []CollapsedMaskPair
-	allIn113 := true
-
-	for _, mask := range ordered {
-		eligible := EligiblePairIndices(mask)
-		var completeMask uint8
-		for _, pairIdx := range eligible {
-			completeMask |= 1 << pairIdx
-		}
-
-		privGraph, err := ReproduceGraph(mask, nil)
-		if err != nil {
-			return LogicalCollapseReport{}, err
-		}
-
-		var ovlEdges []spec.ChallengeEdge
-		for _, pairIdx := range eligible {
-			d := canonicalPairs[pairIdx].Directed()
-			ovlEdges = append(ovlEdges, d[0], d[1])
-		}
-		ovlGraph, err := ReproduceGraph(mask, ovlEdges)
-		if err != nil {
-			return LogicalCollapseReport{}, err
-		}
-		if ovlGraph.EdgeBitmask != completeMask {
-			return LogicalCollapseReport{}, fmt.Errorf("internal error: complete edge bitmask mismatch for %s", mask.MaskCode())
-		}
-
-		shared := privGraph.DesignID == ovlGraph.DesignID
-		if shared {
-			collapsed = append(collapsed, CollapsedMaskPair{
-				Mask:         mask,
-				MaskCode:     mask.MaskCode(),
-				ExecutionKey: privGraph.DesignID,
-			})
-		}
-
-		for _, pair := range []struct {
-			mode  spec.ReviewMode
-			graph ChallengeGraph
-		}{
-			{spec.ReviewPrivate, privGraph},
-			{spec.ReviewOverlapping, ovlGraph},
-		} {
-			if _, ok := byID[pair.graph.DesignID]; !ok {
-				allIn113 = false
-			}
-			if _, seen := distinctMap[pair.graph.DesignID]; !seen {
-				distinctMap[pair.graph.DesignID] = pair.graph
-				distinct = append(distinct, pair.graph)
-			}
-			conditions = append(conditions, LogicalCondition{
-				Mask:            mask,
-				MaskCode:        mask.MaskCode(),
-				ReviewMode:      pair.mode,
-				ExecutionKey:    pair.graph.DesignID,
-				CanonicalDigest: pair.graph.CanonicalDigest,
-				SharedExecution: shared,
-				Graph:           pair.graph,
-			})
+	if !res.Ok {
+		return LogicalCollapseReport{}, mapStatsError(res.Err)
+	}
+	t := res.Val
+	conditions := make([]LogicalCondition, len(t.F0))
+	for i, c := range t.F0 {
+		g := graphFromSpec(c.Graph)
+		conditions[i] = LogicalCondition{
+			Mask:            maskFromW5(c.Mask),
+			MaskCode:        c.MaskCode,
+			ReviewMode:      spec.ReviewMode(c.ReviewMode),
+			ExecutionKey:    c.ExecutionKey,
+			CanonicalDigest: g.CanonicalDigest,
+			SharedExecution: c.SharedExecution,
+			Graph:           g,
 		}
 	}
-
+	distinct := make([]ChallengeGraph, len(t.F1))
+	for i, gs := range t.F1 {
+		distinct[i] = graphFromSpec(gs)
+	}
+	collapsed := make([]CollapsedMaskPair, len(t.F2))
+	for i, cp := range t.F2 {
+		collapsed[i] = CollapsedMaskPair{
+			Mask:         maskFromW5(cp.Mask),
+			MaskCode:     cp.MaskCode,
+			ExecutionKey: cp.ExecutionKey,
+		}
+	}
 	return LogicalCollapseReport{
 		Conditions:         conditions,
 		DistinctExecutions: distinct,
 		CollapsedPairs:     collapsed,
 		LogicalCount:       len(conditions),
 		DistinctCount:      len(distinct),
-		AllIn113:           allIn113,
+		AllIn113:           t.F3,
 	}, nil
 }
 
@@ -405,43 +301,23 @@ type EdgeAdditionContrast struct {
 // across the 113 enumerated designs, sorted deterministically by prior edge
 // count, mask, and added edge.
 func EnumerateEdgeAdditions() []EdgeAdditionContrast {
-	graphs := Enumerate113Graphs()
-	byMaskAndBits := make(map[string]ChallengeGraph, len(graphs))
-	for _, g := range graphs {
-		key := fmt.Sprintf("%d:%d", MaskIndex(g.Mask), g.EdgeBitmask)
-		byMaskAndBits[key] = g
+	res, err := statsw5.TryEnumerateEdgeAdditionSpecs()
+	if err != nil {
+		panic(err)
 	}
-
-	var out []EdgeAdditionContrast
-	for _, g := range graphs {
-		for _, pairIdx := range EligiblePairIndices(g.Mask) {
-			if g.EdgeBitmask&(1<<pairIdx) != 0 {
-				continue
-			}
-			nextBits := g.EdgeBitmask | (1 << pairIdx)
-			key := fmt.Sprintf("%d:%d", MaskIndex(g.Mask), nextBits)
-			withEdge, ok := byMaskAndBits[key]
-			if !ok {
-				continue
-			}
-			out = append(out, EdgeAdditionContrast{
-				Mask:           g.Mask,
-				AddedEdge:      canonicalPairs[pairIdx],
-				PriorEdgeCount: g.EdgeCount,
-				WithoutEdgeID:  g.DesignID,
-				WithEdgeID:     withEdge.DesignID,
-			})
+	if !res.Ok {
+		panic(mapStatsError(res.Err))
+	}
+	out := make([]EdgeAdditionContrast, len(res.Val))
+	for i, item := range res.Val {
+		out[i] = EdgeAdditionContrast{
+			Mask:           maskFromW5(item.Mask),
+			AddedEdge:      canonicalPairs[item.AddedPairIndex],
+			PriorEdgeCount: int(item.PriorEdgeCount),
+			WithoutEdgeID:  item.WithoutEdgeId,
+			WithEdgeID:     item.WithEdgeId,
 		}
 	}
-	slices.SortStableFunc(out, func(a, b EdgeAdditionContrast) int {
-		if a.PriorEdgeCount != b.PriorEdgeCount {
-			return a.PriorEdgeCount - b.PriorEdgeCount
-		}
-		if ma, mb := MaskIndex(a.Mask), MaskIndex(b.Mask); ma != mb {
-			return ma - mb
-		}
-		return cmp.Compare(a.AddedEdge.Code(), b.AddedEdge.Code())
-	})
 	return out
 }
 
@@ -461,25 +337,27 @@ type ProtocolMatrixSummary struct {
 // ComputeProtocolMatrixSummary computes and cross-checks the protocol.md
 // experimental matrix counts from the live enumerators.
 func ComputeProtocolMatrixSummary() (ProtocolMatrixSummary, error) {
-	graphs := Enumerate113Graphs()
-	collapse, err := EvaluateLogicalCollapse()
+	res, err := statsw5.TryComputeProtocolMatrixSummary()
 	if err != nil {
-		return ProtocolMatrixSummary{}, err
+		return ProtocolMatrixSummary{}, fmt.Errorf("%w: %v", spec.ErrInvalidContract, err)
 	}
-	const (
-		noiseRegimes  = 3
-		outageSubsets = 64
-		crossedTraces = 21
-	)
+	if !res.Ok {
+		return ProtocolMatrixSummary{}, mapStatsError(res.Err)
+	}
+	v := res.Val
+	var counts [5]int
+	for i := range 5 {
+		counts[i] = int(v.CountsByActive[i])
+	}
 	return ProtocolMatrixSummary{
-		CountsByActiveControls:      GraphCountsByOrder(graphs),
-		TotalDesigns:                len(graphs),
-		LogicalConditions:           collapse.LogicalCount,
-		DistinctEndpoints:           collapse.DistinctCount,
-		NoiseRegimes:                noiseRegimes,
-		OutageSubsets6Slot:          outageSubsets,
-		ScheduledConditionsPerWorld: len(graphs) * noiseRegimes * outageSubsets,
-		CrossedTraces21Logical:      collapse.LogicalCount * crossedTraces,
-		CrossedTraces21Distinct:     collapse.DistinctCount * crossedTraces,
+		CountsByActiveControls:      counts,
+		TotalDesigns:                int(v.TotalDesigns),
+		LogicalConditions:           int(v.LogicalConditions),
+		DistinctEndpoints:           int(v.DistinctEndpoints),
+		NoiseRegimes:                int(v.NoiseRegimes),
+		OutageSubsets6Slot:          int(v.OutageSubsets6Slot),
+		ScheduledConditionsPerWorld: int(v.ScheduledConditionsPerWorld),
+		CrossedTraces21Logical:      int(v.CrossedTraces21Logical),
+		CrossedTraces21Distinct:     int(v.CrossedTraces21Distinct),
 	}, nil
 }

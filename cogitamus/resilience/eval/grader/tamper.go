@@ -4,7 +4,9 @@ import (
 	"crypto/subtle"
 	"errors"
 	"fmt"
+	"unicode/utf8"
 
+	"github.com/WillBeebe/catena-labs/cogitamus/resilience/eval/grader/internal/graderw5"
 	"github.com/WillBeebe/catena-labs/cogitamus/resilience/sealed"
 	"github.com/WillBeebe/catena-labs/cogitamus/resilience/spec"
 )
@@ -98,6 +100,7 @@ func SealArchive(a Archive) (ArchiveDigests, error) {
 	if fs != nil {
 		d.FaultScheduleDigest = fs.ScheduleDigest()
 	}
+
 	var err error
 	if d.ObservationDigests, err = sealSlice(a.Observations, func(o spec.Observation) string { return o.ID }); err != nil {
 		return ArchiveDigests{}, fmt.Errorf("%w: observations: %v", ErrTamperDetected, err)
@@ -132,16 +135,7 @@ func SealArchive(a Archive) (ArchiveDigests, error) {
 //   - ViewAnswer, Receipt, Observation, Estimate, Challenge, Resolution, PracticeOutcome canonical SHA-256 digests
 //   - Observation lineage roots and Receipt parent-event integrity
 func VerifyArchive(a Archive) error {
-	if a.Manifest == nil && a.Plan == nil && a.Bundle == nil && a.AnswerKey == nil && a.FaultSchedule == nil &&
-		len(a.Observations) == 0 && len(a.Estimates) == 0 && len(a.Challenges) == 0 &&
-		len(a.Answers) == 0 && len(a.Receipts) == 0 && len(a.Resolutions) == 0 && len(a.PracticeOutcomes) == 0 {
-		return fmt.Errorf("%w: archive contains no records", ErrTamperDetected)
-	}
-	ak, fs, err := resolveAndVerifySealed(a)
-	if err != nil {
-		return err
-	}
-	if err := verifyManifestAndPlan(a, ak, fs); err != nil {
+	if err := verifyHeadersViaFari(a); err != nil {
 		return err
 	}
 	if err := verifyTypedCollection("observation", a.Observations, a.Digests.ObservationDigests, false, func(o spec.Observation) string { return o.ID }); err != nil {
@@ -209,82 +203,114 @@ func VerifyCanonicalPayloads(p CanonicalPayloads, digests ArchiveDigests) error 
 	return nil
 }
 
-func resolveAndVerifySealed(a Archive) (*sealed.SealedAnswerKey, *sealed.SealedFaultSchedule, error) {
+func boundedArchiveStr(s string, maxBytes int) (string, error) {
+	if !utf8.ValidString(s) || len(s) > maxBytes {
+		return "", fmt.Errorf("%w: invalid archive metadata string", ErrTamperDetected)
+	}
+	return s, nil
+}
+
+func verifyHeadersViaFari(a Archive) error {
+	hasAny := a.Manifest != nil || a.Plan != nil || a.Bundle != nil || a.AnswerKey != nil || a.FaultSchedule != nil ||
+		len(a.Observations) > 0 || len(a.Estimates) > 0 || len(a.Challenges) > 0 ||
+		len(a.Answers) > 0 || len(a.Receipts) > 0 || len(a.Resolutions) > 0 || len(a.PracticeOutcomes) > 0
+
+	var in graderw5.ArchiveCheckInput
+	in.HasAnyRecord = hasAny
+	in.PinnedAnswerKeyDigestEmpty = a.Digests.AnswerKeyCommitment == ""
+	in.PinnedFaultScheduleDigestEmpty = a.Digests.FaultScheduleDigest == ""
+	in.PinnedManifestDigestEmpty = a.Digests.ManifestDigest == ""
+	in.PinnedPlanDigestEmpty = a.Digests.PlanDigest == ""
+
 	ak := a.AnswerKey
 	fs := a.FaultSchedule
 	if a.Bundle != nil {
+		in.HasBundle = true
 		if err := a.Bundle.Validate(); err != nil {
-			return nil, nil, fmt.Errorf("%w: sealed bundle invalid: %v", ErrTamperDetected, err)
+			errStr := err.Error()
+			if len(errStr) > 256 || !utf8.ValidString(errStr) {
+				errStr = "bundle validation failed"
+			}
+			in.BundleErr = errStr
+		} else {
+			in.BundleValid = true
+			if ak == nil {
+				cp := a.Bundle.AnswerKey
+				ak = &cp
+			} else {
+				in.AnswerKeyAgreesBundle = ak.CommitmentDigest() == a.Bundle.AnswerKey.CommitmentDigest()
+			}
+			if fs == nil {
+				cp := a.Bundle.FaultSchedule
+				fs = &cp
+			} else {
+				in.FaultScheduleAgreesBundle = fs.ScheduleDigest() == a.Bundle.FaultSchedule.ScheduleDigest()
+			}
 		}
-		if ak == nil {
-			cp := a.Bundle.AnswerKey
-			ak = &cp
-		} else if ak.CommitmentDigest() != a.Bundle.AnswerKey.CommitmentDigest() {
-			return nil, nil, fmt.Errorf("%w: answer_key disagrees with sealed bundle", ErrTamperDetected)
-		}
-		if fs == nil {
-			cp := a.Bundle.FaultSchedule
-			fs = &cp
-		} else if fs.ScheduleDigest() != a.Bundle.FaultSchedule.ScheduleDigest() {
-			return nil, nil, fmt.Errorf("%w: fault_schedule disagrees with sealed bundle", ErrTamperDetected)
+	}
+	if a.AnswerKey != nil {
+		in.HasAnswerKey = true
+		if a.Bundle != nil && in.BundleValid {
+			in.AnswerKeyAgreesBundle = a.AnswerKey.CommitmentDigest() == a.Bundle.AnswerKey.CommitmentDigest()
 		}
 	}
 	if ak != nil {
-		if !ak.VerifyCommitment(a.Digests.AnswerKeyCommitment) {
-			return nil, nil, fmt.Errorf("%w: SealedAnswerKey commitment verification failed", ErrTamperDetected)
-		}
-	} else if a.Digests.AnswerKeyCommitment != "" {
-		return nil, nil, fmt.Errorf("%w: missing SealedAnswerKey for pinned commitment", ErrTamperDetected)
-	}
-	if fs != nil {
-		if !fs.VerifySchedule(a.Digests.FaultScheduleDigest) {
-			return nil, nil, fmt.Errorf("%w: SealedFaultSchedule digest verification failed", ErrTamperDetected)
-		}
-	} else if a.Digests.FaultScheduleDigest != "" {
-		return nil, nil, fmt.Errorf("%w: missing SealedFaultSchedule for pinned schedule digest", ErrTamperDetected)
-	}
-	return ak, fs, nil
-}
-
-func verifyManifestAndPlan(a Archive, ak *sealed.SealedAnswerKey, fs *sealed.SealedFaultSchedule) error {
-	if a.Manifest != nil {
-		if err := spec.VerifyManifest(*a.Manifest); err != nil {
-			return fmt.Errorf("%w: manifest verification failed: %v", ErrTamperDetected, err)
-		}
-		got, err := a.Manifest.Digest()
+		in.AnswerKeyVerified = ak.VerifyCommitment(a.Digests.AnswerKeyCommitment)
+		wid, err := boundedArchiveStr(ak.WorldID, 256)
 		if err != nil {
-			return fmt.Errorf("%w: manifest digest failed: %v", ErrTamperDetected, err)
+			return err
 		}
-		if !constantTimeDigestEqual(got, a.Digests.ManifestDigest) {
-			return fmt.Errorf("%w: manifest digest mismatch", ErrTamperDetected)
+		in.AnswerKeyWorldId = wid
+	}
+	if a.FaultSchedule != nil {
+		in.HasFaultSchedule = true
+		if a.Bundle != nil && in.BundleValid {
+			in.FaultScheduleAgreesBundle = a.FaultSchedule.ScheduleDigest() == a.Bundle.FaultSchedule.ScheduleDigest()
 		}
-	}
-	if a.Plan == nil {
-		if a.Digests.PlanDigest != "" {
-			return fmt.Errorf("%w: missing RunPlan for pinned plan_digest", ErrTamperDetected)
-		}
-		return nil
-	}
-	gotPlanDigest, err := a.Plan.Digest()
-	if err != nil {
-		return fmt.Errorf("%w: run_plan invalid: %v", ErrTamperDetected, err)
-	}
-	if !constantTimeDigestEqual(gotPlanDigest, a.Digests.PlanDigest) {
-		return fmt.Errorf("%w: RunPlan canonical digest mismatch", ErrTamperDetected)
-	}
-	if a.Digests.ManifestDigest != "" && !constantTimeDigestEqual(a.Plan.ManifestDigest, a.Digests.ManifestDigest) {
-		return fmt.Errorf("%w: RunPlan manifest_digest mismatch", ErrTamperDetected)
-	}
-	if ak != nil && ak.WorldID != "" && ak.WorldID != a.Plan.WorldID {
-		return fmt.Errorf("%w: answer_key world_id %q != run_plan world_id %q", ErrTamperDetected, ak.WorldID, a.Plan.WorldID)
 	}
 	if fs != nil {
-		if fs.WorldID != "" && fs.WorldID != a.Plan.WorldID {
-			return fmt.Errorf("%w: fault_schedule world_id %q != run_plan world_id %q", ErrTamperDetected, fs.WorldID, a.Plan.WorldID)
+		in.FaultScheduleVerified = fs.VerifySchedule(a.Digests.FaultScheduleDigest)
+		wid, err := boundedArchiveStr(fs.WorldID, 256)
+		if err != nil {
+			return err
 		}
-		if a.Plan.FaultScheduleDigest != "" && !fs.VerifySchedule(a.Plan.FaultScheduleDigest) {
-			return fmt.Errorf("%w: RunPlan fault_schedule_digest does not match SealedFaultSchedule", ErrTamperDetected)
+		in.FaultScheduleWorldId = wid
+	}
+	if a.Manifest != nil {
+		in.HasManifest = true
+		if err := spec.VerifyManifest(*a.Manifest); err == nil {
+			in.ManifestVerified = true
+			if md, err := a.Manifest.Digest(); err == nil {
+				in.ManifestDigestMatches = constantTimeDigestEqual(md, a.Digests.ManifestDigest)
+			}
 		}
+	}
+	if a.Plan != nil {
+		in.HasPlan = true
+		wid, err := boundedArchiveStr(a.Plan.WorldID, 256)
+		if err != nil {
+			return err
+		}
+		in.PlanWorldId = wid
+		if pd, err := a.Plan.Digest(); err == nil {
+			in.PlanValid = true
+			in.PlanDigestMatches = constantTimeDigestEqual(pd, a.Digests.PlanDigest)
+		}
+		if a.Digests.ManifestDigest != "" {
+			in.PlanManifestMatches = constantTimeDigestEqual(a.Plan.ManifestDigest, a.Digests.ManifestDigest)
+		}
+		in.PlanHasFaultScheduleDigest = a.Plan.FaultScheduleDigest != ""
+		if fs != nil && in.PlanHasFaultScheduleDigest {
+			in.PlanFaultScheduleMatches = fs.VerifySchedule(a.Plan.FaultScheduleDigest)
+		}
+	}
+
+	res, err := graderw5.TryVerifyArchiveHeaders(in)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrTamperDetected, err)
+	}
+	if !res.Ok {
+		return mapGraderError(res.Err)
 	}
 	return nil
 }
@@ -313,6 +339,17 @@ func sealSlice[T canonicalContract](items []T, keyFn func(T) string) (map[string
 	return out, nil
 }
 
+func trimErr256(err error) string {
+	s := err.Error()
+	if !utf8.ValidString(s) {
+		return "invalid utf-8 error"
+	}
+	if len(s) > 256 {
+		return s[:256]
+	}
+	return s
+}
+
 func verifyTypedCollection[T canonicalContract](
 	kind string,
 	items []T,
@@ -320,94 +357,76 @@ func verifyTypedCollection[T canonicalContract](
 	requireDigests bool,
 	keyFn func(T) string,
 ) error {
-	if len(items) == 0 {
-		if len(expected) > 0 {
-			return fmt.Errorf("%w: %s digests pinned without records", ErrTamperDetected, kind)
-		}
-		return nil
+	if !utf8.ValidString(kind) || len(kind) > 64 {
+		return fmt.Errorf("%w: invalid collection kind", ErrTamperDetected)
 	}
-	if !requireDigests && len(expected) == 0 {
-		seen := make(map[string]struct{}, len(items))
-		for _, item := range items {
-			k := keyFn(item)
-			if _, dup := seen[k]; dup {
-				return fmt.Errorf("%w: duplicate %s key %q", ErrTamperDetected, kind, k)
-			}
-			seen[k] = struct{}{}
-			if err := item.Validate(); err != nil {
-				return fmt.Errorf("%w: %s %q invalid: %v", ErrTamperDetected, kind, k, err)
-			}
-		}
-		return nil
+	if len(items) > 512 {
+		return fmt.Errorf("%w: %s count %d exceeds limit 512", ErrTamperDetected, kind, len(items))
 	}
-	if len(expected) != len(items) {
-		return fmt.Errorf("%w: %s digest map count %d != record count %d", ErrTamperDetected, kind, len(expected), len(items))
-	}
-	seen := make(map[string]struct{}, len(items))
-	for _, item := range items {
+	checks := make([]graderw5.CollectionItemCheck, len(items))
+	needDigests := requireDigests || len(expected) > 0
+	for i, item := range items {
 		k := keyFn(item)
-		if _, dup := seen[k]; dup {
-			return fmt.Errorf("%w: duplicate %s key %q", ErrTamperDetected, kind, k)
+		if !utf8.ValidString(k) || len(k) > 256 {
+			return fmt.Errorf("%w: invalid %s key length or utf-8", ErrTamperDetected, kind)
 		}
-		seen[k] = struct{}{}
-		want, ok := expected[k]
-		if !ok {
-			return fmt.Errorf("%w: %s %q missing expected digest", ErrTamperDetected, kind, k)
+		chk := graderw5.CollectionItemCheck{Key: k}
+		if err := item.Validate(); err != nil {
+			chk.Valid = false
+			chk.ValidErr = trimErr256(err)
+		} else {
+			chk.Valid = true
 		}
-		got, err := item.Digest()
-		if err != nil {
-			return fmt.Errorf("%w: %s %q digest failed: %v", ErrTamperDetected, kind, k, err)
+		if needDigests && chk.Valid {
+			d, err := item.Digest()
+			if err != nil {
+				chk.DigestValid = false
+				chk.DigestErr = trimErr256(err)
+			} else {
+				chk.DigestValid = true
+				if want, ok := expected[k]; ok {
+					chk.DigestMatchesExpected = constantTimeDigestEqual(d, want)
+				}
+			}
 		}
-		if !constantTimeDigestEqual(got, want) {
-			return fmt.Errorf("%w: %s %q canonical digest mismatch", ErrTamperDetected, kind, k)
-		}
+		checks[i] = chk
+	}
+
+	res, err := graderw5.TryVerifyCollectionItems(kind, checks, false, int64(len(expected)), requireDigests)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrTamperDetected, err)
+	}
+	if !res.Ok {
+		return mapGraderError(res.Err)
 	}
 	return nil
 }
 
 func verifyReceiptLineage(receipts []spec.Receipt) error {
-	if len(receipts) == 0 {
-		return nil
+	if len(receipts) > 512 {
+		return fmt.Errorf("%w: receipt count %d exceeds limit 512", ErrTamperDetected, len(receipts))
 	}
-	byID := make(map[string]spec.Receipt, len(receipts))
-	for _, r := range receipts {
-		byID[r.EventID] = r
+	nodes := make([]graderw5.ReceiptNode, len(receipts))
+	for i, r := range receipts {
+		if !utf8.ValidString(r.EventID) || len(r.EventID) > 256 {
+			return fmt.Errorf("%w: invalid receipt event_id", ErrTamperDetected)
+		}
+		if !utf8.ValidString(r.ParentEventID) || len(r.ParentEventID) > 256 {
+			return fmt.Errorf("%w: invalid receipt parent_event_id", ErrTamperDetected)
+		}
+		nodes[i] = graderw5.ReceiptNode{
+			EventId:       r.EventID,
+			ParentEventId: r.ParentEventID,
+			Sequence:      int64(r.Sequence),
+			LogicalTime:   r.LogicalTime,
+		}
 	}
-	const (
-		unvisited = 0
-		visiting  = 1
-		visited   = 2
-	)
-	state := make(map[string]int, len(receipts))
-	var visit func(id string) error
-	visit = func(id string) error {
-		switch state[id] {
-		case visiting:
-			return fmt.Errorf("%w: receipt lineage cycle at %q", ErrTamperDetected, id)
-		case visited:
-			return nil
-		}
-		state[id] = visiting
-		r := byID[id]
-		if r.ParentEventID != "" {
-			parent, ok := byID[r.ParentEventID]
-			if !ok {
-				return fmt.Errorf("%w: receipt %q references missing parent %q", ErrTamperDetected, r.EventID, r.ParentEventID)
-			}
-			if parent.Sequence > r.Sequence || parent.LogicalTime > r.LogicalTime {
-				return fmt.Errorf("%w: receipt %q precedes parent %q", ErrTamperDetected, r.EventID, r.ParentEventID)
-			}
-			if err := visit(r.ParentEventID); err != nil {
-				return err
-			}
-		}
-		state[id] = visited
-		return nil
+	res, err := graderw5.TryVerifyReceiptLineage(nodes, false)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrTamperDetected, err)
 	}
-	for _, r := range receipts {
-		if err := visit(r.EventID); err != nil {
-			return err
-		}
+	if !res.Ok {
+		return mapGraderError(res.Err)
 	}
 	return nil
 }

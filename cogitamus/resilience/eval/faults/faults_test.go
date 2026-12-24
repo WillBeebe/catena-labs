@@ -134,8 +134,9 @@ func TestImportBlindingAndNoGlobalRand(t *testing.T) {
 	}
 	fset := token.NewFileSet()
 	allowedExternal := map[string]bool{
-		"github.com/WillBeebe/catena-labs/cogitamus/resilience/spec":   true,
-		"github.com/WillBeebe/catena-labs/cogitamus/resilience/sealed": true,
+		"github.com/WillBeebe/catena-labs/cogitamus/resilience/spec":                          true,
+		"github.com/WillBeebe/catena-labs/cogitamus/resilience/sealed":                        true,
+		"github.com/WillBeebe/catena-labs/cogitamus/resilience/eval/faults/internal/faultsw5": true,
 	}
 
 	for _, entry := range entries {
@@ -672,11 +673,11 @@ func indexDamagedByID(t *testing.T, items []faults.DamagedObservation) map[strin
 			t.Fatalf("obs %s CanonicalJSON: %v", item.Observation.ID, err)
 		}
 		combined, err := spec.CanonicalJSON(struct {
-			Obs       json.RawMessage                `json:"obs"`
-			Slot      spec.SlotID                    `json:"slot"`
+			Obs       json.RawMessage               `json:"obs"`
+			Slot      spec.SlotID                   `json:"slot"`
 			Fields    map[spec.EstimateField]string `json:"fields"`
-			Corrupted bool                           `json:"corrupted"`
-			Offline   bool                           `json:"offline"`
+			Corrupted bool                          `json:"corrupted"`
+			Offline   bool                          `json:"offline"`
 		}{
 			Obs:       obsRaw,
 			Slot:      item.Slot,
