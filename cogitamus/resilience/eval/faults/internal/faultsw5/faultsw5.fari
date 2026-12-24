@@ -722,7 +722,7 @@ pure fn check_cycles_and_map(obs: Seq<ObsMeta, 0, 256>) -> Result<Map<Utf8<0, 25
             end
         end
         let init_stack: Seq<(Int64, Int64), 0, 512> = [(start, 0i64)]
-        let dfs_vis: Map<Int64, Int64, 256> = repeat max_iters 2048 with stack: Seq<(Int64, Int64), 0, 512> = init_stack, cur_vis: Map<Int64, Int64, 256> = vis1
+        let dfs_vis: Map<Int64, Int64, 256> = repeat max_iters 8448 with stack: Seq<(Int64, Int64), 0, 512> = init_stack, cur_vis: Map<Int64, Int64, 256> = vis1
             let slen: Int64 = stack.len() as Int64
             if slen == 0i64 then
                 break cur_vis

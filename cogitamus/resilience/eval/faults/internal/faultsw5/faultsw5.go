@@ -19,9 +19,9 @@ const (
 	FariTarget          = "go_lib"
 	FariSchemaVersion   = "1"
 	FariCompilerProfile = "faultsw5"
-	FariSourceDigest    = "4fe4f4acdfe3fa2d71efc455c426e44bf75d718ac3736d86454227e96ba03a85"
+	FariSourceDigest    = "92d1778f4cd28a60625e4b4f58881cd934502b4fc6c4a3321f41d18ac0d851a5"
 	FariInterfaceDigest = "2b0d1e66f7a0bfe909e4201af13de9c53f664709aeddbb00efc7b5063a245edd"
-	FariPlanDigest      = "3a42677156c1bd53e885c9dbd61c13212fdd08ab35754af0f8594330ba7ea1a3"
+	FariPlanDigest      = "ca72a11018b12c5cfb7d8f7a932b901b0bbeca01493969de506ed18a5dc965f5"
 )
 
 type F5TrapError struct {
@@ -4849,7 +4849,7 @@ func f5Impl_check_cycles_and_map(f5Depth int, v_obs_796 []ObsMeta) F5Result[F5Ma
 						var _repRes_901 F5Map[int64, int64] = (*new(F5Map[int64, int64]))
 						_repBrk_902 := false
 					f5Loop_900:
-						for _rIter_903 := uint64(0); _rIter_903 < uint64(2048); _rIter_903++ {
+						for _rIter_903 := uint64(0); _rIter_903 < uint64(8448); _rIter_903++ {
 							var _tmp_904 F5Unit
 							_ = _tmp_904
 							{

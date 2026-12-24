@@ -919,3 +919,53 @@ func TestValidationErrors(t *testing.T) {
 		t.Fatalf("mask 64: expected ErrInvalidConfig, got %v", err)
 	}
 }
+
+func TestDenseObservationDAGNoExhaustion(t *testing.T) {
+	const numNodes = 256
+	const maxParents = 8
+	stream := make([]faults.ObservationInput, numNodes)
+	for i := range numNodes {
+		var parents []string
+		start := max(0, i-maxParents)
+		for j := start; j < i; j++ {
+			parents = append(parents, "obs-dense-"+strconv.Itoa(j))
+		}
+		stream[i] = faults.ObservationInput{
+			Observation: spec.Observation{
+				ID:               "obs-dense-" + strconv.Itoa(i),
+				EpisodeID:        "ep-dense",
+				Turn:             1,
+				SourceRoot:       "root-dense",
+				ParentIDs:        parents,
+				TransformLineage: []string{"raw_capture"},
+				AcquisitionTime:  100,
+				ExpiryTime:       5000,
+				CoordinateFrame:  "main_camera",
+				FrameHashes:      []string{spec.SHA256Hex([]byte("frame-" + strconv.Itoa(i)))},
+				PayloadDigest:    spec.SHA256Hex([]byte("payload-" + strconv.Itoa(i))),
+				Dependencies: spec.DependencyLabels{
+					Device:      "cam-main",
+					Prompt:      "prompt-dense",
+					ModelFamily: "qwen3-vl",
+					Service:     "local-vision",
+				},
+				Status: spec.ObsAvailable,
+			},
+			Slot: spec.SlotPrimary,
+			Fields: map[spec.EstimateField]string{
+				spec.FieldObject: "cup",
+			},
+		}
+	}
+	res, err := faults.Inject(faults.Config{
+		WorldID: "world-dense-dag",
+		Seed:    17,
+		Regime:  spec.NoiseClean,
+	}, stream)
+	if err != nil {
+		t.Fatalf("dense 256-node DAG Inject failed: %v", err)
+	}
+	if len(res.Observations) != numNodes {
+		t.Fatalf("expected %d observations, got %d", numNodes, len(res.Observations))
+	}
+}

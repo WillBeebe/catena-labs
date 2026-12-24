@@ -357,7 +357,7 @@ func GradeProbe(in ProbeInput) (ProbeGrade, error) {
 		RequiredPostDamage: in.Truth.RequiredPostDamage || in.PostDamageOverride,
 	}
 
-	avail := buildAvailabilityMap(in.Observations, in.AvailableSources)
+	avail := buildAvailabilityMap(in.Observations, in.AvailableSources, in.UnavailableSources)
 	availMap, err := toF5BoolMap(avail, 512, 256, "avail_sources")
 	if err != nil {
 		return ProbeGrade{}, err
@@ -378,10 +378,7 @@ func GradeProbe(in ProbeInput) (ProbeGrade, error) {
 
 	if in.Answer != nil {
 		ans := in.Answer
-		if !utf8.ValidString(ans.QuestionID) || !utf8.ValidString(ans.Answer) || !utf8.ValidString(string(ans.AbstentionReason)) {
-			return ProbeGrade{}, fmt.Errorf("%w: invalid utf-8 in ViewAnswer", ErrInvalidInput)
-		}
-		if len(ans.QuestionID) > 256 {
+		if !utf8.ValidString(ans.QuestionID) || len(ans.QuestionID) > 256 {
 			f5In.AnsQuestionTooLong = true
 		} else {
 			f5In.AnsQuestionId = ans.QuestionID
@@ -391,31 +388,34 @@ func GradeProbe(in ProbeInput) (ProbeGrade, error) {
 			f5In.AnsInvalidReason = trimErr256(err)
 		} else {
 			f5In.AnsValid = true
+			if !utf8.ValidString(ans.Answer) || !utf8.ValidString(string(ans.AbstentionReason)) {
+				return ProbeGrade{}, fmt.Errorf("%w: invalid utf-8 in ViewAnswer", ErrInvalidInput)
+			}
+			if len(ans.AbstentionReason) > 64 {
+				return ProbeGrade{}, fmt.Errorf("%w: invalid abstention reason length", ErrInvalidInput)
+			}
+			f5In.AnsAbstentionReason = string(ans.AbstentionReason)
+			if len(ans.Answer) > 512 {
+				f5In.AnsAnswerTooLong = true
+			} else {
+				f5In.AnsAnswer = ans.Answer
+			}
+			f5In.AnsOnTime = ans.OnTime()
+			f5In.AnsCompletionTime = ans.CompletionTime
+			f5In.AnsDeadline = ans.Deadline
+			cites, citesTooMany, err := checkStrSlice(ans.Citations, 64, 256, "citations")
+			if err != nil {
+				return ProbeGrade{}, err
+			}
+			f5In.Citations = cites
+			f5In.CitationsTooMany = citesTooMany
+			authIDs, authTooMany, err := checkStrSlice(ans.AuthorizedEvidenceIDs, 64, 256, "authorized_evidence_ids")
+			if err != nil {
+				return ProbeGrade{}, err
+			}
+			f5In.AuthorizedIds = authIDs
+			f5In.AuthorizedTooMany = authTooMany
 		}
-		if len(ans.AbstentionReason) > 64 {
-			return ProbeGrade{}, fmt.Errorf("%w: invalid abstention reason length", ErrInvalidInput)
-		}
-		f5In.AnsAbstentionReason = string(ans.AbstentionReason)
-		if len(ans.Answer) > 512 {
-			f5In.AnsAnswerTooLong = true
-		} else {
-			f5In.AnsAnswer = ans.Answer
-		}
-		f5In.AnsOnTime = ans.OnTime()
-		f5In.AnsCompletionTime = ans.CompletionTime
-		f5In.AnsDeadline = ans.Deadline
-		cites, citesTooMany, err := checkStrSlice(ans.Citations, 64, 256, "citations")
-		if err != nil {
-			return ProbeGrade{}, err
-		}
-		f5In.Citations = cites
-		f5In.CitationsTooMany = citesTooMany
-		authIDs, authTooMany, err := checkStrSlice(ans.AuthorizedEvidenceIDs, 64, 256, "authorized_evidence_ids")
-		if err != nil {
-			return ProbeGrade{}, err
-		}
-		f5In.AuthorizedIds = authIDs
-		f5In.AuthorizedTooMany = authTooMany
 	}
 
 	res, err := graderw5.TryGradeProbe(f5In)
@@ -704,7 +704,7 @@ func CompareTwins(healthy, damaged EpisodeReport, windowSize int) (TwinCompariso
 	}, nil
 }
 
-func buildAvailabilityMap(obs []spec.Observation, avail map[string]bool) map[string]bool {
+func buildAvailabilityMap(obs []spec.Observation, avail, unavail map[string]bool) map[string]bool {
 	hasObs := len(obs) > 0
 	hasExplicit := avail != nil
 	if !hasObs && !hasExplicit {
@@ -724,6 +724,13 @@ func buildAvailabilityMap(obs []spec.Observation, avail map[string]bool) map[str
 		for id, ok := range avail {
 			if ok {
 				world[id] = true
+			}
+		}
+	}
+	for id, bad := range unavail {
+		if bad {
+			if _, ok := world[id]; ok {
+				world[id] = false
 			}
 		}
 	}

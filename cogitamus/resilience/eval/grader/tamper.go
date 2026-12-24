@@ -340,14 +340,21 @@ func sealSlice[T canonicalContract](items []T, keyFn func(T) string) (map[string
 }
 
 func trimErr256(err error) string {
+	if err == nil {
+		return ""
+	}
 	s := err.Error()
 	if !utf8.ValidString(s) {
 		return "invalid utf-8 error"
 	}
-	if len(s) > 256 {
-		return s[:256]
+	if len(s) <= 256 {
+		return s
 	}
-	return s
+	n := 256
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
 }
 
 func verifyTypedCollection[T canonicalContract](

@@ -552,10 +552,13 @@ pure fn validate_probe_truth(t: ProbeTruthMeta) -> Result<Bool, GraderError>
 end
 
 pure fn world_available(id: Utf8<0, 256>, has_catalog: Bool, avail: Map<Utf8<0, 256>, Bool, 512>, unavail: Map<Utf8<0, 256>, Bool, 512>) -> Bool
+    if unavail.get(id).unwrap_or(false) then
+        return false
+    end
     if has_catalog then
         avail.get(id).unwrap_or(false)
     else
-        !unavail.get(id).unwrap_or(false)
+        true
     end
 end
 

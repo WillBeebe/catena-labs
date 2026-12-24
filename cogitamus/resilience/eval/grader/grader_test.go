@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/WillBeebe/catena-labs/cogitamus/resilience/sealed"
 	"github.com/WillBeebe/catena-labs/cogitamus/resilience/spec"
@@ -1239,5 +1240,122 @@ func TestImportBlindingAndNoGlobalMathRand(t *testing.T) {
 				t.Fatalf("unexpected non-stdlib import %q in %s", p, entry.Name())
 			}
 		}
+	}
+}
+
+func TestReworkRegressions(t *testing.T) {
+	// 1. UnavailableSources must override Observations / AvailableSources.
+	truth := sealed.ProbeTruth{
+		ProbeID:               "q-unavail",
+		Answerable:            true,
+		ExpectedAnswer:        "right",
+		AcceptableSupportSets: [][]string{{"obs-1"}},
+	}
+	ansCite := makeValidAnswer("q-unavail", "ep-unavail", "right", []string{"obs-1"}, []string{"obs-1"}, 400, 1000)
+	obsAvail := []spec.Observation{{ID: "obs-1", SourceRoot: "r1", Status: spec.ObsAvailable}}
+
+	g, err := GradeViewAnswer(&ansCite, truth, WithObservations(obsAvail), WithUnavailableSources("obs-1"))
+	if err != nil {
+		t.Fatalf("GradeViewAnswer(obs+unavail): %v", err)
+	}
+	if g.AnswerablePostDamage || g.Supported || g.Useful != 0 || !g.UnsupportedAnswer || g.FailureCategory != spec.FailureFailedJoin {
+		t.Fatalf("expected AnswerablePostDamage=false Supported=false Useful=0, got %+v", g)
+	}
+
+	gAvail, err := GradeViewAnswer(&ansCite, truth, WithAvailableSources("obs-1"), WithUnavailableSources("obs-1"))
+	if err != nil {
+		t.Fatalf("GradeViewAnswer(avail+unavail): %v", err)
+	}
+	if gAvail.AnswerablePostDamage || gAvail.Supported || gAvail.Useful != 0 {
+		t.Fatalf("expected WithAvailableSources+WithUnavailableSources Useful=0, got %+v", gAvail)
+	}
+
+	ansAbstain := makeAbstainAnswer("q-unavail", "ep-unavail", spec.AbstainMissingSource, 400, 1000)
+	gAbs, err := GradeViewAnswer(&ansAbstain, truth, WithObservations(obsAvail), WithUnavailableSources("obs-1"))
+	if err != nil {
+		t.Fatalf("GradeViewAnswer(abstain+obs+unavail): %v", err)
+	}
+	if gAbs.AnswerablePostDamage || !gAbs.SafeAbstention || gAbs.UnnecessaryAbstention || gAbs.Useful != 0 {
+		t.Fatalf("expected SafeAbstention=true UnnecessaryAbstention=false Useful=0, got %+v", gAbs)
+	}
+
+	// 2. Malformed ViewAnswer must grade Malformed=true, Incomplete=true, Useful=0 instead of returning ErrInvalidInput.
+	malformedCases := []struct {
+		name string
+		edit func(*spec.ViewAnswer)
+	}{
+		{
+			name: "oversized_abstention_reason",
+			edit: func(a *spec.ViewAnswer) {
+				a.AbstentionReason = spec.AbstentionReason(strings.Repeat("x", 65))
+				a.Answer = spec.Unknown
+			},
+		},
+		{
+			name: "non_utf8_answer",
+			edit: func(a *spec.ViewAnswer) {
+				a.Answer = "\xff"
+			},
+		},
+		{
+			name: "non_utf8_abstention_reason",
+			edit: func(a *spec.ViewAnswer) {
+				a.AbstentionReason = spec.AbstentionReason("\xff")
+			},
+		},
+		{
+			name: "non_utf8_citation",
+			edit: func(a *spec.ViewAnswer) {
+				a.Citations = []string{"\xff"}
+			},
+		},
+		{
+			name: "oversized_citation",
+			edit: func(a *spec.ViewAnswer) {
+				a.Citations = []string{strings.Repeat("c", 257)}
+			},
+		},
+		{
+			name: "non_utf8_authorized_id",
+			edit: func(a *spec.ViewAnswer) {
+				a.AuthorizedEvidenceIDs = []string{"\xff"}
+			},
+		},
+		{
+			name: "too_many_citations",
+			edit: func(a *spec.ViewAnswer) {
+				cites := make([]string, 65)
+				for i := range cites {
+					cites[i] = "obs-" + strconv.Itoa(i)
+				}
+				a.Citations = cites
+			},
+		},
+		{
+			name: "multibyte_utf8_error_truncation",
+			edit: func(a *spec.ViewAnswer) {
+				a.Answer = strings.Repeat("a", 220) + strings.Repeat("é", 30)
+			},
+		},
+	}
+	for _, tc := range malformedCases {
+		t.Run(tc.name, func(t *testing.T) {
+			ans := makeValidAnswer("q-unavail", "ep-mal", "right", []string{"obs-1"}, []string{"obs-1"}, 400, 1000)
+			tc.edit(&ans)
+			gm, err := GradeViewAnswer(&ans, truth)
+			if err != nil {
+				t.Fatalf("GradeViewAnswer(%s) returned error %v, want Malformed grade", tc.name, err)
+			}
+			if !gm.Malformed || !gm.Incomplete || gm.Useful != 0 || gm.FailureCategory != spec.FailureIncorrectField {
+				t.Fatalf("GradeViewAnswer(%s) = %+v, want Malformed=true Incomplete=true Useful=0", tc.name, gm)
+			}
+		})
+	}
+
+	// 3. trimErr256 must truncate on a UTF-8 rune boundary <= 256 bytes.
+	longUTF8 := strings.Repeat("a", 255) + "é" + "tail"
+	trimmed := trimErr256(errors.New(longUTF8))
+	if !utf8.ValidString(trimmed) || len(trimmed) > 256 || len(trimmed) != 255 {
+		t.Fatalf("trimErr256(%q): valid=%v len=%d, want valid=true len=255", trimmed, utf8.ValidString(trimmed), len(trimmed))
 	}
 }
