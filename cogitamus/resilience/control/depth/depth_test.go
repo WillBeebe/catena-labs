@@ -6,6 +6,7 @@ import (
 	"errors"
 	"go/parser"
 	"go/token"
+	"math"
 	"os"
 	"reflect"
 	"slices"
@@ -1015,11 +1016,12 @@ func TestDepthIsolationASTAndZeroForbiddenMarkers(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unquote import in %s: %v", entry.Name(), err)
 			}
-			// Must ONLY import stdlib, lab/resilience/spec, or lab/resilience/fari
-			// (plus package depth itself in *_test.go).
+			// Must ONLY import stdlib, resilience/spec, resilience/fari, or depth's own
+			// internal Fari 5 module (plus package depth itself in *_test.go).
 			if strings.Contains(p, ".") {
 				allowed := p == "github.com/WillBeebe/catena-labs/cogitamus/resilience/spec" ||
 					p == "github.com/WillBeebe/catena-labs/cogitamus/resilience/fari" ||
+					p == "github.com/WillBeebe/catena-labs/cogitamus/resilience/control/depth/internal/depthw5" ||
 					(isTest && p == "github.com/WillBeebe/catena-labs/cogitamus/resilience/control/depth")
 				if !allowed {
 					t.Fatalf("import violation in %s: forbidden external/sibling package %q", entry.Name(), p)
@@ -1048,6 +1050,70 @@ func TestDepthIsolationASTAndZeroForbiddenMarkers(t *testing.T) {
 	}
 	for _, rt := range workerTypes {
 		assertNoForbiddenTags(t, rt, forbidden)
+	}
+}
+
+func TestDepthW5GuardrailsOverflowAndBoundedStrings(t *testing.T) {
+	obs := baseObs("obs-w5-1", "root-1", nil, []string{"raw_capture"}, "main_camera")
+	est := baseEstimate("est-w5-1", "obs-w5-1")
+
+	// 1. Int64 overflow on default ReplyDeadline (EventTime near MaxInt64) returns explicit ErrInvalidContract instead of trapping.
+	estMax := est
+	estMax.EventTime = math.MaxInt64 - 10
+	if _, err := depth.Evaluate(depth.Input{
+		Estimate:     estMax,
+		Observations: []spec.Observation{obs},
+	}); !errors.Is(err, spec.ErrInvalidContract) {
+		t.Fatalf("expected ErrInvalidContract for ReplyDeadline overflow, got %v", err)
+	}
+
+	// 2a. Distinct oversized (>256B) subjects never alias to "" or equal.
+	longSubjA := strings.Repeat("a", 300)
+	longSubjB := strings.Repeat("b", 300)
+	estLongSubj := baseEstimate("est-w5-long-subj", "obs-w5-1")
+	estLongSubj.Subject = longSubjA
+	resLongSubj, err := depth.Evaluate(depth.Input{
+		Estimate:            estLongSubj,
+		Observations:        []spec.Observation{obs},
+		TargetSubject:       longSubjB,
+		ObservationSubjects: map[string]string{"obs-w5-1": longSubjB},
+	})
+	if err != nil {
+		t.Fatalf("Evaluate with oversized subjects failed: %v", err)
+	}
+	if resLongSubj.Observations[0].SubjectMatches {
+		t.Fatalf("distinct oversized subjects must NOT alias to empty/equal")
+	}
+	ftH := findFieldTrace(t, resLongSubj, spec.FieldHorizontal)
+	if ftH.ReasonCode != spec.ReasonSubjectMismatch {
+		t.Fatalf("expected ReasonSubjectMismatch for distinct oversized subjects, got %+v", ftH)
+	}
+
+	// 2b. Oversized invalid-UTF8 transform text is preserved verbatim without wiping/trapping.
+	badUTF8Tx := "custom_tx_\xff\xfe_" + strings.Repeat("z", 280)
+	obsBadTx := baseObs("obs-w5-badtx", "root-1", nil, []string{"raw_capture", badUTF8Tx}, "main_camera")
+	resBadTx, err := depth.Evaluate(depth.Input{
+		Estimate:     baseEstimate("est-w5-badtx", "obs-w5-badtx"),
+		Observations: []spec.Observation{obsBadTx},
+	})
+	if err != nil {
+		t.Fatalf("Evaluate with invalid-UTF8 transform failed: %v", err)
+	}
+	if len(resBadTx.Observations) != 1 || !slices.Equal(resBadTx.Observations[0].ResolvedTransforms, []string{"raw_capture", badUTF8Tx}) {
+		t.Fatalf("expected verbatim free-form transform preservation, got %+v", resBadTx.Observations)
+	}
+
+	// 3. Slice bound pre-check returns explicit ErrBudgetExceeded instead of trapping.
+	tooManyFields := make([]spec.EstimateField, 20)
+	for i := range tooManyFields {
+		tooManyFields[i] = spec.FieldHorizontal
+	}
+	if _, err := depth.Evaluate(depth.Input{
+		Estimate:     est,
+		Observations: []spec.Observation{obs},
+		TargetFields: tooManyFields,
+	}); !errors.Is(err, spec.ErrBudgetExceeded) {
+		t.Fatalf("expected ErrBudgetExceeded for oversized TargetFields, got %v", err)
 	}
 }
 
