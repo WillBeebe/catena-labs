@@ -1,0 +1,14 @@
+# Build & Python bytecode artifacts
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+dist/
+build/
+
+# Large unpinned checkpoints & raw recordings
+**/*.safetensors
+**/*.npz
+**/*.pt
+**/*.ckpt
+**/*.mp4
