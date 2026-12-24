@@ -12,6 +12,7 @@ import (
 
 	"github.com/WillBeebe/catena-labs/cogitamus/resilience/model"
 	"github.com/WillBeebe/catena-labs/cogitamus/resilience/spec"
+	"github.com/WillBeebe/catena-labs/cogitamus/resilience/transfer/runtime/internal/runtimew5"
 )
 
 // ReverseTransferOutcome classifies whether inherited transfer benefit vanished
@@ -45,7 +46,10 @@ type ReverseTransferResult struct {
 // inherited graph transfer benefits vanish or reverse below cold start.
 func RunReverseTransferSuite() ([]ReverseTransferResult, error) {
 	truth := DefaultGroundTruth()
-	coldAcc, coldLat := reconstructColdStart(truth)
+	coldAcc, coldLat, err := reconstructColdStart(truth)
+	if err != nil {
+		return nil, err
+	}
 	results := make([]ReverseTransferResult, 0, 5)
 
 	// 1. Domain shift prior inversion: inherited graph is version-valid and
@@ -76,7 +80,10 @@ func RunReverseTransferSuite() ([]ReverseTransferResult, error) {
 		if err := FenceCheck(g, 3, "resilience-v1", g.StateDigest); err != nil {
 			return nil, err
 		}
-		inhAcc, inhLat := evaluateWithGraph(g, truth)
+		inhAcc, inhLat, err := evaluateWithGraph(g, truth)
+		if err != nil {
+			return nil, err
+		}
 		gain := inhAcc - coldAcc
 		results = append(results, ReverseTransferResult{
 			Scenario:          "domain_shift_prior_inversion",
@@ -183,18 +190,20 @@ func RunReverseTransferSuite() ([]ReverseTransferResult, error) {
 	{
 		nodes := make([]ReplayNode, 0, len(truth))
 		for i, gt := range truth {
+			tpl, err := runtimew5.TryBuildPriorTemplate("overconfident", int64(i))
+			if err != nil {
+				return nil, err
+			}
 			label := gt.TrueLabel
-			conf := 0.88
-			if i < 4 {
+			if !tpl.UseTruthLabel {
 				label = "wall" // noisy miscalibration on 4 cold-start-correct nodes
-				conf = 0.91
 			}
 			nodes = append(nodes, ReplayNode{
 				ID:         gt.ID,
 				Label:      label,
-				Weight:     0.75,
-				Confidence: conf,
-				Freshness:  0.80,
+				Weight:     tpl.Weight,
+				Confidence: tpl.Confidence,
+				Freshness:  tpl.Freshness,
 			})
 		}
 		g, err := (ReplayGraph{
@@ -207,7 +216,10 @@ func RunReverseTransferSuite() ([]ReverseTransferResult, error) {
 		if err != nil {
 			return nil, err
 		}
-		inhAcc, inhLat := evaluateWithGraph(g, truth)
+		inhAcc, inhLat, err := evaluateWithGraph(g, truth)
+		if err != nil {
+			return nil, err
+		}
 		gain := inhAcc - coldAcc
 		results = append(results, ReverseTransferResult{
 			Scenario:          "overconfident_noise_amplification",

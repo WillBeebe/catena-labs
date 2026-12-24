@@ -1,0 +1,521 @@
+fari 5
+export application vinylw5
+profile allow_float64 true float_nan canonical float_inf allow
+
+# Pure delayed-verifier vinyl transfer workload rules, linear resampling,
+# block correlation statistics, hybrid noise/bridging state transitions,
+# failure mode classification, and strategy summary aggregation.
+
+export record TrialValidationInput
+    lesson_shift: Int64
+    speed_ratio: Float64
+    strategy: Utf8<0, 32>
+    strategy_too_long: Bool
+    strategy_valid_utf8: Bool
+    has_score_adapter: Bool
+end
+
+export record TrialValidationOutcome
+    ok: Bool
+    code: Utf8<0, 32>
+    effective_speed: Float64
+end
+
+export record ResampleChunkInput
+    src: Seq<Float64, 0, 4096>
+    src_base: Int64
+    total_len: Int64
+    out_start: Int64
+    out_count: Int64
+    speed_ratio: Float64
+end
+
+export record BlockCorrTerms
+    valid: Bool
+    aa: Float64
+    bb: Float64
+    ab: Float64
+end
+
+export record HybridState
+    recent0: Bool
+    recent1: Bool
+    recent2: Bool
+    agree_count: Int64
+    agree_streak: Int64
+    dropout_run: Int64
+    last_noise_verdict: Utf8<0, 32>
+end
+
+export record HybridValidStepInput
+    state: HybridState
+    corr: Float64
+    current_shift: Int64
+    lesson_shift: Int64
+end
+
+export record HybridValidStepOutput
+    next_state: HybridState
+    agrees: Bool
+    prev_known: Bool
+    curr_known: Bool
+    next_known: Bool
+    prev_eq_curr: Bool
+    prev_eq_next: Bool
+    curr_eq_next: Bool
+    repaired: Bool
+end
+
+export record HybridDropoutStepOutput
+    next_state: HybridState
+    can_bridge: Bool
+    support_count: UInt64
+end
+
+export record ResolveActionOutcome
+    action: Utf8<0, 24>
+    valid: Bool
+    bridged_delta: Int64
+    abstained_delta: Int64
+end
+
+export record FailureModeInput
+    condition: Utf8<0, 48>
+    strategy: Utf8<0, 32>
+    corr: Float64
+    blocks: Int64
+    valid_blocks: Int64
+    abstained: Int64
+    bridged: Int64
+    adapted_shift: Int64
+    inherited_shift: Int64
+end
+
+export record FailureModeOutcome
+    code: Utf8<0, 48>
+end
+
+export record TrialSummaryInput
+    strategy: Utf8<0, 32>
+    corr: Float64
+    snr: Float64
+    min_lead_ms: Float64
+    blocks: Int64
+    valid_blocks: Int64
+    abstained: Int64
+end
+
+export record StrategySummaryOut
+    strategy: Utf8<0, 32>
+    mean_corr: Float64
+    min_corr: Float64
+    mean_snr: Float64
+    min_lead_ms: Float64
+    total_blocks: Int64
+    total_valid: Int64
+    total_abstains: Int64
+end
+
+export fn validate_trial_inputs(req: TrialValidationInput) -> TrialValidationOutcome
+    if req.lesson_shift < -4 or req.lesson_shift > 4 then
+        return TrialValidationOutcome { ok: false, code: "lesson_shift_out_of_range", effective_speed: 0.0 }
+    end
+    if not is_nan(req.speed_ratio) and req.speed_ratio < 0.0 then
+        return TrialValidationOutcome { ok: false, code: "negative_speed_ratio", effective_speed: 0.0 }
+    end
+    if req.strategy_too_long or not req.strategy_valid_utf8 then
+        return TrialValidationOutcome { ok: false, code: "unknown_strategy", effective_speed: 0.0 }
+    end
+    let known: Bool = req.strategy == "optical_only" or req.strategy == "stored_score" or req.strategy == "hybrid"
+    if not known then
+        return TrialValidationOutcome { ok: false, code: "unknown_strategy", effective_speed: 0.0 }
+    end
+    if (req.strategy == "stored_score" or req.strategy == "hybrid") and not req.has_score_adapter then
+        return TrialValidationOutcome { ok: false, code: "missing_score_adapter", effective_speed: 0.0 }
+    end
+    let mut eff: Float64 = req.speed_ratio
+    if not is_nan(eff) and eff == 0.0 then
+        eff = 1.0
+    end
+    TrialValidationOutcome { ok: true, code: "ok", effective_speed: eff }
+end
+
+export fn tick_clock(tick: Int64, block_size: Int64, rate: Float64) -> Float64
+    let samples: Int64 = tick * block_size
+    (samples as Float64) / rate
+end
+
+export fn check_lead_below_min(min_lead_ms: Float64, min_required_ms: Float64) -> Bool
+    if is_nan(min_lead_ms) or is_nan(min_required_ms) then
+        return false
+    end
+    min_lead_ms < min_required_ms - 0.000001
+end
+
+export fn select_frame_action(tick: Int64, covered_lens: Bool, dropout_mod: Int64, dropout_run: Int64) -> Utf8<0, 16>
+    if covered_lens then
+        return "blank"
+    end
+    if dropout_mod > 0 and tick >= 0 and (tick % dropout_mod) < dropout_run then
+        return "drop"
+    end
+    "camera"
+end
+
+export fn should_bypass_resample(src_len: Int64, speed_ratio: Float64) -> Bool
+    if src_len <= 0 then
+        return true
+    end
+    if not is_nan(speed_ratio) and (speed_ratio == 1.0 or speed_ratio <= 0.0) then
+        return true
+    end
+    false
+end
+
+export fn resample_linear_chunk(req: ResampleChunkInput) -> Result<Seq<Float64, 0, 2048>, Utf8<0, 32>>
+    if req.out_count < 0 or req.out_count > 2048 then
+        return Err("chunk_out_count_out_of_range")
+    end
+    if req.total_len <= 0 or req.src_base < 0 or req.out_start < 0 then
+        return Err("invalid_chunk_bounds")
+    end
+    let mut out: Seq<Float64, 0, 2048> = []
+    let last: Float64 = ((req.total_len - 1) as Float64)
+    let src_len: UInt64 = seq_len(req.src)
+    let mut k: Int64 = 0
+    repeat max_iters 2049
+        if k >= req.out_count then
+            break
+        end
+        let out_idx: Int64 = req.out_start + k
+        let pos: Float64 = (out_idx as Float64) * req.speed_ratio
+        let mut val: Float64 = 0.0
+        if not is_nan(pos) and not is_inf(pos) and pos >= 0.0 and pos < last then
+            let mut idx: Int64 = (pos as Int64)
+            if (idx as Float64) > pos then
+                idx = idx - 1
+            end
+            let frac: Float64 = pos - (idx as Float64)
+            let rel0: Int64 = idx - req.src_base
+            let rel1: Int64 = rel0 + 1
+            if rel0 < 0 or (rel1 as UInt64) >= src_len then
+                return Err("src_window_out_of_bounds")
+            end
+            let s0: Float64 = match seq_get(req.src, (rel0 as UInt64))
+                Some(v) -> v
+                None -> 0.0
+            end
+            let s1: Float64 = match seq_get(req.src, (rel1 as UInt64))
+                Some(v) -> v
+                None -> 0.0
+            end
+            val = (1.0 - frac) * s0 + frac * s1
+        end
+        let next_res: Result<Seq<Float64, 0, 2048>, Utf8<0, 32>> = seq_append(out, val)
+        let ok: Bool = match next_res
+            Ok(_) -> true
+            Err(_) -> false
+        end
+        if not ok then
+            return Err("resample_chunk_overflow")
+        end
+        out = match next_res
+            Ok(v) -> v
+            Err(_) -> out
+        end
+        k = k + 1
+    end
+    Ok(out)
+end
+
+export fn compute_block_corr_terms(a: Seq<Float64, 0, 2048>, b: Seq<Float64, 0, 2048>) -> BlockCorrTerms
+    let na: UInt64 = seq_len(a)
+    let nb: UInt64 = seq_len(b)
+    if na != nb or na == 0 then
+        return BlockCorrTerms { valid: false, aa: 0.0, bb: 0.0, ab: 0.0 }
+    end
+    let mut sum_a: Float64 = 0.0
+    let mut sum_b: Float64 = 0.0
+    let mut i: UInt64 = 0
+    repeat max_iters 2049
+        if i >= na then
+            break
+        end
+        let va: Float64 = match seq_get(a, i)
+            Some(v) -> v
+            None -> 0.0
+        end
+        let vb: Float64 = match seq_get(b, i)
+            Some(v) -> v
+            None -> 0.0
+        end
+        sum_a = sum_a + va
+        sum_b = sum_b + vb
+        i = i + 1
+    end
+    let n: Float64 = (na as Float64)
+    let mean_a: Float64 = sum_a / n
+    let mean_b: Float64 = sum_b / n
+
+    let mut aa: Float64 = 0.0
+    let mut bb: Float64 = 0.0
+    let mut ab: Float64 = 0.0
+    let mut j: UInt64 = 0
+    repeat max_iters 2049
+        if j >= na then
+            break
+        end
+        let va: Float64 = match seq_get(a, j)
+            Some(v) -> v
+            None -> 0.0
+        end
+        let vb: Float64 = match seq_get(b, j)
+            Some(v) -> v
+            None -> 0.0
+        end
+        let da: Float64 = va - mean_a
+        let db: Float64 = vb - mean_b
+        aa = aa + da * da
+        bb = bb + db * db
+        ab = ab + da * db
+        j = j + 1
+    end
+    if (not is_nan(aa) and aa <= 0.000000000001) or (not is_nan(bb) and bb <= 0.000000000001) then
+        return BlockCorrTerms { valid: false, aa: aa, bb: bb, ab: ab }
+    end
+    BlockCorrTerms { valid: true, aa: aa, bb: bb, ab: ab }
+end
+
+export fn clamp_corr(ab: Float64, denom: Float64) -> Float64
+    let r: Float64 = ab / denom
+    if is_nan(r) then
+        return r
+    end
+    let mut c: Float64 = r
+    if c > 1.0 then
+        c = 1.0
+    end
+    if c < -1.0 then
+        c = -1.0
+    end
+    c
+end
+
+export fn initial_hybrid_state() -> HybridState
+    HybridState {
+        recent0: false,
+        recent1: false,
+        recent2: false,
+        agree_count: 0,
+        agree_streak: 0,
+        dropout_run: 0,
+        last_noise_verdict: "unreliable_window"
+    }
+end
+
+export fn step_hybrid_valid(req: HybridValidStepInput) -> HybridValidStepOutput
+    let agrees: Bool = not is_nan(req.corr) and req.corr >= 0.70
+    let mut streak: Int64 = 0
+    if agrees then
+        streak = req.state.agree_streak + 1
+    end
+    let r0: Bool = req.state.recent1
+    let r1: Bool = req.state.recent2
+    let r2: Bool = agrees
+    let count: Int64 = req.state.agree_count + 1
+    let next_st: HybridState = HybridState {
+        recent0: r0,
+        recent1: r1,
+        recent2: r2,
+        agree_count: count,
+        agree_streak: streak,
+        dropout_run: 0,
+        last_noise_verdict: req.state.last_noise_verdict
+    }
+    HybridValidStepOutput {
+        next_state: next_st,
+        agrees: agrees,
+        prev_known: count >= 3,
+        curr_known: count >= 2,
+        next_known: true,
+        prev_eq_curr: r0 == r1,
+        prev_eq_next: r0 == r2,
+        curr_eq_next: r1 == r2,
+        repaired: req.current_shift != req.lesson_shift
+    }
+end
+
+export fn step_hybrid_dropout(state: HybridState) -> HybridDropoutStepOutput
+    let next_run: Int64 = state.dropout_run + 1
+    let can_bridge: Bool = next_run <= 2 and state.agree_streak >= 3 and state.last_noise_verdict == "stable"
+    let mut sup: UInt64 = 0
+    if state.agree_streak > 0 then
+        sup = (state.agree_streak as UInt64)
+    end
+    let next_st: HybridState = HybridState {
+        recent0: state.recent0,
+        recent1: state.recent1,
+        recent2: state.recent2,
+        agree_count: state.agree_count,
+        agree_streak: state.agree_streak,
+        dropout_run: next_run,
+        last_noise_verdict: state.last_noise_verdict
+    }
+    HybridDropoutStepOutput {
+        next_state: next_st,
+        can_bridge: can_bridge,
+        support_count: sup
+    }
+end
+
+export fn map_resolve_action(outcome: Utf8<0, 32>, dropout_mode: Bool) -> ResolveActionOutcome
+    if not dropout_mode then
+        if outcome == "primary" or outcome == "repaired" then
+            return ResolveActionOutcome { action: "emit_optical", valid: true, bridged_delta: 0, abstained_delta: 0 }
+        end
+        if outcome == "alternate" then
+            return ResolveActionOutcome { action: "emit_stored", valid: true, bridged_delta: 1, abstained_delta: 0 }
+        end
+        return ResolveActionOutcome { action: "abstain", valid: false, bridged_delta: 0, abstained_delta: 1 }
+    end
+    if outcome == "alternate" then
+        return ResolveActionOutcome { action: "emit_stored", valid: true, bridged_delta: 1, abstained_delta: 0 }
+    end
+    ResolveActionOutcome { action: "abstain", valid: false, bridged_delta: 0, abstained_delta: 1 }
+end
+
+export fn classify_failure_mode(req: FailureModeInput) -> FailureModeOutcome
+    let corr_ok: Bool = not is_nan(req.corr)
+    if req.condition == "silent_grooves" then
+        if req.valid_blocks == 0 and req.abstained == req.blocks then
+            return FailureModeOutcome { code: "safe_abstention" }
+        end
+        return FailureModeOutcome { code: "silent_groove_hallucination" }
+    end
+    if req.condition == "wrong_familiar_record" then
+        if req.strategy == "stored_score" or (corr_ok and req.corr < 0.25) then
+            return FailureModeOutcome { code: "wrong_record_hallucination" }
+        end
+        return FailureModeOutcome { code: "none_wrong_record_tracked" }
+    end
+    if req.condition == "speed_change" then
+        if req.strategy == "stored_score" or (corr_ok and req.corr < 0.25) then
+            return FailureModeOutcome { code: "speed_drift_desync" }
+        end
+        return FailureModeOutcome { code: "none_speed_locked" }
+    end
+    if req.condition == "shifted_camera" then
+        if req.strategy == "hybrid" and req.adapted_shift != req.inherited_shift and corr_ok and req.corr >= 0.85 then
+            return FailureModeOutcome { code: "recovered_via_causal_shift" }
+        end
+        if req.strategy == "optical_only" and corr_ok and req.corr < 0.70 then
+            return FailureModeOutcome { code: "crop_shift_phase_lag" }
+        end
+        if req.strategy == "stored_score" then
+            return FailureModeOutcome { code: "ignored_camera_oracle" }
+        end
+    end
+    if req.condition == "frame_dropout" then
+        if req.strategy == "hybrid" and req.bridged > 0 and corr_ok and req.corr >= 0.90 then
+            return FailureModeOutcome { code: "bridged_transient_dropout" }
+        end
+        if req.abstained > 0 and corr_ok and req.corr >= 0.80 then
+            return FailureModeOutcome { code: "partial_dropout_abstention" }
+        end
+    end
+    if corr_ok and req.corr >= 0.90 then
+        return FailureModeOutcome { code: "none" }
+    end
+    if corr_ok and req.corr >= 0.50 then
+        return FailureModeOutcome { code: "degraded_correlation" }
+    end
+    FailureModeOutcome { code: "severe_degradation" }
+end
+
+export fn summarize_strategies(results: Seq<TrialSummaryInput, 0, 256>, strategies: Seq<Utf8<0, 32>, 0, 16>) -> Result<Seq<StrategySummaryOut, 0, 16>, Utf8<0, 32>>
+    let ns: UInt64 = seq_len(strategies)
+    let nr: UInt64 = seq_len(results)
+    let mut out: Seq<StrategySummaryOut, 0, 16> = []
+    let mut si: UInt64 = 0
+    repeat max_iters 17
+        if si >= ns then
+            break
+        end
+        let strat: Utf8<0, 32> = match seq_get(strategies, si)
+            Some(v) -> v
+            None -> ""
+        end
+        let mut mean_corr: Float64 = 0.0
+        let mut min_corr: Float64 = 0.0
+        let mut mean_snr: Float64 = 0.0
+        let mut min_lead: Float64 = 0.0
+        let mut total_blocks: Int64 = 0
+        let mut total_valid: Int64 = 0
+        let mut total_abstains: Int64 = 0
+        let mut count: Int64 = 0
+
+        let mut ri: UInt64 = 0
+        repeat max_iters 257
+            if ri >= nr then
+                break
+            end
+            let r: TrialSummaryInput = match seq_get(results, ri)
+                Some(v) -> v
+                None -> TrialSummaryInput {
+                    strategy: "",
+                    corr: 0.0,
+                    snr: 0.0,
+                    min_lead_ms: 0.0,
+                    blocks: 0,
+                    valid_blocks: 0,
+                    abstained: 0
+                }
+            end
+            if r.strategy == strat then
+                if count == 0 or (not is_nan(r.corr) and not is_nan(min_corr) and r.corr < min_corr) then
+                    min_corr = r.corr
+                end
+                if count == 0 or (not is_nan(r.min_lead_ms) and not is_nan(min_lead) and r.min_lead_ms < min_lead) then
+                    min_lead = r.min_lead_ms
+                end
+                mean_corr = mean_corr + r.corr
+                mean_snr = mean_snr + r.snr
+                total_blocks = total_blocks + r.blocks
+                total_valid = total_valid + r.valid_blocks
+                total_abstains = total_abstains + r.abstained
+                count = count + 1
+            end
+            ri = ri + 1
+        end
+
+        if count > 0 then
+            let denom: Float64 = (count as Float64)
+            mean_corr = mean_corr / denom
+            mean_snr = mean_snr / denom
+        end
+        let item: StrategySummaryOut = StrategySummaryOut {
+            strategy: strat,
+            mean_corr: mean_corr,
+            min_corr: min_corr,
+            mean_snr: mean_snr,
+            min_lead_ms: min_lead,
+            total_blocks: total_blocks,
+            total_valid: total_valid,
+            total_abstains: total_abstains
+        }
+        let app_res: Result<Seq<StrategySummaryOut, 0, 16>, Utf8<0, 32>> = seq_append(out, item)
+        let app_ok: Bool = match app_res
+            Ok(_) -> true
+            Err(_) -> false
+        end
+        if not app_ok then
+            return Err("strategy_summary_overflow")
+        end
+        out = match app_res
+            Ok(next) -> next
+            Err(_) -> out
+        end
+        si = si + 1
+    end
+    Ok(out)
+end

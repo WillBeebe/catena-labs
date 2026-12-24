@@ -6,9 +6,11 @@ import (
 	"math"
 	"slices"
 	"time"
+	"unicode/utf8"
 
 	"github.com/WillBeebe/catena-labs/cogitamus/resilience/model"
 	"github.com/WillBeebe/catena-labs/cogitamus/resilience/spec"
+	"github.com/WillBeebe/catena-labs/cogitamus/resilience/transfer/runtime/internal/runtimew5"
 )
 
 // ScheduleKind identifies a federation pod replacement schedule.
@@ -266,13 +268,17 @@ func DefaultGroundTruth() []GroundTruthNode {
 // align with truth (representing a well-warmed outgoing pod).
 func BuildCleanGraph(sourcePod string, truth []GroundTruthNode) (ReplayGraph, error) {
 	nodes := make([]ReplayNode, 0, len(truth))
-	for _, gt := range truth {
+	for i, gt := range truth {
+		tpl, err := runtimew5.TryBuildPriorTemplate("clean", int64(i))
+		if err != nil {
+			return ReplayGraph{}, fmt.Errorf("%w: %v", ErrInvalidGraph, err)
+		}
 		nodes = append(nodes, ReplayNode{
 			ID:         gt.ID,
 			Label:      gt.TrueLabel,
-			Weight:     0.85,
-			Confidence: 0.90,
-			Freshness:  0.95,
+			Weight:     tpl.Weight,
+			Confidence: tpl.Confidence,
+			Freshness:  tpl.Freshness,
 		})
 	}
 	g := ReplayGraph{
@@ -291,17 +297,20 @@ func BuildStaleGraph(sourcePod string, truth []GroundTruthNode) (ReplayGraph, er
 	drifted := []string{"box", "pen", "door", "table", "cable", "shoe", "bag", "hat"}
 	nodes := make([]ReplayNode, 0, len(truth))
 	for i, gt := range truth {
-		label := drifted[i%len(drifted)]
-		if i < 2 {
-			// Only 2 nodes still match; 6 have drifted.
-			label = gt.TrueLabel
+		tpl, err := runtimew5.TryBuildPriorTemplate("stale", int64(i))
+		if err != nil {
+			return ReplayGraph{}, fmt.Errorf("%w: %v", ErrInvalidGraph, err)
+		}
+		label := gt.TrueLabel
+		if !tpl.UseTruthLabel {
+			label = drifted[int(tpl.DriftIndex)%len(drifted)]
 		}
 		nodes = append(nodes, ReplayNode{
 			ID:         gt.ID,
 			Label:      label,
-			Weight:     0.80,
-			Confidence: 0.85,
-			Freshness:  0.30,
+			Weight:     tpl.Weight,
+			Confidence: tpl.Confidence,
+			Freshness:  tpl.Freshness,
 		})
 	}
 	g := ReplayGraph{
@@ -314,48 +323,81 @@ func BuildStaleGraph(sourcePod string, truth []GroundTruthNode) (ReplayGraph, er
 	return g.Seal()
 }
 
+func truthNodesToF5(truth []GroundTruthNode) ([]runtimew5.TruthEvalNode, error) {
+	if len(truth) > 256 {
+		return nil, fmt.Errorf("%w: truth length %d exceeds bound 256", ErrInvalidGraph, len(truth))
+	}
+	out := make([]runtimew5.TruthEvalNode, len(truth))
+	for i, gt := range truth {
+		if len(gt.ID) > spec.MaxIDLen || !utf8.ValidString(gt.ID) {
+			return nil, fmt.Errorf("%w: invalid truth node id %q", ErrInvalidGraph, gt.ID)
+		}
+		if len(gt.TrueLabel) > spec.MaxLabelLen || !utf8.ValidString(gt.TrueLabel) {
+			return nil, fmt.Errorf("%w: invalid truth node label %q", ErrInvalidGraph, gt.TrueLabel)
+		}
+		if len(gt.ColdEstimate) > spec.MaxLabelLen || !utf8.ValidString(gt.ColdEstimate) {
+			return nil, fmt.Errorf("%w: invalid cold estimate %q", ErrInvalidGraph, gt.ColdEstimate)
+		}
+		out[i] = runtimew5.TruthEvalNode{
+			Id:            gt.ID,
+			TrueLabel:     gt.TrueLabel,
+			ColdEstimate:  gt.ColdEstimate,
+			ObservationWt: gt.ObservationWt,
+		}
+	}
+	return out, nil
+}
+
 // reconstructColdStart evaluates true cold-start reconstruction using ONLY
 // local observations (never ground truth). Both ModeColdStart and fenced
 // ErrStale/ErrVersionSkew fallback call this exact function.
-func reconstructColdStart(truth []GroundTruthNode) (accuracy float64, warmupMs float64) {
-	if len(truth) == 0 {
-		return 0, 0
+func reconstructColdStart(truth []GroundTruthNode) (accuracy float64, warmupMs float64, err error) {
+	in, err := truthNodesToF5(truth)
+	if err != nil {
+		return 0, 0, err
 	}
-	hits := 0
-	for _, gt := range truth {
-		if gt.ColdEstimate == gt.TrueLabel {
-			hits++
-		}
+	score, err := runtimew5.TryReconstructColdStart(in)
+	if err != nil {
+		return 0, 0, fmt.Errorf("%w: %v", ErrInvalidGraph, err)
 	}
-	return float64(hits) / float64(len(truth)), 120.0
+	return score.Accuracy, score.WarmupMs, nil
 }
 
 // evaluateWithGraph combines an inherited ReplayGraph with local observations.
 // When a graph node has strong prior weight * confidence exceeding local
 // observation weight, the inherited label dominates; otherwise local cold
 // observation is used.
-func evaluateWithGraph(g ReplayGraph, truth []GroundTruthNode) (accuracy float64, warmupMs float64) {
-	if len(truth) == 0 {
-		return 0, 0
+func evaluateWithGraph(g ReplayGraph, truth []GroundTruthNode) (accuracy float64, warmupMs float64, err error) {
+	if len(g.Nodes) > 256 {
+		return 0, 0, fmt.Errorf("%w: graph node count %d exceeds bound 256", ErrInvalidGraph, len(g.Nodes))
 	}
-	byID := make(map[string]ReplayNode, len(g.Nodes))
-	for _, n := range g.Nodes {
-		byID[n.ID] = n
+	truthIn, err := truthNodesToF5(truth)
+	if err != nil {
+		return 0, 0, err
 	}
-	hits := 0
-	for _, gt := range truth {
-		pred := gt.ColdEstimate
-		if node, ok := byID[gt.ID]; ok {
-			priorScore := node.Weight * node.Confidence
-			if priorScore >= gt.ObservationWt {
-				pred = node.Label
-			}
+	nodesIn := make([]runtimew5.GraphEvalNode, len(g.Nodes))
+	for i, n := range g.Nodes {
+		if len(n.ID) > spec.MaxIDLen || !utf8.ValidString(n.ID) {
+			return 0, 0, fmt.Errorf("%w: invalid node id %q", ErrInvalidGraph, n.ID)
 		}
-		if pred == gt.TrueLabel {
-			hits++
+		if len(n.Label) > spec.MaxLabelLen || !utf8.ValidString(n.Label) {
+			return 0, 0, fmt.Errorf("%w: invalid node label %q", ErrInvalidGraph, n.Label)
+		}
+		nodesIn[i] = runtimew5.GraphEvalNode{
+			Id:         n.ID,
+			Label:      n.Label,
+			Weight:     n.Weight,
+			Confidence: n.Confidence,
 		}
 	}
-	return float64(hits) / float64(len(truth)), 28.0
+	res, err := runtimew5.TryEvaluateWithGraph(nodesIn, truthIn)
+	if err != nil {
+		return 0, 0, fmt.Errorf("%w: %v", ErrInvalidGraph, err)
+	}
+	if !res.Ok {
+		return 0, 0, fmt.Errorf("%w: %s", ErrInvalidGraph, res.Err)
+	}
+	return res.Val.Accuracy, res.Val.WarmupMs, nil
 }
 
 // RunSchedule executes one (ScheduleKind, InheritanceMode) experiment over a
@@ -433,96 +475,129 @@ func RunSchedule(schedule ScheduleKind, mode InheritanceMode) (EvalResult, error
 		OriginKind:    spec.OriginDeterministic,
 	}
 
-	quorum, qErr := fed.SelectActiveQuorum(req, quorumNeeded)
-	if qErr != nil {
-		if errors.Is(qErr, ErrQuorumLost) {
-			res.QuorumLost = true
-			res.ErrorCode = "quorum_lost"
-			// When quorum is lost, fall back to local cold-start degraded mode.
-			acc, lat := reconstructColdStart(truth)
-			res.Accuracy = acc
-			res.WarmupLatencyMs = lat + 35.0
-			res.FellBackToColdStart = true
-			return res, nil
-		}
-		return EvalResult{}, qErr
+	coldAcc, coldLat, err := reconstructColdStart(truth)
+	if err != nil {
+		return EvalResult{}, err
 	}
-	res.ActiveQuorumSize = len(quorum)
 
-	switch mode {
-	case ModeColdStart:
-		acc, lat := reconstructColdStart(truth)
-		res.Accuracy = acc
-		res.WarmupLatencyMs = lat
-	case ModeCleanInherited:
-		// Simulate cross-pod handoff: SourcePod changes to outgoing pod,
-		// canonical digest excludes SourcePod so FenceCheck succeeds with 0 stale rejections.
-		handoff := cleanGraph.Clone()
-		handoff.SourcePod = "pod-alpha-1-handoff"
-		if err := FenceCheck(handoff, expectedVersion, expectedSchema, expectedDigest); err != nil {
-			if errors.Is(err, ErrVersionSkew) {
-				res.VersionSkewRejections++
-				res.ErrorCode = "version_skew"
-			} else if errors.Is(err, ErrStale) {
-				res.StaleRejections++
-				res.ErrorCode = "stale"
-			} else if errors.Is(err, ErrDigestMismatch) {
-				res.DigestMismatches++
-				res.ErrorCode = "digest_mismatch"
+	quorum, qErr := fed.SelectActiveQuorum(req, quorumNeeded)
+	quorumLost := false
+	if qErr != nil {
+		if !errors.Is(qErr, ErrQuorumLost) {
+			return EvalResult{}, qErr
+		}
+		quorumLost = true
+	} else {
+		res.ActiveQuorumSize = len(quorum)
+	}
+
+	var (
+		fenceChecked bool
+		fenceKind    = "ok"
+		inhAcc       float64
+		inhLat       float64
+		stateDigest  string
+	)
+	if !quorumLost {
+		switch mode {
+		case ModeColdStart:
+		case ModeCleanInherited:
+			// Simulate cross-pod handoff: SourcePod changes to outgoing pod,
+			// canonical digest excludes SourcePod so FenceCheck succeeds with 0 stale rejections.
+			handoff := cleanGraph.Clone()
+			handoff.SourcePod = "pod-alpha-1-handoff"
+			fenceChecked = true
+			if err := FenceCheck(handoff, expectedVersion, expectedSchema, expectedDigest); err != nil {
+				fk, ok := classifyFenceKind(err)
+				if !ok {
+					return EvalResult{}, err
+				}
+				fenceKind = fk
 			} else {
+				inhAcc, inhLat, err = evaluateWithGraph(handoff, truth)
+				if err != nil {
+					return EvalResult{}, err
+				}
+				stateDigest = handoff.StateDigest
+			}
+		case ModeStaleReplicaUnfenced:
+			// Unfenced: skips FenceCheck and applies stale replica directly.
+			inhAcc, inhLat, err = evaluateWithGraph(staleGraph, truth)
+			if err != nil {
 				return EvalResult{}, err
 			}
-			// Fenced rejection falls back to true cold-start reconstruction.
-			acc, lat := reconstructColdStart(truth)
-			res.Accuracy = acc
-			res.WarmupLatencyMs = lat + 6.0
-			res.FellBackToColdStart = true
-			return res, nil
-		}
-		acc, lat := evaluateWithGraph(handoff, truth)
-		res.Accuracy = acc
-		res.WarmupLatencyMs = lat
-		res.StateDigest = handoff.StateDigest
-	case ModeStaleReplicaUnfenced:
-		// Unfenced: skips FenceCheck and applies stale replica directly.
-		acc, lat := evaluateWithGraph(staleGraph, truth)
-		res.Accuracy = acc
-		res.WarmupLatencyMs = lat
-		res.StateDigest = staleGraph.StateDigest
-	case ModeStaleReplicaFenced:
-		// Fenced: runs FenceCheck, rejects stale/skewed replica, and falls back
-		// to true cold-start reconstruction (never ground truth).
-		if err := FenceCheck(staleGraph, expectedVersion, expectedSchema, expectedDigest); err != nil {
-			if errors.Is(err, ErrVersionSkew) {
-				res.VersionSkewRejections++
-				res.ErrorCode = "version_skew"
-			} else if errors.Is(err, ErrStale) {
-				res.StaleRejections++
-				res.ErrorCode = "stale"
-			} else if errors.Is(err, ErrDigestMismatch) {
-				res.DigestMismatches++
-				res.ErrorCode = "digest_mismatch"
+			stateDigest = staleGraph.StateDigest
+		case ModeStaleReplicaFenced:
+			// Fenced: runs FenceCheck, rejects stale/skewed replica, and falls back
+			// to true cold-start reconstruction (never ground truth).
+			fenceChecked = true
+			if err := FenceCheck(staleGraph, expectedVersion, expectedSchema, expectedDigest); err != nil {
+				fk, ok := classifyFenceKind(err)
+				if !ok {
+					return EvalResult{}, err
+				}
+				fenceKind = fk
 			} else {
-				return EvalResult{}, err
+				inhAcc, inhLat, err = evaluateWithGraph(staleGraph, truth)
+				if err != nil {
+					return EvalResult{}, err
+				}
+				stateDigest = staleGraph.StateDigest
 			}
-			acc, lat := reconstructColdStart(truth)
-			res.Accuracy = acc
-			res.WarmupLatencyMs = lat + 6.0
-			res.FellBackToColdStart = true
-			return res, nil
+		default:
+			return EvalResult{}, fmt.Errorf("%w: unknown inheritance mode %q", ErrInvalidGraph, mode)
 		}
-		acc, lat := evaluateWithGraph(staleGraph, truth)
-		res.Accuracy = acc
-		res.WarmupLatencyMs = lat
-		res.StateDigest = staleGraph.StateDigest
-	default:
+	}
+
+	modeStr := string(mode)
+	if len(modeStr) > 32 || !utf8.ValidString(modeStr) {
 		return EvalResult{}, fmt.Errorf("%w: unknown inheritance mode %q", ErrInvalidGraph, mode)
+	}
+	decision, err := runtimew5.TryResolveScheduleDecision(runtimew5.ScheduleDecisionInput{
+		Mode:              modeStr,
+		QuorumLost:        quorumLost,
+		FenceChecked:      fenceChecked,
+		FenceKind:         fenceKind,
+		ColdAccuracy:      coldAcc,
+		ColdWarmupMs:      coldLat,
+		InheritedAccuracy: inhAcc,
+		InheritedWarmupMs: inhLat,
+	})
+	if err != nil {
+		return EvalResult{}, fmt.Errorf("%w: %v", ErrInvalidGraph, err)
+	}
+	if !decision.Ok {
+		return EvalResult{}, fmt.Errorf("%w: unknown inheritance mode %q (%s)", ErrInvalidGraph, mode, decision.ErrorCode)
+	}
+	res.Accuracy = decision.Accuracy
+	res.WarmupLatencyMs = decision.WarmupMs
+	res.QuorumLost = decision.QuorumLost
+	res.FellBackToColdStart = decision.FellBackToColdStart
+	res.StaleRejections = int(decision.StaleRejections)
+	res.VersionSkewRejections = int(decision.VersionSkewRejections)
+	res.DigestMismatches = int(decision.DigestMismatches)
+	res.ErrorCode = decision.ErrorCode
+	if decision.UseStateDigest {
+		res.StateDigest = stateDigest
 	}
 
 	if math.IsNaN(res.Accuracy) || math.IsInf(res.Accuracy, 0) {
 		return EvalResult{}, fmt.Errorf("%w: non-finite accuracy", ErrInvalidGraph)
 	}
 	return res, nil
+}
+
+func classifyFenceKind(err error) (string, bool) {
+	switch {
+	case errors.Is(err, ErrVersionSkew):
+		return "version_skew", true
+	case errors.Is(err, ErrStale):
+		return "stale", true
+	case errors.Is(err, ErrDigestMismatch):
+		return "digest_mismatch", true
+	default:
+		return "", false
+	}
 }
 
 // RunScheduleMatrix runs every ScheduleKind across every InheritanceMode in

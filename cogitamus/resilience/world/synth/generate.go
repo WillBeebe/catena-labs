@@ -12,6 +12,7 @@ import (
 
 	"github.com/WillBeebe/catena-labs/cogitamus/resilience/fari"
 	"github.com/WillBeebe/catena-labs/cogitamus/resilience/spec"
+	"github.com/WillBeebe/catena-labs/cogitamus/resilience/world/synth/internal/synthw5"
 )
 
 var defaultGeneratorKey = []byte("cogitamus-resilience-world-synth-v1")
@@ -445,31 +446,18 @@ func renderViewReading(
 	publicFrame fari.CoordinateFrame,
 	twinMode bool,
 ) ViewReading {
-	pHoriz := transformHorizForView(physicalFrame, tt.Primary.Horizontal)
-	pVert := transformVertForView(physicalFrame, tt.Primary.Vertical)
-	sHoriz := transformHorizForView(physicalFrame, tt.Secondary.Horizontal)
-	sVert := transformVertForView(physicalFrame, tt.Secondary.Vertical)
-
-	if twinMode && view == ViewAlpha {
-		// Vertical-only crop omits horizontal coordinate on alpha across turns.
-		pHoriz = spec.Unknown
-		sHoriz = spec.Unknown
-	}
-	// Introduce single-turn partial vertical occlusions on turns 2 and 5 so
-	// cross-view joins at turn 2 and turn 5 genuinely require both alpha & beta.
-	if tt.Turn == 2 {
-		if view == ViewAlpha {
-			pVert = spec.Unknown
-		} else {
-			sVert = spec.Unknown
-		}
-	}
-	if tt.Turn == 5 {
-		if view == ViewAlpha {
-			sVert = spec.Unknown
-		} else {
-			pVert = spec.Unknown
-		}
+	coords, err := synthw5.TryProjectViewCoords(synthw5.ViewCoordInput{
+		View:           string(view),
+		Turn:           int64(tt.Turn),
+		PhysicalFrame:  string(physicalFrame),
+		TwinMode:       twinMode,
+		PrimaryHoriz:   tt.Primary.Horizontal,
+		PrimaryVert:    tt.Primary.Vertical,
+		SecondaryHoriz: tt.Secondary.Horizontal,
+		SecondaryVert:  tt.Secondary.Vertical,
+	})
+	if err != nil {
+		panic(fmt.Sprintf("synthw5.TryProjectViewCoords: %v", err))
 	}
 
 	vr := ViewReading{
@@ -480,13 +468,13 @@ func renderViewReading(
 		Subject:             tt.Primary.Object,
 		Object:              tt.Primary.Object,
 		Color:               tt.Primary.Color,
-		Horizontal:          pHoriz,
-		Vertical:            pVert,
+		Horizontal:          coords.PrimaryHoriz,
+		Vertical:            coords.PrimaryVert,
 		Action:              tt.Primary.Action,
 		SecondaryObject:     tt.Secondary.Object,
 		SecondaryColor:      tt.Secondary.Color,
-		SecondaryHorizontal: sHoriz,
-		SecondaryVertical:   sVert,
+		SecondaryHorizontal: coords.SecondaryHoriz,
+		SecondaryVertical:   coords.SecondaryVert,
 		SecondaryAction:     tt.Secondary.Action,
 	}
 	digest, err := vr.ComputePayloadDigest()
@@ -498,17 +486,35 @@ func renderViewReading(
 }
 
 func transformHorizForView(frame fari.CoordinateFrame, val string) string {
-	if frame.IsMirroredHorizontal() {
-		return fari.ReflectHorizontal(val)
+	fStr, fLong, fUTF8 := boundUTF8(string(frame), 32)
+	vStr, vLong, vUTF8 := boundUTF8(val, 16)
+	if fLong || !fUTF8 || vLong || !vUTF8 {
+		if frame.IsMirroredHorizontal() {
+			return fari.ReflectHorizontal(val)
+		}
+		return val
 	}
-	return val
+	out, err := synthw5.TryTransformHorizForView(fStr, vStr)
+	if err != nil {
+		panic(fmt.Sprintf("synthw5.TryTransformHorizForView: %v", err))
+	}
+	return out
 }
 
 func transformVertForView(frame fari.CoordinateFrame, val string) string {
-	if frame.IsMirroredVertical() {
-		return fari.ReflectVertical(val)
+	fStr, fLong, fUTF8 := boundUTF8(string(frame), 32)
+	vStr, vLong, vUTF8 := boundUTF8(val, 16)
+	if fLong || !fUTF8 || vLong || !vUTF8 {
+		if frame.IsMirroredVertical() {
+			return fari.ReflectVertical(val)
+		}
+		return val
 	}
-	return val
+	out, err := synthw5.TryTransformVertForView(fStr, vStr)
+	if err != nil {
+		panic(fmt.Sprintf("synthw5.TryTransformVertForView: %v", err))
+	}
+	return out
 }
 
 func buildProbes(

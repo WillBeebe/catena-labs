@@ -1,0 +1,645 @@
+fari 5
+export application runtimew5
+profile allow_float64 true float_nan canonical float_inf allow
+
+# Pure validation, fencing, and federation evaluation rules for
+# cogitamus/resilience/transfer/runtime.
+
+export record NodeValidationInput
+    id: Utf8<0, 128>
+    id_too_long: Bool
+    id_valid_utf8: Bool
+    label: Utf8<0, 160>
+    label_too_long: Bool
+    label_valid_utf8: Bool
+    weight: Float64
+    confidence: Float64
+    freshness: Float64
+end
+
+export record GraphHeaderInput
+    graph_version: Int64
+    schema_trimmed: Utf8<0, 160>
+    schema_too_long: Bool
+    schema_valid_utf8: Bool
+    epoch: Int64
+    node_count: Int64
+    state_digest_present: Bool
+    state_digest_valid: Bool
+end
+
+export record GraphValidationInput
+    header: GraphHeaderInput
+    nodes: Seq<NodeValidationInput, 0, 256>
+end
+
+export record ValidationOutcome
+    ok: Bool
+    code: Utf8<0, 32>
+    bad_index: Int64
+end
+
+export record FenceCheckInput
+    expected_schema: Utf8<0, 160>
+    expected_schema_too_long: Bool
+    expected_schema_valid_utf8: Bool
+    incoming_schema: Utf8<0, 160>
+    incoming_schema_too_long: Bool
+    incoming_schema_valid_utf8: Bool
+    incoming_graph_version: Int64
+    expected_version: Int64
+    computed_digest: Utf8<0, 80>
+    computed_digest_valid: Bool
+    declared_digest_present: Bool
+    declared_digest: Utf8<0, 80>
+    declared_digest_valid: Bool
+    expected_digest_present: Bool
+    expected_digest: Utf8<0, 80>
+    expected_digest_valid: Bool
+end
+
+export record FenceCheckOutcome
+    ok: Bool
+    kind: Utf8<0, 24>
+    code: Utf8<0, 32>
+end
+
+export record TruthEvalNode
+    id: Utf8<0, 128>
+    true_label: Utf8<0, 160>
+    cold_estimate: Utf8<0, 160>
+    observation_wt: Float64
+end
+
+export record GraphEvalNode
+    id: Utf8<0, 128>
+    label: Utf8<0, 160>
+    weight: Float64
+    confidence: Float64
+end
+
+export record EvalScore
+    hits: Int64
+    total: Int64
+    accuracy: Float64
+    warmup_ms: Float64
+end
+
+export record ScheduleDecisionInput
+    mode: Utf8<0, 32>
+    quorum_lost: Bool
+    fence_checked: Bool
+    fence_kind: Utf8<0, 24>
+    cold_accuracy: Float64
+    cold_warmup_ms: Float64
+    inherited_accuracy: Float64
+    inherited_warmup_ms: Float64
+end
+
+export record ScheduleDecisionOutcome
+    ok: Bool
+    accuracy: Float64
+    warmup_ms: Float64
+    quorum_lost: Bool
+    fell_back_to_cold_start: Bool
+    stale_rejections: Int64
+    version_skew_rejections: Int64
+    digest_mismatches: Int64
+    use_state_digest: Bool
+    error_code: Utf8<0, 24>
+end
+
+export record PriorTemplate
+    use_truth_label: Bool
+    drift_index: Int64
+    weight: Float64
+    confidence: Float64
+    freshness: Float64
+end
+
+fn is_ascii_alnum(sc: UInt32) -> Bool
+    let is_lower: Bool = sc >= 97 and sc <= 122
+    let is_upper: Bool = sc >= 65 and sc <= 90
+    let is_digit: Bool = sc >= 48 and sc <= 57
+    is_lower or is_upper or is_digit
+end
+
+fn is_valid_id_scalar(sc: UInt32, first: Bool) -> Bool
+    if is_ascii_alnum(sc) then
+        return true
+    end
+    if first then
+        return false
+    end
+    # Allowed non-leading ID characters: '.', '_', '-', ':', '/'
+    if sc == 46 or sc == 95 or sc == 45 or sc == 58 or sc == 47 then
+        return true
+    end
+    false
+end
+
+export fn is_valid_id(s: Utf8<0, 128>, too_long: Bool, valid_utf8: Bool) -> Bool
+    if too_long or not valid_utf8 then
+        return false
+    end
+    let blen: UInt64 = str_byte_len(s)
+    if blen == 0 or blen > 128 then
+        return false
+    end
+    let slen: UInt64 = str_scalar_len(s)
+    let mut i: UInt64 = 0
+    repeat max_iters 129
+        if i >= slen then
+            break
+        end
+        let opt = str_scalar_at(s, i)
+        let sc: UInt32 = match opt
+            Some(v) -> v
+            None -> 0
+        end
+        if not is_valid_id_scalar(sc, i == 0) then
+            return false
+        end
+        i = i + 1
+    end
+    true
+end
+
+export fn is_valid_label(s: Utf8<0, 160>, too_long: Bool, valid_utf8: Bool) -> Bool
+    if too_long or not valid_utf8 then
+        return false
+    end
+    let blen: UInt64 = str_byte_len(s)
+    if blen == 0 or blen > 160 then
+        return false
+    end
+    let slen: UInt64 = str_scalar_len(s)
+    let mut i: UInt64 = 0
+    repeat max_iters 161
+        if i >= slen then
+            break
+        end
+        let opt = str_scalar_at(s, i)
+        let sc: UInt32 = match opt
+            Some(v) -> v
+            None -> 0
+        end
+        if sc < 32 or sc > 126 then
+            return false
+        end
+        i = i + 1
+    end
+    true
+end
+
+fn is_valid_nonneg_finite(v: Float64) -> Bool
+    if is_nan(v) or is_inf(v) then
+        return false
+    end
+    v >= 0.0
+end
+
+fn is_valid_unit_finite(v: Float64) -> Bool
+    if is_nan(v) or is_inf(v) then
+        return false
+    end
+    v >= 0.0 and v <= 1.0
+end
+
+export fn validate_node(n: NodeValidationInput) -> ValidationOutcome
+    if not is_valid_id(n.id, n.id_too_long, n.id_valid_utf8) then
+        return ValidationOutcome { ok: false, code: "invalid_node_id", bad_index: 0 }
+    end
+    if not is_valid_label(n.label, n.label_too_long, n.label_valid_utf8) then
+        return ValidationOutcome { ok: false, code: "invalid_node_label", bad_index: 0 }
+    end
+    if not is_valid_nonneg_finite(n.weight) then
+        return ValidationOutcome { ok: false, code: "invalid_weight", bad_index: 0 }
+    end
+    if not is_valid_unit_finite(n.confidence) then
+        return ValidationOutcome { ok: false, code: "invalid_confidence", bad_index: 0 }
+    end
+    if not is_valid_unit_finite(n.freshness) then
+        return ValidationOutcome { ok: false, code: "invalid_freshness", bad_index: 0 }
+    end
+    ValidationOutcome { ok: true, code: "ok", bad_index: -1 }
+end
+
+export fn validate_graph_header(h: GraphHeaderInput) -> ValidationOutcome
+    if h.graph_version < 1 then
+        return ValidationOutcome { ok: false, code: "invalid_graph_version", bad_index: -1 }
+    end
+    if not is_valid_label(h.schema_trimmed, h.schema_too_long, h.schema_valid_utf8) then
+        return ValidationOutcome { ok: false, code: "invalid_schema_version", bad_index: -1 }
+    end
+    if h.epoch < 0 then
+        return ValidationOutcome { ok: false, code: "invalid_epoch", bad_index: -1 }
+    end
+    if h.node_count <= 0 then
+        return ValidationOutcome { ok: false, code: "empty_nodes", bad_index: -1 }
+    end
+    if h.state_digest_present and not h.state_digest_valid then
+        return ValidationOutcome { ok: false, code: "invalid_state_digest", bad_index: -1 }
+    end
+    ValidationOutcome { ok: true, code: "ok", bad_index: -1 }
+end
+
+export fn validate_graph_batch(g: GraphValidationInput) -> Result<ValidationOutcome, Utf8<0, 32>>
+    # Validate header fields (except state_digest, which Go checks after nodes to match exact error precedence).
+    if g.header.graph_version < 1 then
+        return Ok(ValidationOutcome { ok: false, code: "invalid_graph_version", bad_index: -1 })
+    end
+    if not is_valid_label(g.header.schema_trimmed, g.header.schema_too_long, g.header.schema_valid_utf8) then
+        return Ok(ValidationOutcome { ok: false, code: "invalid_schema_version", bad_index: -1 })
+    end
+    if g.header.epoch < 0 then
+        return Ok(ValidationOutcome { ok: false, code: "invalid_epoch", bad_index: -1 })
+    end
+    let n: UInt64 = seq_len(g.nodes)
+    if n == 0 or g.header.node_count <= 0 then
+        return Ok(ValidationOutcome { ok: false, code: "empty_nodes", bad_index: -1 })
+    end
+
+    let mut seen: Set<Utf8<0, 128>, 256> = set_new()
+    let mut i: UInt64 = 0
+    repeat max_iters 257
+        if i >= n then
+            break
+        end
+        let opt = seq_get(g.nodes, i)
+        let has_node: Bool = match opt
+            Some(_) -> true
+            None -> false
+        end
+        if not has_node then
+            return Err("node_index_out_of_bounds")
+        end
+        let node: NodeValidationInput = match opt
+            Some(v) -> v
+            None -> NodeValidationInput {
+                id: "",
+                id_too_long: false,
+                id_valid_utf8: false,
+                label: "",
+                label_too_long: false,
+                label_valid_utf8: false,
+                weight: 0.0,
+                confidence: 0.0,
+                freshness: 0.0
+            }
+        end
+        let nv: ValidationOutcome = validate_node(node)
+        if not nv.ok then
+            return Ok(ValidationOutcome { ok: false, code: nv.code, bad_index: (i as Int64) })
+        end
+        if set_has(seen, node.id) then
+            return Ok(ValidationOutcome { ok: false, code: "duplicate_node_id", bad_index: (i as Int64) })
+        end
+        let added: Result<Set<Utf8<0, 128>, 256>, Utf8<0, 32>> = set_add(seen, node.id)
+        let add_ok: Bool = match added
+            Ok(_) -> true
+            Err(_) -> false
+        end
+        if not add_ok then
+            return Err("seen_set_capacity_exceeded")
+        end
+        seen = match added
+            Ok(next) -> next
+            Err(_) -> seen
+        end
+        i = i + 1
+    end
+
+    if g.header.state_digest_present and not g.header.state_digest_valid then
+        return Ok(ValidationOutcome { ok: false, code: "invalid_state_digest", bad_index: -1 })
+    end
+    Ok(ValidationOutcome { ok: true, code: "ok", bad_index: -1 })
+end
+
+export fn check_fence(req: FenceCheckInput) -> FenceCheckOutcome
+    if not is_valid_label(req.expected_schema, req.expected_schema_too_long, req.expected_schema_valid_utf8) then
+        return FenceCheckOutcome { ok: false, kind: "invalid_graph", code: "invalid_expected_schema" }
+    end
+    if req.incoming_schema_too_long or not req.incoming_schema_valid_utf8 or req.incoming_schema != req.expected_schema then
+        return FenceCheckOutcome { ok: false, kind: "version_skew", code: "schema_mismatch" }
+    end
+    if req.incoming_graph_version < req.expected_version then
+        return FenceCheckOutcome { ok: false, kind: "stale", code: "version_stale" }
+    end
+    if not req.computed_digest_valid then
+        return FenceCheckOutcome { ok: false, kind: "invalid_graph", code: "invalid_computed_digest" }
+    end
+    if req.declared_digest_present then
+        if not req.declared_digest_valid then
+            return FenceCheckOutcome { ok: false, kind: "invalid_graph", code: "invalid_declared_digest" }
+        end
+        if req.declared_digest != req.computed_digest then
+            return FenceCheckOutcome { ok: false, kind: "digest_mismatch", code: "declared_digest_mismatch" }
+        end
+    end
+    if req.expected_digest_present then
+        if not req.expected_digest_valid then
+            return FenceCheckOutcome { ok: false, kind: "invalid_graph", code: "invalid_expected_digest" }
+        end
+        if req.computed_digest != req.expected_digest then
+            return FenceCheckOutcome { ok: false, kind: "stale", code: "expected_digest_mismatch" }
+        end
+    end
+    FenceCheckOutcome { ok: true, kind: "ok", code: "ok" }
+end
+
+export fn reconstruct_cold_start(truth: Seq<TruthEvalNode, 0, 256>) -> EvalScore
+    let n: UInt64 = seq_len(truth)
+    if n == 0 then
+        return EvalScore { hits: 0, total: 0, accuracy: 0.0, warmup_ms: 0.0 }
+    end
+    let mut hits: Int64 = 0
+    let mut i: UInt64 = 0
+    repeat max_iters 257
+        if i >= n then
+            break
+        end
+        let opt = seq_get(truth, i)
+        let matched: Bool = match opt
+            Some(gt) -> gt.cold_estimate == gt.true_label
+            None -> false
+        end
+        if matched then
+            hits = hits + 1
+        end
+        i = i + 1
+    end
+    let total: Int64 = (n as Int64)
+    let acc: Float64 = (hits as Float64) / (total as Float64)
+    EvalScore { hits: hits, total: total, accuracy: acc, warmup_ms: 120.0 }
+end
+
+export fn evaluate_with_graph(nodes: Seq<GraphEvalNode, 0, 256>, truth: Seq<TruthEvalNode, 0, 256>) -> Result<EvalScore, Utf8<0, 32>>
+    let tn: UInt64 = seq_len(truth)
+    if tn == 0 then
+        return Ok(EvalScore { hits: 0, total: 0, accuracy: 0.0, warmup_ms: 0.0 })
+    end
+    let nn: UInt64 = seq_len(nodes)
+    let mut by_id: Map<Utf8<0, 128>, GraphEvalNode, 256> = map_new()
+    let mut i: UInt64 = 0
+    repeat max_iters 257
+        if i >= nn then
+            break
+        end
+        let opt = seq_get(nodes, i)
+        let has_n: Bool = match opt
+            Some(_) -> true
+            None -> false
+        end
+        if not has_n then
+            return Err("node_index_out_of_bounds")
+        end
+        let node: GraphEvalNode = match opt
+            Some(v) -> v
+            None -> GraphEvalNode { id: "", label: "", weight: 0.0, confidence: 0.0 }
+        end
+        let put_res: Result<Map<Utf8<0, 128>, GraphEvalNode, 256>, Utf8<0, 32>> = map_put(by_id, node.id, node)
+        let put_ok: Bool = match put_res
+            Ok(_) -> true
+            Err(_) -> false
+        end
+        if not put_ok then
+            return Err("node_map_capacity_exceeded")
+        end
+        by_id = match put_res
+            Ok(next) -> next
+            Err(_) -> by_id
+        end
+        i = i + 1
+    end
+
+    let mut hits: Int64 = 0
+    let mut j: UInt64 = 0
+    repeat max_iters 257
+        if j >= tn then
+            break
+        end
+        let opt_gt = seq_get(truth, j)
+        let has_gt: Bool = match opt_gt
+            Some(_) -> true
+            None -> false
+        end
+        if not has_gt then
+            return Err("truth_index_out_of_bounds")
+        end
+        let gt: TruthEvalNode = match opt_gt
+            Some(v) -> v
+            None -> TruthEvalNode { id: "", true_label: "", cold_estimate: "", observation_wt: 0.0 }
+        end
+        let mut pred: Utf8<0, 160> = gt.cold_estimate
+        let opt_node = map_get(by_id, gt.id)
+        let has_prior: Bool = match opt_node
+            Some(_) -> true
+            None -> false
+        end
+        if has_prior then
+            let pnode: GraphEvalNode = match opt_node
+                Some(v) -> v
+                None -> GraphEvalNode { id: "", label: "", weight: 0.0, confidence: 0.0 }
+            end
+            let prior_score: Float64 = pnode.weight * pnode.confidence
+            # Guardrail 5: guard F64 comparison with !is_nan so NaN does not satisfy >= under totalOrder.
+            if not is_nan(prior_score) and not is_nan(gt.observation_wt) and prior_score >= gt.observation_wt then
+                pred = pnode.label
+            end
+        end
+        if pred == gt.true_label then
+            hits = hits + 1
+        end
+        j = j + 1
+    end
+    let total: Int64 = (tn as Int64)
+    let acc: Float64 = (hits as Float64) / (total as Float64)
+    Ok(EvalScore { hits: hits, total: total, accuracy: acc, warmup_ms: 28.0 })
+end
+
+export fn resolve_schedule_decision(req: ScheduleDecisionInput) -> ScheduleDecisionOutcome
+    if req.quorum_lost then
+        return ScheduleDecisionOutcome {
+            ok: true,
+            accuracy: req.cold_accuracy,
+            warmup_ms: req.cold_warmup_ms + 35.0,
+            quorum_lost: true,
+            fell_back_to_cold_start: true,
+            stale_rejections: 0,
+            version_skew_rejections: 0,
+            digest_mismatches: 0,
+            use_state_digest: false,
+            error_code: "quorum_lost"
+        }
+    end
+    if req.mode == "cold_start" then
+        return ScheduleDecisionOutcome {
+            ok: true,
+            accuracy: req.cold_accuracy,
+            warmup_ms: req.cold_warmup_ms,
+            quorum_lost: false,
+            fell_back_to_cold_start: false,
+            stale_rejections: 0,
+            version_skew_rejections: 0,
+            digest_mismatches: 0,
+            use_state_digest: false,
+            error_code: ""
+        }
+    end
+    if req.mode == "stale_replica_unfenced" then
+        return ScheduleDecisionOutcome {
+            ok: true,
+            accuracy: req.inherited_accuracy,
+            warmup_ms: req.inherited_warmup_ms,
+            quorum_lost: false,
+            fell_back_to_cold_start: false,
+            stale_rejections: 0,
+            version_skew_rejections: 0,
+            digest_mismatches: 0,
+            use_state_digest: true,
+            error_code: ""
+        }
+    end
+    if req.mode == "clean_inherited" or req.mode == "stale_replica_fenced" then
+        if req.fence_checked and req.fence_kind != "ok" then
+            if req.fence_kind == "version_skew" then
+                return ScheduleDecisionOutcome {
+                    ok: true,
+                    accuracy: req.cold_accuracy,
+                    warmup_ms: req.cold_warmup_ms + 6.0,
+                    quorum_lost: false,
+                    fell_back_to_cold_start: true,
+                    stale_rejections: 0,
+                    version_skew_rejections: 1,
+                    digest_mismatches: 0,
+                    use_state_digest: false,
+                    error_code: "version_skew"
+                }
+            end
+            if req.fence_kind == "stale" then
+                return ScheduleDecisionOutcome {
+                    ok: true,
+                    accuracy: req.cold_accuracy,
+                    warmup_ms: req.cold_warmup_ms + 6.0,
+                    quorum_lost: false,
+                    fell_back_to_cold_start: true,
+                    stale_rejections: 1,
+                    version_skew_rejections: 0,
+                    digest_mismatches: 0,
+                    use_state_digest: false,
+                    error_code: "stale"
+                }
+            end
+            if req.fence_kind == "digest_mismatch" then
+                return ScheduleDecisionOutcome {
+                    ok: true,
+                    accuracy: req.cold_accuracy,
+                    warmup_ms: req.cold_warmup_ms + 6.0,
+                    quorum_lost: false,
+                    fell_back_to_cold_start: true,
+                    stale_rejections: 0,
+                    version_skew_rejections: 0,
+                    digest_mismatches: 1,
+                    use_state_digest: false,
+                    error_code: "digest_mismatch"
+                }
+            end
+            return ScheduleDecisionOutcome {
+                ok: false,
+                accuracy: 0.0,
+                warmup_ms: 0.0,
+                quorum_lost: false,
+                fell_back_to_cold_start: false,
+                stale_rejections: 0,
+                version_skew_rejections: 0,
+                digest_mismatches: 0,
+                use_state_digest: false,
+                error_code: "invalid_fence"
+            }
+        end
+        return ScheduleDecisionOutcome {
+            ok: true,
+            accuracy: req.inherited_accuracy,
+            warmup_ms: req.inherited_warmup_ms,
+            quorum_lost: false,
+            fell_back_to_cold_start: false,
+            stale_rejections: 0,
+            version_skew_rejections: 0,
+            digest_mismatches: 0,
+            use_state_digest: true,
+            error_code: ""
+        }
+    end
+    ScheduleDecisionOutcome {
+        ok: false,
+        accuracy: 0.0,
+        warmup_ms: 0.0,
+        quorum_lost: false,
+        fell_back_to_cold_start: false,
+        stale_rejections: 0,
+        version_skew_rejections: 0,
+        digest_mismatches: 0,
+        use_state_digest: false,
+        error_code: "unknown_mode"
+    }
+end
+
+export fn build_prior_template(kind: Utf8<0, 24>, idx: Int64) -> PriorTemplate
+    if kind == "clean" then
+        return PriorTemplate {
+            use_truth_label: true,
+            drift_index: -1,
+            weight: 0.85,
+            confidence: 0.90,
+            freshness: 0.95
+        }
+    end
+    if kind == "stale" then
+        if idx < 2 then
+            return PriorTemplate {
+                use_truth_label: true,
+                drift_index: -1,
+                weight: 0.80,
+                confidence: 0.85,
+                freshness: 0.30
+            }
+        end
+        let mut rem: Int64 = 0
+        if idx >= 0 then
+            rem = idx % 8
+        end
+        return PriorTemplate {
+            use_truth_label: false,
+            drift_index: rem,
+            weight: 0.80,
+            confidence: 0.85,
+            freshness: 0.30
+        }
+    end
+    if kind == "overconfident" then
+        if idx < 4 then
+            return PriorTemplate {
+                use_truth_label: false,
+                drift_index: 0,
+                weight: 0.75,
+                confidence: 0.91,
+                freshness: 0.80
+            }
+        end
+        return PriorTemplate {
+            use_truth_label: true,
+            drift_index: -1,
+            weight: 0.75,
+            confidence: 0.88,
+            freshness: 0.80
+        }
+    end
+    PriorTemplate {
+        use_truth_label: true,
+        drift_index: -1,
+        weight: 0.0,
+        confidence: 0.0,
+        freshness: 0.0
+    }
+end

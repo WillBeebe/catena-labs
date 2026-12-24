@@ -418,7 +418,8 @@ func TestIsolationASTAndForbiddenFields(t *testing.T) {
 			}
 			if !isTestFile {
 				allowedResilience := p == "github.com/WillBeebe/catena-labs/cogitamus/resilience/spec" ||
-					p == "github.com/WillBeebe/catena-labs/cogitamus/resilience/fari"
+					p == "github.com/WillBeebe/catena-labs/cogitamus/resilience/fari" ||
+					p == "github.com/WillBeebe/catena-labs/cogitamus/resilience/world/synth/internal/synthw5"
 				isStdlib := !strings.Contains(p, ".")
 				if !isStdlib && !allowedResilience {
 					t.Fatalf("non-test file %s imports disallowed non-stdlib/non-spec/fari package %q", entry.Name(), p)

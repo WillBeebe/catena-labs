@@ -18,10 +18,12 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
-	"github.com/WillBeebe/cogitamus/base/memoria"
 	"github.com/WillBeebe/catena-labs/cogitamus/resilience/fari"
 	"github.com/WillBeebe/catena-labs/cogitamus/resilience/model"
+	"github.com/WillBeebe/catena-labs/cogitamus/resilience/transfer/vinyl/internal/vinylw5"
+	"github.com/WillBeebe/cogitamus/base/memoria"
 	labvinyl "github.com/WillBeebe/cogitamus/lab/vinyl"
 )
 
@@ -194,30 +196,77 @@ func Calibrate() (labvinyl.Lesson, error) {
 }
 
 func tickClock(tick int) float64 {
-	return float64(tick*labvinyl.Block) / labvinyl.Rate
+	v, err := vinylw5.TryTickClock(int64(tick), int64(labvinyl.Block), float64(labvinyl.Rate))
+	if err != nil {
+		panic(fmt.Sprintf("vinylw5.TryTickClock(%d): %v", tick, err))
+	}
+	return v
 }
 
 // resampleLinear stretches or compresses an audio signal by speedRatio using
 // deterministic linear interpolation, preserving output length.
-func resampleLinear(src []float64, speedRatio float64) []float64 {
-	if speedRatio == 1.0 || speedRatio <= 0 || len(src) == 0 {
+func resampleLinear(src []float64, speedRatio float64) ([]float64, error) {
+	bypass, err := vinylw5.TryShouldBypassResample(int64(len(src)), speedRatio)
+	if err != nil {
+		return nil, fmt.Errorf("resample bypass check: %w", err)
+	}
+	if bypass {
 		out := make([]float64, len(src))
 		copy(out, src)
-		return out
+		return out, nil
 	}
 	out := make([]float64, len(src))
 	last := float64(len(src) - 1)
-	for i := range out {
-		pos := float64(i) * speedRatio
-		if pos >= last {
-			out[i] = 0
-			continue
+	const maxChunk = 2048
+	const maxSrcWin = 4096
+	for outStart := 0; outStart < len(src); {
+		chunkLen := min(maxChunk, len(src)-outStart)
+		var srcWin []float64
+		srcBase := 0
+		if !math.IsNaN(speedRatio) && !math.IsInf(speedRatio, 0) && speedRatio > 0 {
+			minPos := float64(outStart) * speedRatio
+			if minPos < last {
+				srcBase = int(minPos)
+				for chunkLen > 1 {
+					maxPos := float64(outStart+chunkLen-1) * speedRatio
+					srcEnd := len(src)
+					if maxPos < last {
+						srcEnd = min(len(src), int(maxPos)+2)
+					}
+					if srcEnd-srcBase <= maxSrcWin {
+						break
+					}
+					chunkLen = max(1, chunkLen/2)
+				}
+				maxPos := float64(outStart+chunkLen-1) * speedRatio
+				srcEnd := len(src)
+				if maxPos < last {
+					srcEnd = min(len(src), int(maxPos)+2)
+				}
+				if srcEnd-srcBase > maxSrcWin {
+					srcEnd = min(len(src), srcBase+maxSrcWin)
+				}
+				srcWin = src[srcBase:srcEnd]
+			}
 		}
-		idx := int(pos)
-		frac := pos - float64(idx)
-		out[i] = (1-frac)*src[idx] + frac*src[idx+1]
+		res, err := vinylw5.TryResampleLinearChunk(vinylw5.ResampleChunkInput{
+			Src:        srcWin,
+			SrcBase:    int64(srcBase),
+			TotalLen:   int64(len(src)),
+			OutStart:   int64(outStart),
+			OutCount:   int64(chunkLen),
+			SpeedRatio: speedRatio,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("resample chunk at %d: %w", outStart, err)
+		}
+		if !res.Ok {
+			return nil, fmt.Errorf("resample chunk at %d: %s", outStart, res.Err)
+		}
+		copy(out[outStart:outStart+chunkLen], res.Val)
+		outStart += chunkLen
 	}
-	return out
+	return out, nil
 }
 
 // newStoredScoreAdapter wires the memorized familiar score Song(2, 12) through
@@ -287,51 +336,66 @@ func invokeStoredScore(ctx context.Context, adapter *model.DeterministicAdapter,
 	return samples, nil
 }
 
-func blockCorr(a, b []float64) float64 {
+func blockCorr(a, b []float64) (float64, error) {
 	if len(a) != len(b) || len(a) == 0 {
-		return 0
+		return 0, nil
 	}
-	var meanA, meanB float64
-	for i := range a {
-		meanA += a[i]
-		meanB += b[i]
+	if len(a) > 2048 {
+		return 0, fmt.Errorf("blockCorr length %d exceeds Fari bound 2048", len(a))
 	}
-	n := float64(len(a))
-	meanA /= n
-	meanB /= n
-	var aa, bb, ab float64
-	for i := range a {
-		da := a[i] - meanA
-		db := b[i] - meanB
-		aa += da * da
-		bb += db * db
-		ab += da * db
+	terms, err := vinylw5.TryComputeBlockCorrTerms(a, b)
+	if err != nil {
+		return 0, fmt.Errorf("blockCorr terms: %w", err)
 	}
-	if aa <= 1e-12 || bb <= 1e-12 {
-		return 0
+	if !terms.Valid {
+		return 0, nil
 	}
-	return max(-1, min(1, ab/math.Sqrt(aa*bb)))
+	c, err := vinylw5.TryClampCorr(terms.Ab, math.Sqrt(terms.Aa*terms.Bb))
+	if err != nil {
+		return 0, fmt.Errorf("blockCorr clamp: %w", err)
+	}
+	return c, nil
 }
 
 // RunTrial executes one (condition, strategy) pair under the strict 880ms
 // lab/vinyl.Verifier Commit-before-Reveal discipline.
 func RunTrial(ctx context.Context, cond ConditionSpec, strat Strategy, lesson labvinyl.Lesson, familiar []float64, scoreAdapter *model.DeterministicAdapter) (TrialResult, error) {
-	if lesson.Shift < -4 || lesson.Shift > 4 {
-		return TrialResult{}, fmt.Errorf("lesson shift %d out of range [-4, 4]", lesson.Shift)
+	stratRaw := string(strat)
+	stratValidUTF8 := utf8.ValidString(stratRaw)
+	stratTooLong := len(stratRaw) > 32
+	stratBounded := ""
+	if stratValidUTF8 && !stratTooLong {
+		stratBounded = stratRaw
 	}
-	if cond.SpeedRatio < 0 {
-		return TrialResult{}, fmt.Errorf("negative speed ratio %v", cond.SpeedRatio)
+	vOut, err := vinylw5.TryValidateTrialInputs(vinylw5.TrialValidationInput{
+		LessonShift:       int64(lesson.Shift),
+		SpeedRatio:        cond.SpeedRatio,
+		Strategy:          stratBounded,
+		StrategyTooLong:   stratTooLong,
+		StrategyValidUtf8: stratValidUTF8,
+		HasScoreAdapter:   scoreAdapter != nil,
+	})
+	if err != nil {
+		return TrialResult{}, fmt.Errorf("validate trial inputs: %w", err)
 	}
-	if (strat == StrategyStoredScore || strat == StrategyHybrid) && scoreAdapter == nil {
-		return TrialResult{}, fmt.Errorf("strategy %q requires non-nil scoreAdapter", strat)
+	if !vOut.Ok {
+		switch vOut.Code {
+		case "lesson_shift_out_of_range":
+			return TrialResult{}, fmt.Errorf("lesson shift %d out of range [-4, 4]", lesson.Shift)
+		case "negative_speed_ratio":
+			return TrialResult{}, fmt.Errorf("negative speed ratio %v", cond.SpeedRatio)
+		case "missing_score_adapter":
+			return TrialResult{}, fmt.Errorf("strategy %q requires non-nil scoreAdapter", strat)
+		default:
+			return TrialResult{}, fmt.Errorf("unknown strategy %q", strat)
+		}
 	}
 
 	rawTruth := labvinyl.Song(cond.RecordSeed, RecordDurationSec)
-	speed := cond.SpeedRatio
-	if speed == 0 {
-		speed = 1.0
+	truth, err := resampleLinear(rawTruth, vOut.EffectiveSpeed)
+	if err != nil {
+		return TrialResult{}, fmt.Errorf("resample truth: %w", err)
 	}
-	truth := resampleLinear(rawTruth, speed)
 	blocks := len(truth) / labvinyl.Block
 	if blocks < 1 {
 		return TrialResult{}, errors.New("empty truth audio")
@@ -351,19 +415,22 @@ func RunTrial(ctx context.Context, cond ConditionSpec, strat Strategy, lesson la
 	var abstained int
 	var bridged int
 	var modelCalls int
-	var recentAgree [3]bool
-	var agreeCount int
-	var agreeStreak int
-	var dropoutRun int
-	lastNoiseVerdict := fari.NoiseUnreliableWindow
+	hState, err := vinylw5.TryInitialHybridState()
+	if err != nil {
+		return TrialResult{}, fmt.Errorf("init hybrid state: %w", err)
+	}
 
 	for tick := 0; tick < blocks+labvinyl.HalfTurn; tick++ {
 		if tick < blocks {
+			frameAction, err := vinylw5.TrySelectFrameAction(int64(tick), cond.CoveredLens, int64(cond.DropoutMod), int64(cond.DropoutRun))
+			if err != nil {
+				return TrialResult{}, fmt.Errorf("select frame action tick %d: %w", tick, err)
+			}
 			var frame *image.Gray
-			switch {
-			case cond.CoveredLens:
+			switch frameAction {
+			case "blank":
 				frame = blank
-			case cond.DropoutMod > 0 && (tick%cond.DropoutMod) < cond.DropoutRun:
+			case "drop":
 				frame = nil
 			default:
 				frame = cam.Frame(tick)
@@ -397,72 +464,76 @@ func RunTrial(ctx context.Context, cond ConditionSpec, strat Strategy, lesson la
 
 			case StrategyHybrid:
 				if r.Valid {
-					dropoutRun = 0
 					opt := r.Samples(align.Shift())
 					stored, err := invokeStoredScore(ctx, scoreAdapter, tick)
 					if err != nil {
 						return TrialResult{}, err
 					}
 					modelCalls++
-					agrees := blockCorr(opt, stored) >= 0.70
-					if agrees {
-						agreeStreak++
-					} else {
-						agreeStreak = 0
+					corr, err := blockCorr(opt, stored)
+					if err != nil {
+						return TrialResult{}, fmt.Errorf("blockCorr tick %d: %w", tick, err)
 					}
+					stepOut, err := vinylw5.TryStepHybridValid(vinylw5.HybridValidStepInput{
+						State:        hState,
+						Corr:         corr,
+						CurrentShift: int64(align.Shift()),
+						LessonShift:  int64(lesson.Shift),
+					})
+					if err != nil {
+						return TrialResult{}, fmt.Errorf("hybrid valid step tick %d: %w", tick, err)
+					}
+					hState = stepOut.NextState
 
 					// Track 3-turn temporal noise window via Fari NoiseRoute.
-					prevAgree := recentAgree[1]
-					currAgree := recentAgree[2]
-					recentAgree[0], recentAgree[1], recentAgree[2] = prevAgree, currAgree, agrees
-					agreeCount++
-					lastNoiseVerdict = fari.ClassifyNoise(fari.NoiseRouteInput{
+					noiseVerdict := fari.ClassifyNoise(fari.NoiseRouteInput{
 						SameSubject: true,
 						WindowSpan:  2,
 						MaxSpan:     2,
-						PrevKnown:   agreeCount >= 3,
-						CurrKnown:   agreeCount >= 2,
-						NextKnown:   true,
-						PrevEqCurr:  recentAgree[0] == recentAgree[1],
-						PrevEqNext:  recentAgree[0] == recentAgree[2],
-						CurrEqNext:  recentAgree[1] == recentAgree[2],
+						PrevKnown:   stepOut.PrevKnown,
+						CurrKnown:   stepOut.CurrKnown,
+						NextKnown:   stepOut.NextKnown,
+						PrevEqCurr:  stepOut.PrevEqCurr,
+						PrevEqNext:  stepOut.PrevEqNext,
+						CurrEqNext:  stepOut.CurrEqNext,
 					})
+					hState.LastNoiseVerdict = string(noiseVerdict)
 
-					repaired := align.Shift() != lesson.Shift
 					outcome := fari.Resolve(fari.ResolveRouteInput{
 						ValidLineage:     true,
 						DistinctRoots:    2,
 						PrimaryKnown:     true,
-						AltKnown:         agrees,
-						AltCompatible:    agrees,
-						Agrees:           agrees,
-						EvidencedRepair:  repaired,
-						ConflictResolved: repaired,
+						AltKnown:         stepOut.Agrees,
+						AltCompatible:    stepOut.Agrees,
+						Agrees:           stepOut.Agrees,
+						EvidencedRepair:  stepOut.Repaired,
+						ConflictResolved: stepOut.Repaired,
 					})
-					switch outcome {
-					case fari.ResolvePrimary, fari.ResolveRepaired:
-						pred = opt
-						valid = true
-					case fari.ResolveAlternate:
-						pred = stored
-						valid = true
-						bridged++
-					default:
-						abstained++
-						valid = false
+					act, err := vinylw5.TryMapResolveAction(string(outcome), false)
+					if err != nil {
+						return TrialResult{}, fmt.Errorf("map resolve action tick %d: %w", tick, err)
 					}
+					switch act.Action {
+					case "emit_optical":
+						pred = opt
+					case "emit_stored":
+						pred = stored
+					}
+					valid = act.Valid
+					bridged += int(act.BridgedDelta)
+					abstained += int(act.AbstainedDelta)
 				} else {
-					dropoutRun++
-					// Bridge only short transient dropouts (<=2 ticks) when prior
-					// optical observations established stable agreement with the
-					// stored score; silent grooves and unconfirmed dropouts abstain.
-					canBridge := dropoutRun <= 2 && agreeStreak >= 3 && lastNoiseVerdict == fari.NoiseStable
+					dropOut, err := vinylw5.TryStepHybridDropout(hState)
+					if err != nil {
+						return TrialResult{}, fmt.Errorf("hybrid dropout step tick %d: %w", tick, err)
+					}
+					hState = dropOut.NextState
 					abstainReason := fari.DecideAbstain(fari.AbstainRouteInput{
 						InScope:      true,
-						Unavailable:  !canBridge,
-						Observed:     canBridge,
-						SupportCount: uint64(agreeStreak),
-						Sufficient:   canBridge,
+						Unavailable:  !dropOut.CanBridge,
+						Observed:     dropOut.CanBridge,
+						SupportCount: dropOut.SupportCount,
+						Sufficient:   dropOut.CanBridge,
 					})
 					if abstainReason != "" {
 						abstained++
@@ -483,15 +554,16 @@ func RunTrial(ctx context.Context, cond ConditionSpec, strat Strategy, lesson la
 							EvidencedRepair:  false,
 							ConflictResolved: false,
 						})
-						switch outcome {
-						case fari.ResolveAlternate:
-							pred = stored
-							valid = true
-							bridged++
-						default:
-							abstained++
-							valid = false
+						act, err := vinylw5.TryMapResolveAction(string(outcome), true)
+						if err != nil {
+							return TrialResult{}, fmt.Errorf("map dropout resolve action tick %d: %w", tick, err)
 						}
+						if act.Action == "emit_stored" {
+							pred = stored
+						}
+						valid = act.Valid
+						bridged += int(act.BridgedDelta)
+						abstained += int(act.AbstainedDelta)
 					}
 				}
 			default:
@@ -499,8 +571,14 @@ func RunTrial(ctx context.Context, cond ConditionSpec, strat Strategy, lesson la
 			}
 
 			// Enforce strict 880ms lead Commit strictly before stylus reveal.
-			seenAt := tickClock(tick)
-			dueAt := tickClock(tick + labvinyl.HalfTurn - 1)
+			seenAt, err := vinylw5.TryTickClock(int64(tick), int64(labvinyl.Block), float64(labvinyl.Rate))
+			if err != nil {
+				return TrialResult{}, fmt.Errorf("seenAt tick %d: %w", tick, err)
+			}
+			dueAt, err := vinylw5.TryTickClock(int64(tick+labvinyl.HalfTurn-1), int64(labvinyl.Block), float64(labvinyl.Rate))
+			if err != nil {
+				return TrialResult{}, fmt.Errorf("dueAt tick %d: %w", tick, err)
+			}
 			if err := verifier.Commit(tick, seenAt, dueAt, pred, valid); err != nil {
 				return TrialResult{}, fmt.Errorf("commit tick %d: %w", tick, err)
 			}
@@ -510,7 +588,11 @@ func RunTrial(ctx context.Context, cond ConditionSpec, strat Strategy, lesson la
 
 		if i := tick - labvinyl.HalfTurn; i >= 0 {
 			ref := truth[i*labvinyl.Block : (i+1)*labvinyl.Block]
-			check, err := verifier.Reveal(i, tickClock(tick), ref)
+			revealAt, err := vinylw5.TryTickClock(int64(tick), int64(labvinyl.Block), float64(labvinyl.Rate))
+			if err != nil {
+				return TrialResult{}, fmt.Errorf("revealAt tick %d: %w", tick, err)
+			}
+			check, err := verifier.Reveal(i, revealAt, ref)
 			if err != nil {
 				return TrialResult{}, fmt.Errorf("reveal block %d: %w", i, err)
 			}
@@ -525,11 +607,19 @@ func RunTrial(ctx context.Context, cond ConditionSpec, strat Strategy, lesson la
 	}
 
 	scores := verifier.Summary()
-	if scores.MinLeadMS < MinRequiredLeadMS-1e-6 {
+	belowMin, err := vinylw5.TryCheckLeadBelowMin(scores.MinLeadMS, MinRequiredLeadMS)
+	if err != nil {
+		return TrialResult{}, fmt.Errorf("check min lead: %w", err)
+	}
+	if belowMin {
 		return TrialResult{}, fmt.Errorf("lead time %.3fms below required %.3fms", scores.MinLeadMS, MinRequiredLeadMS)
 	}
 
 	adaptedShift := align.Shift()
+	failureMode, err := classifyFailureMode(cond.Name, strat, scores, abstained, bridged, adaptedShift, lesson.Shift)
+	if err != nil {
+		return TrialResult{}, fmt.Errorf("classify failure mode: %w", err)
+	}
 	return TrialResult{
 		Condition:    cond.Name,
 		Strategy:     strat,
@@ -538,52 +628,59 @@ func RunTrial(ctx context.Context, cond ConditionSpec, strat Strategy, lesson la
 		Bridged:      bridged,
 		AdaptedShift: adaptedShift,
 		ModelCalls:   modelCalls,
-		FailureMode:  classifyFailureMode(cond.Name, strat, scores, abstained, bridged, adaptedShift, lesson.Shift),
+		FailureMode:  failureMode,
 	}, nil
 }
 
-func classifyFailureMode(cond ConditionName, strat Strategy, s labvinyl.Scores, abstained, bridged, adaptedShift, inheritedShift int) string {
-	switch cond {
-	case ConditionSilentGrooves:
-		if s.Valid == 0 && abstained == s.Blocks {
-			return "safe_abstention: covered lens detected; emitted silence rather than hallucinating"
-		}
-		return "silent_groove_hallucination: emitted stored score with zero optical evidence"
-	case ConditionWrongFamiliarRecord:
-		if strat == StrategyStoredScore || s.Corr < 0.25 {
-			return "wrong_record_hallucination: played memorized Song(2,12) while stylus revealed Song(9,12)"
-		}
-		return "none: optical groove tracking followed Song(9,12) despite stored-score conflict"
-	case ConditionSpeedChange:
-		if strat == StrategyStoredScore || s.Corr < 0.25 {
-			return "speed_drift_desync: fixed-tempo stored score drifted out of phase with +3% turntable"
-		}
-		return "none: optical groove tracking stayed phase-locked to +3% turntable speed"
-	case ConditionShiftedCamera:
-		if strat == StrategyHybrid && adaptedShift != inheritedShift && s.Corr >= 0.85 {
-			return fmt.Sprintf("recovered_via_causal_shift: adapted shift %+dpx -> %+dpx from delayed stylus reveals", inheritedShift, adaptedShift)
-		}
-		if strat == StrategyOpticalOnly && s.Corr < 0.70 {
-			return fmt.Sprintf("crop_shift_phase_lag: inherited %+dpx shift mismatched -3px camera crop", inheritedShift)
-		}
-		if strat == StrategyStoredScore {
-			return "ignored_camera_oracle: relied purely on memorized score without optical grounding"
-		}
-	case ConditionFrameDropout:
-		if strat == StrategyHybrid && bridged > 0 && s.Corr >= 0.90 {
-			return fmt.Sprintf("bridged_transient_dropout: bridged %d dropped blocks via ResolveAlternate, abstained on %d unconfirmed blocks", bridged, abstained)
-		}
-		if abstained > 0 && s.Corr >= 0.80 {
-			return fmt.Sprintf("partial_dropout_abstention: abstained on %d/%d unbridged burst-dropout blocks", abstained, s.Blocks)
-		}
+func classifyFailureMode(cond ConditionName, strat Strategy, s labvinyl.Scores, abstained, bridged, adaptedShift, inheritedShift int) (string, error) {
+	condStr := string(cond)
+	stratStr := string(strat)
+	if len(condStr) > 48 || !utf8.ValidString(condStr) {
+		return "", fmt.Errorf("invalid condition name %q", cond)
 	}
-	if s.Corr >= 0.90 {
-		return "none"
+	if len(stratStr) > 32 || !utf8.ValidString(stratStr) {
+		return "", fmt.Errorf("invalid strategy name %q", strat)
 	}
-	if s.Corr >= 0.50 {
-		return "degraded_correlation"
+	out, err := vinylw5.TryClassifyFailureMode(vinylw5.FailureModeInput{
+		Condition:      condStr,
+		Strategy:       stratStr,
+		Corr:           s.Corr,
+		Blocks:         int64(s.Blocks),
+		ValidBlocks:    int64(s.Valid),
+		Abstained:      int64(abstained),
+		Bridged:        int64(bridged),
+		AdaptedShift:   int64(adaptedShift),
+		InheritedShift: int64(inheritedShift),
+	})
+	if err != nil {
+		return "", err
 	}
-	return "severe_degradation"
+	switch out.Code {
+	case "safe_abstention":
+		return "safe_abstention: covered lens detected; emitted silence rather than hallucinating", nil
+	case "silent_groove_hallucination":
+		return "silent_groove_hallucination: emitted stored score with zero optical evidence", nil
+	case "wrong_record_hallucination":
+		return "wrong_record_hallucination: played memorized Song(2,12) while stylus revealed Song(9,12)", nil
+	case "none_wrong_record_tracked":
+		return "none: optical groove tracking followed Song(9,12) despite stored-score conflict", nil
+	case "speed_drift_desync":
+		return "speed_drift_desync: fixed-tempo stored score drifted out of phase with +3% turntable", nil
+	case "none_speed_locked":
+		return "none: optical groove tracking stayed phase-locked to +3% turntable speed", nil
+	case "recovered_via_causal_shift":
+		return fmt.Sprintf("recovered_via_causal_shift: adapted shift %+dpx -> %+dpx from delayed stylus reveals", inheritedShift, adaptedShift), nil
+	case "crop_shift_phase_lag":
+		return fmt.Sprintf("crop_shift_phase_lag: inherited %+dpx shift mismatched -3px camera crop", inheritedShift), nil
+	case "ignored_camera_oracle":
+		return "ignored_camera_oracle: relied purely on memorized score without optical grounding", nil
+	case "bridged_transient_dropout":
+		return fmt.Sprintf("bridged_transient_dropout: bridged %d dropped blocks via ResolveAlternate, abstained on %d unconfirmed blocks", bridged, abstained), nil
+	case "partial_dropout_abstention":
+		return fmt.Sprintf("partial_dropout_abstention: abstained on %d/%d unbridged burst-dropout blocks", abstained, s.Blocks), nil
+	default:
+		return out.Code, nil
+	}
 }
 
 // RunAll executes the full Pkg 12 delayed-verifier vinyl transfer matrix.
@@ -612,7 +709,10 @@ func RunAll(ctx context.Context) (TransferReport, error) {
 		}
 	}
 
-	summaries := summarizeStrategies(results, strategies)
+	summaries, err := summarizeStrategies(results, strategies)
+	if err != nil {
+		return TransferReport{}, fmt.Errorf("summarize strategies: %w", err)
+	}
 	return TransferReport{
 		Workload:          "pkg12-vinyl-transfer-v2",
 		MinRequiredLeadMS: MinRequiredLeadMS,
@@ -623,36 +723,58 @@ func RunAll(ctx context.Context) (TransferReport, error) {
 	}, nil
 }
 
-func summarizeStrategies(results []TrialResult, strategies []Strategy) []StrategySummary {
-	out := make([]StrategySummary, 0, len(strategies))
-	for _, strat := range strategies {
-		var sum StrategySummary
-		sum.Strategy = strat
-		var n int
-		for _, r := range results {
-			if r.Strategy != strat {
-				continue
-			}
-			if n == 0 || r.Scores.Corr < sum.MinCorr {
-				sum.MinCorr = r.Scores.Corr
-			}
-			if n == 0 || r.Scores.MinLeadMS < sum.MinLeadMS {
-				sum.MinLeadMS = r.Scores.MinLeadMS
-			}
-			sum.MeanCorr += r.Scores.Corr
-			sum.MeanSNR += r.Scores.SNR
-			sum.TotalBlocks += r.Scores.Blocks
-			sum.TotalValid += r.Scores.Valid
-			sum.TotalAbstains += r.Abstained
-			n++
-		}
-		if n > 0 {
-			sum.MeanCorr /= float64(n)
-			sum.MeanSNR /= float64(n)
-		}
-		out = append(out, sum)
+func summarizeStrategies(results []TrialResult, strategies []Strategy) ([]StrategySummary, error) {
+	if len(results) > 256 {
+		return nil, fmt.Errorf("results length %d exceeds Fari bound 256", len(results))
 	}
-	return out
+	if len(strategies) > 16 {
+		return nil, fmt.Errorf("strategies length %d exceeds Fari bound 16", len(strategies))
+	}
+	resIn := make([]vinylw5.TrialSummaryInput, len(results))
+	for i, r := range results {
+		s := string(r.Strategy)
+		if len(s) > 32 || !utf8.ValidString(s) {
+			return nil, fmt.Errorf("invalid strategy %q in results[%d]", r.Strategy, i)
+		}
+		resIn[i] = vinylw5.TrialSummaryInput{
+			Strategy:    s,
+			Corr:        r.Scores.Corr,
+			Snr:         r.Scores.SNR,
+			MinLeadMs:   r.Scores.MinLeadMS,
+			Blocks:      int64(r.Scores.Blocks),
+			ValidBlocks: int64(r.Scores.Valid),
+			Abstained:   int64(r.Abstained),
+		}
+	}
+	stratIn := make([]string, len(strategies))
+	for i, s := range strategies {
+		raw := string(s)
+		if len(raw) > 32 || !utf8.ValidString(raw) {
+			return nil, fmt.Errorf("invalid strategy %q", s)
+		}
+		stratIn[i] = raw
+	}
+	sumRes, err := vinylw5.TrySummarizeStrategies(resIn, stratIn)
+	if err != nil {
+		return nil, err
+	}
+	if !sumRes.Ok {
+		return nil, fmt.Errorf("summarize strategies: %s", sumRes.Err)
+	}
+	out := make([]StrategySummary, len(sumRes.Val))
+	for i, s := range sumRes.Val {
+		out[i] = StrategySummary{
+			Strategy:      Strategy(s.Strategy),
+			MeanCorr:      s.MeanCorr,
+			MinCorr:       s.MinCorr,
+			MeanSNR:       s.MeanSnr,
+			MinLeadMS:     s.MinLeadMs,
+			TotalBlocks:   int(s.TotalBlocks),
+			TotalValid:    int(s.TotalValid),
+			TotalAbstains: int(s.TotalAbstains),
+		}
+	}
+	return out, nil
 }
 
 // RenderMarkdown formats a deterministic Markdown report summarizing all
