@@ -1,3 +1,5 @@
+github.com/WillBeebe/ada-conversation v0.1.0 h1:xFGQ0ULaEHiEAzuyD5lrw1fI4wuBydw4tRAPWOBZBO8=
+github.com/WillBeebe/ada-conversation v0.1.0/go.mod h1:u6dYPExzeRbFkuGDZLICSUVXUgcnYMAKgEtolT2RTK8=
 github.com/WillBeebe/cogitamus v0.1.1-0.20261224083210-68533fef86ee h1:0lV6rOzYRoQ5ZKcfLDIgd/7w3GXEtvSA75LhTiqHKig=
 github.com/WillBeebe/cogitamus v0.1.1-0.20261224083210-68533fef86ee/go.mod h1:BK8bv8tDio2SoFo/sKrVsSXNQIzasUKEEYNQ235CrOE=
 github.com/WillBeebe/comlink v1.7.0 h1:y8sXKvG4bTqRnub4lpY2WgWJN6JY/EXzDEzEWBqN3z4=
