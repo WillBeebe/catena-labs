@@ -929,11 +929,18 @@ func SynthesizeParametric(phones []PhoneUnit, controls []ControlVector, joinPaus
 	}
 
 	// Verify peak headroom (must not clip PCM16). Apply gentle ceiling safety only if needed.
+	const peakCeiling = 0.99
 	maxAbs := 0.0
 	for i := range buf {
 		buf[i] *= gain
 		if a := math.Abs(buf[i]); a > maxAbs {
 			maxAbs = a
+		}
+	}
+	if maxAbs > peakCeiling {
+		scale := peakCeiling / maxAbs
+		for i := range buf {
+			buf[i] *= scale
 		}
 	}
 
@@ -1118,7 +1125,11 @@ func RunD1(seed int64, codeRev string) (D1Result, replay.ExperimentArtifact, err
 
 		for modeOrder, mode := range modes {
 			controls, spMap := PlanUtteranceControls(spec, mode)
-			audio, err := SynthesizeParametric(spec.Phones, controls, spec.JoinPauseIndex, seed+int64(idx*31+modeOrder))
+			synthSeed, err := d1SynthSeed(seed, idx, mode)
+			if err != nil {
+				return res, replay.ExperimentArtifact{}, err
+			}
+			audio, err := SynthesizeParametric(spec.Phones, controls, spec.JoinPauseIndex, synthSeed)
 			if err != nil {
 				return res, replay.ExperimentArtifact{}, err
 			}
@@ -1319,12 +1330,7 @@ func RunD1(seed int64, codeRev string) (D1Result, replay.ExperimentArtifact, err
 		res.EngJumpReductionPctVsCtrl = (ctrl.MedianEnergyJumpDB - look.MedianEnergyJumpDB) / ctrl.MedianEnergyJumpDB * 100.0
 	}
 
-	res.AcousticsImproved = look.MedianF0JumpHz < ctrl.MedianF0JumpHz &&
-		look.MedianEnergyJumpDB < ctrl.MedianEnergyJumpDB &&
-		look.TotalClippedSamples == 0 &&
-		look.TotalCriticalWordErrors == 0 &&
-		res.MaxCrossModeLoudnessDelta < 0.1 &&
-		res.LookaheadOverheadMS <= float64(MaxFirstBufferCostMS)
+	res.AcousticsImproved = d1AcousticsImproved(ctrl, look, len(corpus), res.MaxCrossModeLoudnessDelta, res.LookaheadOverheadMS)
 
 	// Fari advancement gate MUST return false because listenerCount == 0 (< 3).
 	res.FariAdvancementAccepted = AcceptD1Advancement(
@@ -1337,18 +1343,15 @@ func RunD1(seed int64, codeRev string) (D1Result, replay.ExperimentArtifact, err
 	)
 
 	// Honest decision per SWARM.md: without 3 human listeners, report acoustics only and mark inconclusive.
-	if res.AcousticsImproved && !res.FariAdvancementAccepted {
-		res.Decision = replay.DecisionInconclusive
-		res.DecisionReason = fmt.Sprintf(
-			"Acoustics improved (lookahead median F0 jump %.2f Hz vs %.2f Hz persistent, -%.1f%%; energy jump %.2f dB vs %.2f dB, -%.1f%%; zero clipping; zero critical word errors; overhead %.1f ms <= 50 ms), but 3-listener blind preference screen (>= 16/24) is pending.",
-			look.MedianF0JumpHz, ctrl.MedianF0JumpHz, res.F0JumpReductionPctVsCtrl,
-			look.MedianEnergyJumpDB, ctrl.MedianEnergyJumpDB, res.EngJumpReductionPctVsCtrl,
-			res.LookaheadOverheadMS,
-		)
-	} else {
-		res.Decision = replay.DecisionRetire
-		res.DecisionReason = "Acoustic or safety invariants failed under lookahead; retain engine/turn.js persistent state propagation."
-	}
+	res.Decision, res.DecisionReason = classifyD1Decision(
+		res.AcousticsImproved,
+		res.FariAdvancementAccepted,
+		ctrl,
+		look,
+		res.F0JumpReductionPctVsCtrl,
+		res.EngJumpReductionPctVsCtrl,
+		res.LookaheadOverheadMS,
+	)
 
 	// Build redacted replay.ExperimentArtifact.
 	boot := replay.ClusterPairedBootstrapCI(pairs, 2000, seed)

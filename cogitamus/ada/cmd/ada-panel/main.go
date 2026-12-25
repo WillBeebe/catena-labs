@@ -33,6 +33,8 @@ func runCLI(args []string, stdout, stderr io.Writer) int {
 		return cmdValidateClips(args[1:], stdout, stderr)
 	case "listen-panel":
 		return cmdListenPanel(args[1:], stdout, stderr)
+	case "export-d1":
+		return cmdExportD1(args[1:], stdout, stderr)
 	case "browser-import":
 		return cmdBrowserImport(args[1:], stdout, stderr)
 	case "-h", "--help", "help":
@@ -51,6 +53,7 @@ func printPanelUsage(w io.Writer) {
 	fmt.Fprintln(w, "Usage:")
 	fmt.Fprintln(w, "  ada-panel validate-clips --audio-dir <ext-dir> [--manifest cogitamus/ada/testdata/manifest.json] [--annotations <path>] [--split all|pilot|confirm] [--seal-out <seal.json>] [--seal <existing-seal.json>] [--unlock-holdout --pilot-receipt <receipt.json> [--pilot-dir <dir>] [--campaign ada07] [--graph <graph.json>] [--arm P300]]")
 	fmt.Fprintln(w, "  ada-panel listen-panel   --manifest <panel-manifest.json> [--mode pair|b1] [--addr 127.0.0.1:8788] [--votes <votes.json>] [--out <scorecard-dir>] [--score-only]")
+	fmt.Fprintln(w, "  ada-panel export-d1      --out-dir <ext-dir> [--seed 7107] [--rev <rev>] [--run-id <id>]")
 	fmt.Fprintln(w, "  ada-panel browser-import [--f2-traces <f2.json>] [--ada07-traces <ada07.json>] --out <artifact-dir> [--run-id <id>] [--rev <rev>] [--model-id <id>] [--voice-hash <hash>]")
 }
 
