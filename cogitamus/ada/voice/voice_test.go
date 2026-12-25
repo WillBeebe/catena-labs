@@ -1,13 +1,18 @@
 package voice
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"math"
+	"math/rand/v2"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/WillBeebe/catena-labs/cogitamus/ada/replay"
@@ -15,19 +20,115 @@ import (
 	"github.com/WillBeebe/fari/wire/million"
 )
 
+const (
+	pinnedFariCompilerModule   = "github.com/WillBeebe/fari/wire@v0.0.0-20261224061007-f0b860dd2fc2"
+	pinnedVoiceSourceSHA256    = "99df568d35146976f3e7a944ee4b5d217fa008894a2bc2c089b70ad96ed308a5"
+	pinnedVoiceIfaceDigest     = "0df437869d78273863dd2706927fbe71a4e7c3a3400862146ce1150aa682ed7b"
+	pinnedVoicePlanDigest      = "05c2e0d00925d174ee3ac046bf65f7bc48e9df17b186dca3a7cbe6369e2839e5"
+	pinnedVoiceGenGoSHA256     = "a4737bde79d4078e6279ab2f06d3658b9613f39bbdc2735bbc4e3a77952b21ea"
+	headFari4VoiceCommit       = "091f2fba48e242e87b378597a6c646967b0fc758"
+	headFari4VoiceSourceSHA    = "e6f0b4911f2ea5949016df4596350b6aef252cabda13d670d7fbbb028ba156c9"
+	headFari4VoiceGenGoSHA256  = "da16e2577a23636ebd4f98f4b342d3e5bdb300e42fac88635b74b01fa4e551d5"
+	pinnedHeadFari4VoiceTriSHA = "5e71ddfa2160db33c0875e3db585aaa18dca5f81cf8508cb6f6ea9987bd8bc0c"
+	pinnedHeadVoiceOKTrue      = 63
+	pinnedHeadVoiceOKFalse     = 3419
+	pinnedHeadVoiceRangeErr    = 9590
+)
+
+func goCmdEnvNoWork() []string {
+	env := make([]string, 0, len(os.Environ())+1)
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "GOWORK=") {
+			env = append(env, kv)
+		}
+	}
+	return append(env, "GOWORK=off")
+}
+
+func verifyHeadBlobSHA256(t *testing.T, commit, relPath, wantSHA string) {
+	t.Helper()
+	if out, err := exec.Command("git", "cat-file", "-e", commit).CombinedOutput(); err != nil {
+		t.Fatalf("historical Fari 4 commit %s unavailable in git: %v\n%s", commit, err, out)
+	}
+	raw, err := exec.Command("git", "show", commit+":"+relPath).Output()
+	if err != nil {
+		t.Fatalf("git show %s:%s failed: %v", commit, relPath, err)
+	}
+	sum := sha256.Sum256(raw)
+	got := hex.EncodeToString(sum[:])
+	if got != wantSHA {
+		t.Fatalf("historical Fari 4 blob %s:%s SHA-256 mismatch: got=%s want=%s", commit, relPath, got, wantSHA)
+	}
+	t.Logf("verified historical Fari 4 blob %s:%s sha256=%s", commit, relPath, got)
+}
+
 func TestFariSourcePinAndCorpusAgreement(t *testing.T) {
 	src, err := os.ReadFile("policy.fari")
 	if err != nil {
 		t.Fatalf("read policy.fari: %v", err)
 	}
+	if !strings.HasPrefix(strings.TrimSpace(string(src)), "fari 5") {
+		t.Fatal("policy.fari must start with 'fari 5'")
+	}
 	sum := sha256.Sum256(src)
 	fileSHA := hex.EncodeToString(sum[:])
-	if fileSHA != voicepolicy.SourceSHA256 || fileSHA != PolicySourceSHA256() {
-		t.Fatalf("policy.fari SHA-256 mismatch: file=%s generated=%s wrapper=%s (run go generate ./lab/ada/voice/...)",
-			fileSHA, voicepolicy.SourceSHA256, PolicySourceSHA256())
+	if fileSHA != voicepolicy.FariSourceDigest || fileSHA != PolicySourceSHA256() {
+		t.Fatalf("policy.fari SHA-256 mismatch: file=%s generated=%s wrapper=%s (run go generate ./cogitamus/ada/voice/...)",
+			fileSHA, voicepolicy.FariSourceDigest, PolicySourceSHA256())
+	}
+	if fileSHA != pinnedVoiceSourceSHA256 {
+		t.Fatalf("policy.fari pinned SHA-256 mismatch: file=%s pinned=%s", fileSHA, pinnedVoiceSourceSHA256)
+	}
+	if voicepolicy.FariEdition != "fari 5" || voicepolicy.FariABI != "fari.application/1" ||
+		voicepolicy.FariTarget != "go_lib" || voicepolicy.FariCompilerProfile != "ada_voice_policy" ||
+		voicepolicy.FariInterfaceDigest != pinnedVoiceIfaceDigest || voicepolicy.FariPlanDigest != pinnedVoicePlanDigest {
+		t.Fatalf("Fari 5 metadata/digest pin mismatch: edition=%q abi=%q target=%q profile=%q iface=%q plan=%q",
+			voicepolicy.FariEdition, voicepolicy.FariABI, voicepolicy.FariTarget, voicepolicy.FariCompilerProfile,
+			voicepolicy.FariInterfaceDigest, voicepolicy.FariPlanDigest)
 	}
 
-	// 1. AcceptProsodyJoin equivalence corpus.
+	committedPath := filepath.Join("internal", "voicepolicy", "policy_gen.go")
+	committed, rerr := os.ReadFile(committedPath)
+	if rerr != nil {
+		t.Fatalf("read generated policy_gen.go: %v", rerr)
+	}
+	genSum := sha256.Sum256(committed)
+	if genHex := hex.EncodeToString(genSum[:]); genHex != pinnedVoiceGenGoSHA256 {
+		t.Fatalf("generated policy_gen.go SHA-256 mismatch: got=%s want=%s", genHex, pinnedVoiceGenGoSHA256)
+	}
+
+	// Mandatory pinned compiler check and byte-for-byte regeneration check using go.mod's pinned faric.
+	modCmd := exec.Command("go", "list", "-mod=readonly", "-m", "-f", "{{.Path}}@{{.Version}}", "github.com/WillBeebe/fari/wire")
+	modCmd.Env = goCmdEnvNoWork()
+	modOut, merr := modCmd.CombinedOutput()
+	if merr != nil {
+		t.Fatalf("verify pinned fari compiler module failed: %v\n%s", merr, modOut)
+	}
+	if gotMod := strings.TrimSpace(string(modOut)); gotMod != pinnedFariCompilerModule {
+		t.Fatalf("fari compiler module mismatch: got=%q want=%q", gotMod, pinnedFariCompilerModule)
+	}
+
+	chkCmd := exec.Command("go", "run", "-mod=readonly", "github.com/WillBeebe/fari/wire/cmd/faric", "check", "-experimental-app", "policy.fari")
+	chkCmd.Env = goCmdEnvNoWork()
+	if chkOut, cerr := chkCmd.CombinedOutput(); cerr != nil {
+		t.Fatalf("pinned faric check policy.fari failed: %v\n%s", cerr, chkOut)
+	}
+
+	genCmd := exec.Command("go", "run", "-mod=readonly", "github.com/WillBeebe/fari/wire/cmd/faric", "app", "-experimental-app", "-profile", "go", "-target", "go_lib", "-package", "voicepolicy", "-o", "-", "policy.fari")
+	genCmd.Env = goCmdEnvNoWork()
+	compiled, cerr := genCmd.Output()
+	if cerr != nil {
+		t.Fatalf("mandatory pinned faric app recompile failed: %v", cerr)
+	}
+	if !bytes.Equal(compiled, committed) {
+		t.Fatalf("internal/voicepolicy/policy_gen.go drifts from pinned faric app output (run go generate ./cogitamus/ada/voice/...)")
+	}
+
+	// Verify historical pre-migration Fari 4 blobs directly against git commit 091f2fb when present.
+	verifyHeadBlobSHA256(t, headFari4VoiceCommit, "cogitamus/ada/voice/policy.fari", headFari4VoiceSourceSHA)
+	verifyHeadBlobSHA256(t, headFari4VoiceCommit, "cogitamus/ada/voice/internal/voicepolicy/policy_gen.go", headFari4VoiceGenGoSHA256)
+
+	// 1. AcceptProsodyJoin equivalence corpus (in-range valid checks).
 	for _, f0 := range []int{0, 5000, 15000, 15001, 40000} {
 		for _, eng := range []int{0, 80, 150, 151} {
 			for _, cost := range []int{0, 12, 50, 51} {
@@ -36,16 +137,21 @@ func TestFariSourcePinAndCorpusAgreement(t *testing.T) {
 						for _, wordErr := range []int{0, 1} {
 							want := acceptProsodyJoinRef(f0, 15000, eng, 150, cost, maxCost, clip, wordErr)
 							gotGo := AcceptProsodyJoin(f0, 15000, eng, 150, cost, maxCost, clip, wordErr)
-							gotFari, ferr := voicepolicy.AcceptProsodyJoin(
+							gotEval, eerr := evalAcceptProsodyJoin(f0, 15000, eng, 150, cost, maxCost, clip, wordErr)
+							gotDirect := voicepolicy.AcceptProsodyJoin(
 								uint64(f0), 15000, uint64(eng), 150,
 								uint64(cost), uint64(maxCost), uint64(clip), uint64(wordErr),
 							)
-							if ferr != nil {
-								t.Fatalf("voicepolicy.AcceptProsodyJoin error: %v", ferr)
+							gotFari, ferr := voicepolicy.TryAcceptProsodyJoin(
+								uint64(f0), 15000, uint64(eng), 150,
+								uint64(cost), uint64(maxCost), uint64(clip), uint64(wordErr),
+							)
+							if ferr != nil || eerr != nil || !gotDirect.Ok || !gotFari.Ok {
+								t.Fatalf("in-range prosody join returned unexpected error: ferr=%v eerr=%v direct=%+v fari=%+v", ferr, eerr, gotDirect, gotFari)
 							}
-							if gotGo != want || gotFari != want {
-								t.Fatalf("AcceptProsodyJoin mismatch (f0=%d eng=%d cost=%d maxCost=%d clip=%d we=%d): go=%v fari=%v want=%v",
-									f0, eng, cost, maxCost, clip, wordErr, gotGo, gotFari, want)
+							if gotGo != want || gotEval != want || gotDirect.Val != want || gotFari.Val != want {
+								t.Fatalf("AcceptProsodyJoin mismatch (f0=%d eng=%d cost=%d maxCost=%d clip=%d we=%d): go=%v eval=%v direct=%v fari=%v want=%v",
+									f0, eng, cost, maxCost, clip, wordErr, gotGo, gotEval, gotDirect.Val, gotFari.Val, want)
 							}
 						}
 					}
@@ -53,12 +159,48 @@ func TestFariSourcePinAndCorpusAgreement(t *testing.T) {
 			}
 		}
 	}
-	// Negative / out-of-range inputs fail closed.
-	if AcceptProsodyJoin(-1, 15000, 10, 150, 10, 50, 0, 0) {
-		t.Fatal("negative f0 jump must fail closed")
+	// Distinguish checked range errors from normal in-range Ok(false) across D1/D2 domains.
+	type prosodyVec struct {
+		name                                              string
+		f0, maxF0, eng, maxEng, cost, maxCost, clip, word int
+		wantOK                                            bool
+		wantVal                                           bool
+		wantErrTag                                        string
 	}
-	if AcceptProsodyJoin(1000, 15000, 10, 150, 51, 50, 0, 0) {
-		t.Fatal("first buffer cost > 50 ms must fail")
+	for _, tc := range []prosodyVec{
+		{name: "exact_upper_limits", f0: 15000, maxF0: 15000, eng: 150, maxEng: 150, cost: 50, maxCost: 50, clip: 0, word: 0, wantOK: true, wantVal: true},
+		{name: "in_range_false_f0", f0: 15001, maxF0: 15000, eng: 0, maxEng: 150, cost: 10, maxCost: 50, clip: 0, word: 0, wantOK: true, wantVal: false},
+		{name: "in_range_false_cost_gt_50", f0: 0, maxF0: 15000, eng: 0, maxEng: 150, cost: 50, maxCost: 51, clip: 0, word: 0, wantOK: true, wantVal: false},
+		{name: "range_err_millihz", f0: 1000001, maxF0: 1000001, eng: 0, maxEng: 150, cost: 10, maxCost: 50, clip: 0, word: 0, wantOK: false, wantErrTag: "MilliHzOutOfRange"},
+		{name: "range_err_centidb", f0: 0, maxF0: 15000, eng: 10001, maxEng: 10001, cost: 10, maxCost: 50, clip: 0, word: 0, wantOK: false, wantErrTag: "CentiDBOutOfRange"},
+		{name: "range_err_millis", f0: 0, maxF0: 15000, eng: 0, maxEng: 150, cost: 60001, maxCost: 50, clip: 0, word: 0, wantOK: false, wantErrTag: "MillisOutOfRange"},
+		{name: "range_err_count", f0: 0, maxF0: 15000, eng: 0, maxEng: 150, cost: 10, maxCost: 50, clip: 1000000001, word: 0, wantOK: false, wantErrTag: "CountOutOfRange"},
+	} {
+		gotGo := AcceptProsodyJoin(tc.f0, tc.maxF0, tc.eng, tc.maxEng, tc.cost, tc.maxCost, tc.clip, tc.word)
+		gotEval, evalErr := evalAcceptProsodyJoin(tc.f0, tc.maxF0, tc.eng, tc.maxEng, tc.cost, tc.maxCost, tc.clip, tc.word)
+		gotDirect := voicepolicy.AcceptProsodyJoin(uint64(tc.f0), uint64(tc.maxF0), uint64(tc.eng), uint64(tc.maxEng), uint64(tc.cost), uint64(tc.maxCost), uint64(tc.clip), uint64(tc.word))
+		gotTry, trapErr := voicepolicy.TryAcceptProsodyJoin(uint64(tc.f0), uint64(tc.maxF0), uint64(tc.eng), uint64(tc.maxEng), uint64(tc.cost), uint64(tc.maxCost), uint64(tc.clip), uint64(tc.word))
+		if trapErr != nil || gotDirect != gotTry || gotTry.Ok != tc.wantOK {
+			t.Fatalf("prosody vector %s result mismatch: direct=%+v try=%+v trapErr=%v wantOK=%v", tc.name, gotDirect, gotTry, trapErr, tc.wantOK)
+		}
+		if tc.wantOK {
+			if evalErr != nil || gotEval != tc.wantVal || gotTry.Val != tc.wantVal || gotGo != tc.wantVal {
+				t.Fatalf("prosody vector %s in-range mismatch: go=%v eval=(%v,%v) try=%+v wantVal=%v", tc.name, gotGo, gotEval, evalErr, gotTry, tc.wantVal)
+			}
+		} else {
+			if evalErr == nil || gotEval || gotGo || gotTry.Err.Tag != tc.wantErrTag {
+				t.Fatalf("prosody vector %s range-error mismatch: go=%v eval=(%v,%v) errTag=%q wantTag=%q", tc.name, gotGo, gotEval, evalErr, gotTry.Err.Tag, tc.wantErrTag)
+			}
+		}
+	}
+	// Negative signed Go inputs return checked error and fail closed in public Boolean wrapper.
+	for _, neg := range [][3]int{{-1, 10, 10}, {0, -1, 10}, {0, 10, -1}, {math.MinInt, 10, 10}} {
+		if ok, eerr := evalAcceptProsodyJoin(neg[0], 15000, neg[1], 150, neg[2], 50, 0, 0); ok || eerr == nil {
+			t.Fatalf("negative prosody join %v must return checked error, got (%v, %v)", neg, ok, eerr)
+		}
+		if AcceptProsodyJoin(neg[0], 15000, neg[1], 150, neg[2], 50, 0, 0) {
+			t.Fatalf("negative prosody join %v must fail closed", neg)
+		}
 	}
 
 	// 2. AcceptD1Advancement equivalence corpus.
@@ -70,15 +212,20 @@ func TestFariSourcePinAndCorpusAgreement(t *testing.T) {
 						for _, cost := range []int{10, 50, 51} {
 							want := acceptD1AdvancementRef(listeners, prefs, total, we, clip, cost)
 							gotGo := AcceptD1Advancement(listeners, prefs, total, we, clip, cost)
-							gotFari, ferr := voicepolicy.AcceptD1Advancement(
+							gotEval, eerr := evalAcceptD1Advancement(listeners, prefs, total, we, clip, cost)
+							gotDirect := voicepolicy.AcceptD1Advancement(
 								uint64(listeners), uint64(prefs), uint64(total),
 								uint64(we), uint64(clip), uint64(cost),
 							)
-							if ferr != nil {
-								t.Fatalf("voicepolicy.AcceptD1Advancement error: %v", ferr)
+							gotFari, ferr := voicepolicy.TryAcceptD1Advancement(
+								uint64(listeners), uint64(prefs), uint64(total),
+								uint64(we), uint64(clip), uint64(cost),
+							)
+							if ferr != nil || eerr != nil || !gotDirect.Ok || !gotFari.Ok {
+								t.Fatalf("in-range AcceptD1Advancement unexpected error: ferr=%v eerr=%v direct=%+v fari=%+v", ferr, eerr, gotDirect, gotFari)
 							}
-							if gotGo != want || gotFari != want {
-								t.Fatalf("AcceptD1Advancement mismatch: go=%v fari=%v want=%v", gotGo, gotFari, want)
+							if gotGo != want || gotEval != want || gotDirect.Val != want || gotFari.Val != want {
+								t.Fatalf("AcceptD1Advancement mismatch: go=%v eval=%v direct=%v fari=%v want=%v", gotGo, gotEval, gotDirect.Val, gotFari.Val, want)
 							}
 						}
 					}
@@ -86,23 +233,41 @@ func TestFariSourcePinAndCorpusAgreement(t *testing.T) {
 			}
 		}
 	}
-	if AcceptD1Advancement(2, 24, 24, 0, 0, 10) {
-		t.Fatal("D1 advancement must return false when listener_count < 3")
+	if ok, eerr := evalAcceptD1Advancement(2, 24, 24, 0, 0, 10); ok || eerr != nil {
+		t.Fatalf("D1 advancement listener_count=2 must be in-range false with nil err, got (%v, %v)", ok, eerr)
+	}
+	if ok, eerr := evalAcceptD1Advancement(3, 16, 24, 0, 0, 50); !ok || eerr != nil {
+		t.Fatalf("D1 advancement exact boundary must pass with nil err, got (%v, %v)", ok, eerr)
+	}
+	if res := voicepolicy.AcceptD1Advancement(uint64(maxPolicyCount+1), 24, 24, 0, 0, 10); res.Ok || res.Err.Tag != "CountOutOfRange" {
+		t.Fatalf("D1 advancement count > max must return Err(CountOutOfRange), got %+v", res)
+	}
+	if ok, eerr := evalAcceptD1Advancement(maxPolicyCount+1, 24, 24, 0, 0, 10); ok || eerr == nil || AcceptD1Advancement(maxPolicyCount+1, 24, 24, 0, 0, 10) {
+		t.Fatalf("D1 advancement out-of-range count must return checked error and fail closed, got (%v, %v)", ok, eerr)
+	}
+	if ok, eerr := evalAcceptD1Advancement(-1, 24, 24, 0, 0, 10); ok || eerr == nil || AcceptD1Advancement(-1, 24, 24, 0, 0, 10) {
+		t.Fatalf("D1 advancement negative count must return checked error and fail closed, got (%v, %v)", ok, eerr)
 	}
 
 	// 3. AcceptPrecisionReduction & OfflinePrecisionReady equivalence corpus.
-	for _, bps := range []int{0, 1999, 2000, 4500, 10000} {
+	for _, bps := range []int{0, 1999, 2000, 4500, 10000, 10001} {
+		inRangeBPS := bps <= maxPolicyBasisPoints
 		for _, rErr := range []int{0, 1} {
 			for _, dErr := range []int{0, 1} {
 				for _, wErr := range []int{0, 1} {
 					wantOff := offlinePrecisionReadyRef(bps, rErr, dErr, wErr)
 					gotOff := OfflinePrecisionReady(bps, rErr, dErr, wErr)
-					fariOff, ferr := voicepolicy.OfflinePrecisionReady(uint64(bps), uint64(rErr), uint64(dErr), uint64(wErr))
-					if ferr != nil {
-						t.Fatalf("voicepolicy.OfflinePrecisionReady error: %v", ferr)
+					evalOff, eerr := evalOfflinePrecisionReady(bps, rErr, dErr, wErr)
+					directOff := voicepolicy.OfflinePrecisionReady(uint64(bps), uint64(rErr), uint64(dErr), uint64(wErr))
+					fariOff, ferr := voicepolicy.TryOfflinePrecisionReady(uint64(bps), uint64(rErr), uint64(dErr), uint64(wErr))
+					if ferr != nil || directOff != fariOff || fariOff.Ok != inRangeBPS {
+						t.Fatalf("OfflinePrecisionReady range status mismatch (bps=%d): direct=%+v fari=%+v ferr=%v wantOK=%v", bps, directOff, fariOff, ferr, inRangeBPS)
 					}
-					if gotOff != wantOff || fariOff != wantOff {
-						t.Fatalf("OfflinePrecisionReady mismatch: go=%v fari=%v want=%v", gotOff, fariOff, wantOff)
+					if inRangeBPS && (eerr != nil || evalOff != wantOff || fariOff.Val != wantOff || gotOff != wantOff) {
+						t.Fatalf("OfflinePrecisionReady in-range mismatch (bps=%d): go=%v eval=(%v,%v) fari=%+v want=%v", bps, gotOff, evalOff, eerr, fariOff, wantOff)
+					}
+					if !inRangeBPS && (eerr == nil || evalOff || gotOff || fariOff.Err.Tag != "BasisPointsOutOfRange") {
+						t.Fatalf("OfflinePrecisionReady out-of-range mismatch (bps=%d): go=%v eval=(%v,%v) fari=%+v", bps, gotOff, evalOff, eerr, fariOff)
 					}
 
 					for _, listeners := range []int{0, 1, 2, 3, 4} {
@@ -110,16 +275,24 @@ func TestFariSourcePinAndCorpusAgreement(t *testing.T) {
 							for _, maxLoss := range []int{2, 3} {
 								want := acceptPrecisionReductionRef(bps, rErr, dErr, wErr, listeners, losses, maxLoss)
 								gotGo := AcceptPrecisionReduction(bps, rErr, dErr, wErr, listeners, losses, maxLoss)
-								gotFari, perr := voicepolicy.AcceptPrecisionReduction(
+								gotEval, perrEval := evalAcceptPrecisionReduction(bps, rErr, dErr, wErr, listeners, losses, maxLoss)
+								gotDirect := voicepolicy.AcceptPrecisionReduction(
 									uint64(bps), uint64(rErr), uint64(dErr), uint64(wErr),
 									uint64(listeners), uint64(losses), uint64(maxLoss),
 								)
-								if perr != nil {
-									t.Fatalf("voicepolicy.AcceptPrecisionReduction error: %v", perr)
+								gotFari, perr := voicepolicy.TryAcceptPrecisionReduction(
+									uint64(bps), uint64(rErr), uint64(dErr), uint64(wErr),
+									uint64(listeners), uint64(losses), uint64(maxLoss),
+								)
+								if perr != nil || gotDirect != gotFari || gotFari.Ok != inRangeBPS {
+									t.Fatalf("AcceptPrecisionReduction range status mismatch (bps=%d): direct=%+v fari=%+v perr=%v", bps, gotDirect, gotFari, perr)
 								}
-								if gotGo != want || gotFari != want {
-									t.Fatalf("AcceptPrecisionReduction mismatch (bps=%d l=%d loss=%d max=%d): go=%v fari=%v want=%v",
-										bps, listeners, losses, maxLoss, gotGo, gotFari, want)
+								if inRangeBPS && (perrEval != nil || gotEval != want || gotFari.Val != want || gotGo != want) {
+									t.Fatalf("AcceptPrecisionReduction mismatch (bps=%d l=%d loss=%d max=%d): go=%v eval=(%v,%v) fari=%+v want=%v",
+										bps, listeners, losses, maxLoss, gotGo, gotEval, perrEval, gotFari, want)
+								}
+								if !inRangeBPS && (perrEval == nil || gotEval || gotGo || gotFari.Err.Tag != "BasisPointsOutOfRange") {
+									t.Fatalf("AcceptPrecisionReduction out-of-range mismatch (bps=%d): go=%v eval=(%v,%v) fari=%+v", bps, gotGo, gotEval, perrEval, gotFari)
 								}
 							}
 						}
@@ -128,18 +301,127 @@ func TestFariSourcePinAndCorpusAgreement(t *testing.T) {
 			}
 		}
 	}
-	// Strictly require >= 3 listeners for D2 precision reduction.
-	if AcceptPrecisionReduction(4500, 0, 0, 0, 0, 0, 2) {
-		t.Fatal("AcceptPrecisionReduction must return false when listener_count == 0")
+	if ok, eerr := evalAcceptPrecisionReduction(-100, 0, 0, 0, 3, 0, 2); ok || eerr == nil || AcceptPrecisionReduction(-100, 0, 0, 0, 3, 0, 2) {
+		t.Fatalf("negative BasisPoints must return checked error and fail closed, got (%v, %v)", ok, eerr)
 	}
-	if AcceptPrecisionReduction(4500, 0, 0, 0, 2, 0, 2) {
-		t.Fatal("AcceptPrecisionReduction must return false when listener_count == 2")
+
+	// 4. HEAD-derived Fari 4 3-state (ok_true=1, ok_false=0, range_err=2) parity check.
+	// Provenance header cryptographically binds HEAD commit 091f2fb source & generated hashes.
+	h := sha256.New()
+	fmt.Fprintf(h, "provenance:%s:%s:%s\n", headFari4VoiceCommit, headFari4VoiceSourceSHA, headFari4VoiceGenGoSHA256)
+	rng := rand.New(rand.NewPCG(0x41646156, 0x44314432))
+	var okTrue, okFalse, rangeErrs int
+	recordTri := func(label string, pubBool, evalOK bool, evalErr error, directRes, tryRes voicepolicy.F5Result[bool, voicepolicy.RangeError], trapErr error) {
+		if trapErr != nil {
+			t.Fatalf("%s unexpected trap error: %v", label, trapErr)
+		}
+		if directRes != tryRes {
+			t.Fatalf("%s direct/Try result mismatch: direct=%+v try=%+v", label, directRes, tryRes)
+		}
+		if !tryRes.Ok {
+			if tryRes.Err.Tag == "" || evalErr == nil || evalOK || pubBool {
+				t.Fatalf("%s range-error parity mismatch: pub=%v eval=(%v,%v) res=%+v", label, pubBool, evalOK, evalErr, tryRes)
+			}
+			rangeErrs++
+			h.Write([]byte{2})
+			return
+		}
+		if evalErr != nil || evalOK != tryRes.Val || pubBool != tryRes.Val {
+			t.Fatalf("%s in-range parity mismatch: pub=%v eval=(%v,%v) res=%+v", label, pubBool, evalOK, evalErr, tryRes)
+		}
+		if tryRes.Val {
+			okTrue++
+			h.Write([]byte{1})
+		} else {
+			okFalse++
+			h.Write([]byte{0})
+		}
 	}
-	if !AcceptPrecisionReduction(4500, 0, 0, 0, 3, 2, 2) {
-		t.Fatal("AcceptPrecisionReduction should accept valid 3-listener <=2/24 loss case")
+	for _, f0 := range []int{0, 5000, 15000, 15001, 40000, 1000000, 1000001} {
+		for _, eng := range []int{0, 80, 150, 151, 10000, 10001} {
+			for _, cost := range []int{0, 12, 50, 51, 60000, 60001} {
+				for _, maxCost := range []int{40, 50, 51, 60001} {
+					for _, clip := range []int{0, 1, 1000000001} {
+						for _, we := range []int{0, 1, 1000000001} {
+							evalOK, evalErr := evalAcceptProsodyJoin(f0, 15000, eng, 150, cost, maxCost, clip, we)
+							fariDirect := voicepolicy.AcceptProsodyJoin(uint64(f0), 15000, uint64(eng), 150, uint64(cost), uint64(maxCost), uint64(clip), uint64(we))
+							fariTry, ferr := voicepolicy.TryAcceptProsodyJoin(uint64(f0), 15000, uint64(eng), 150, uint64(cost), uint64(maxCost), uint64(clip), uint64(we))
+							recordTri("prosody_grid", AcceptProsodyJoin(f0, 15000, eng, 150, cost, maxCost, clip, we), evalOK, evalErr, fariDirect, fariTry, ferr)
+						}
+					}
+				}
+			}
+		}
 	}
-	if AcceptPrecisionReduction(-100, 0, 0, 0, 3, 0, 2) {
-		t.Fatal("negative byte savings must fail closed")
+	pickMilliHz := func() int {
+		switch rng.IntN(4) {
+		case 0:
+			return rng.IntN(16000)
+		case 1:
+			return 1000000 + rng.IntN(3)
+		default:
+			return rng.IntN(1200000)
+		}
+	}
+	pickBPS := func() int {
+		switch rng.IntN(4) {
+		case 0:
+			return 1998 + rng.IntN(5)
+		case 1:
+			return 9999 + rng.IntN(4)
+		default:
+			return rng.IntN(12000)
+		}
+	}
+	pickCount := func() int {
+		switch rng.IntN(5) {
+		case 0:
+			return 0
+		case 1:
+			return rng.IntN(30)
+		case 2:
+			return 999999999 + rng.IntN(4)
+		default:
+			return rng.IntN(5)
+		}
+	}
+	pickMillis := func() int {
+		switch rng.IntN(4) {
+		case 0:
+			return 38 + rng.IntN(16)
+		case 1:
+			return 59999 + rng.IntN(4)
+		default:
+			return rng.IntN(65000)
+		}
+	}
+	for i := 0; i < 1000; i++ {
+		a0, a1, a2, a3, a4, a5, a6, a7 := pickMilliHz(), pickMilliHz(), pickBPS(), pickBPS(), pickMillis(), pickMillis(), pickCount(), pickCount()
+		evalA, errEvalA := evalAcceptProsodyJoin(a0, a1, a2, a3, a4, a5, a6, a7)
+		tryA, errA := voicepolicy.TryAcceptProsodyJoin(uint64(a0), uint64(a1), uint64(a2), uint64(a3), uint64(a4), uint64(a5), uint64(a6), uint64(a7))
+		recordTri("rand_prosody", AcceptProsodyJoin(a0, a1, a2, a3, a4, a5, a6, a7), evalA, errEvalA, voicepolicy.AcceptProsodyJoin(uint64(a0), uint64(a1), uint64(a2), uint64(a3), uint64(a4), uint64(a5), uint64(a6), uint64(a7)), tryA, errA)
+
+		b0, b1, b2, b3, b4, b5 := pickCount(), pickCount(), pickCount(), pickCount(), pickCount(), pickMillis()
+		evalB, errEvalB := evalAcceptD1Advancement(b0, b1, b2, b3, b4, b5)
+		tryB, errB := voicepolicy.TryAcceptD1Advancement(uint64(b0), uint64(b1), uint64(b2), uint64(b3), uint64(b4), uint64(b5))
+		recordTri("rand_d1_adv", AcceptD1Advancement(b0, b1, b2, b3, b4, b5), evalB, errEvalB, voicepolicy.AcceptD1Advancement(uint64(b0), uint64(b1), uint64(b2), uint64(b3), uint64(b4), uint64(b5)), tryB, errB)
+
+		c0, c1, c2, c3 := pickBPS(), pickCount(), pickCount(), pickCount()
+		evalC, errEvalC := evalOfflinePrecisionReady(c0, c1, c2, c3)
+		tryC, errC := voicepolicy.TryOfflinePrecisionReady(uint64(c0), uint64(c1), uint64(c2), uint64(c3))
+		recordTri("rand_d2_off", OfflinePrecisionReady(c0, c1, c2, c3), evalC, errEvalC, voicepolicy.OfflinePrecisionReady(uint64(c0), uint64(c1), uint64(c2), uint64(c3)), tryC, errC)
+
+		d0, d1, d2, d3, d4, d5, d6 := pickBPS(), pickCount(), pickCount(), pickCount(), pickCount(), pickCount(), pickCount()
+		evalD, errEvalD := evalAcceptPrecisionReduction(d0, d1, d2, d3, d4, d5, d6)
+		tryD, errD := voicepolicy.TryAcceptPrecisionReduction(uint64(d0), uint64(d1), uint64(d2), uint64(d3), uint64(d4), uint64(d5), uint64(d6))
+		recordTri("rand_d2_red", AcceptPrecisionReduction(d0, d1, d2, d3, d4, d5, d6), evalD, errEvalD, voicepolicy.AcceptPrecisionReduction(uint64(d0), uint64(d1), uint64(d2), uint64(d3), uint64(d4), uint64(d5), uint64(d6)), tryD, errD)
+	}
+	if okTrue != pinnedHeadVoiceOKTrue || okFalse != pinnedHeadVoiceOKFalse || rangeErrs != pinnedHeadVoiceRangeErr {
+		t.Fatalf("HEAD Fari 4 vs Fari 5 voice 3-state counts mismatch: got=(okTrue=%d,okFalse=%d,rangeErr=%d) want=(%d,%d,%d)",
+			okTrue, okFalse, rangeErrs, pinnedHeadVoiceOKTrue, pinnedHeadVoiceOKFalse, pinnedHeadVoiceRangeErr)
+	}
+	if gotHeadDigest := hex.EncodeToString(h.Sum(nil)); gotHeadDigest != pinnedHeadFari4VoiceTriSHA {
+		t.Fatalf("HEAD Fari 4 vs Fari 5 voice 3-state reference corpus drift: got=%s want=%s", gotHeadDigest, pinnedHeadFari4VoiceTriSHA)
 	}
 }
 

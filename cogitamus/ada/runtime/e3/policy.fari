@@ -1,12 +1,25 @@
-fari 4
+fari 5
+export application e3policy
+
+profile
+    name "ada_runtime_e3_policy"
+    max_loop_steps 128
+    max_alloc_bytes 4096
+    max_call_depth 8
+    allow_float64 false
+end
+
 # Ada 07 Track E Wave 3 (E3 · Protect audio deadlines) browser scheduling and
 # bounded queue admission policy.
 # Real-time quantum math, bounded per-lane queues, cancellable planner slices,
-# and Safari AudioWorklet vs ScriptProcessor simulation stay in Go.
+# and AudioWorklet vs ScriptProcessor simulation stay in Go.
+# Numeric inputs enforce the legacy Fari 4 Range<0,1000000000> ceiling fail-closed.
 
-type Count = Range<0,1000000000>
+pure fn in_count_range(v: UInt64) -> Bool
+    v <= 1000000000u64
+end
 
-choice TaskChoice
+export choice TaskChoice
     Idle
     Capture
     Cancel
@@ -17,14 +30,34 @@ end
 
 # Strictly prioritize capture, cancellation, and urgent audio render deadlines
 # ahead of planning, and defer low-value UI/eager renders under high load.
-export refrain select_next_task(capture_ready: Bool, cancel_ready: Bool, audio_urgent: Bool, plan_ready: Bool, ui_ready: Bool, load_high: Bool) -> TaskChoice ! {}
-    return match capture_ready | cancel_ready | audio_urgent | plan_ready | ui_ready | load_high
-        true  | _     | _     | _     | _     | _     -> Capture
-        false | true  | _     | _     | _     | _     -> Cancel
-        false | false | true  | _     | _     | _     -> AudioRender
-        false | false | false | true  | _     | _     -> Plan
-        false | false | false | false | true  | false -> UI
-        false | false | false | false | _     | _     -> Idle
+export pure fn select_next_task(
+    capture_ready: Bool,
+    cancel_ready: Bool,
+    audio_urgent: Bool,
+    plan_ready: Bool,
+    ui_ready: Bool,
+    load_high: Bool
+) -> TaskChoice
+    if capture_ready then
+        Capture
+    else
+        if cancel_ready then
+            Cancel
+        else
+            if audio_urgent then
+                AudioRender
+            else
+                if plan_ready then
+                    Plan
+                else
+                    if ui_ready && !load_high then
+                        UI
+                    else
+                        Idle
+                    end
+                end
+            end
+        end
     end
 end
 
@@ -32,6 +65,12 @@ end
 # - All lanes require queue_cap > 0 and queue_depth < queue_cap.
 # - Capture frames are never shed by under_load when queue capacity remains.
 # - Non-capture eager renders are rejected whenever under_load is true.
-export refrain admit_queue_item(queue_depth: Count, queue_cap: Count, is_capture: Bool, under_load: Bool, is_eager_render: Bool) -> Bool ! {}
-    return queue_cap > 0 and queue_depth < queue_cap and (is_capture or not (under_load and is_eager_render))
+export pure fn admit_queue_item(
+    queue_depth: UInt64,
+    queue_cap: UInt64,
+    is_capture: Bool,
+    under_load: Bool,
+    is_eager_render: Bool
+) -> Bool
+    in_count_range(queue_depth) && in_count_range(queue_cap) && queue_cap > 0u64 && queue_depth < queue_cap && (is_capture || !(under_load && is_eager_render))
 end

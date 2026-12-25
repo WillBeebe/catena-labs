@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -14,14 +17,16 @@ import (
 	"github.com/WillBeebe/catena-labs/cogitamus/ada/replay"
 )
 
-const defaultManifestPath = "lab/ada/testdata/manifest.json"
+const (
+	defaultManifestPath = "cogitamus/ada/testdata/manifest.json"
+	defaultGraphPath    = "cogitamus/ada/testdata/graph.json"
+)
 
 func main() {
 	os.Exit(runCLI(os.Args[1:], os.Stdout, os.Stderr))
 }
 
-// runCLI dispatches Ada 07 trial runner subcommands. Keeping dispatch in a pure
-// function makes it simple to test and extend with a future `study` subcommand.
+// runCLI dispatches Ada 07 trial runner subcommands.
 func runCLI(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		printUsage(stderr)
@@ -45,6 +50,14 @@ func runCLI(args []string, stdout, stderr io.Writer) int {
 		return cmdF2(rest, stdout, stderr)
 	case "study":
 		return cmdStudy(rest, stdout, stderr)
+	case "plan":
+		return cmdPlan(rest, stdout, stderr)
+	case "why":
+		return cmdWhy(rest, stdout, stderr)
+	case "exec-node":
+		return cmdExecNode(rest, stdout, stderr)
+	case "foundation":
+		return cmdFoundation(rest, stdout, stderr)
 	case "-h", "--help", "help":
 		printUsage(stdout)
 		return 0
@@ -59,13 +72,123 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "Ada 07 Trial Runner")
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "Usage:")
-	fmt.Fprintln(w, "  trial offline --manifest lab/ada/testdata/manifest.json [--seed 7107] [--out results/07-offline/run-001]")
-	fmt.Fprintln(w, "  trial pilot   --arms S0,R300,R400,P300,P400 --seed 7107 [--manifest ...] [--paced=false] [--audio-dir ...] [--out ...]")
-	fmt.Fprintln(w, "  trial confirm --control S0 --candidate P300 --seed 7108 [--manifest ...] [--paced=false] [--audio-dir ...] [--out ...]")
-	fmt.Fprintln(w, "  trial report  --input results/07/run-001")
-	fmt.Fprintln(w, "  trial f1      --seed 7107 [--out lab/ada/results/F1/run-001]")
-	fmt.Fprintln(w, "  trial f2      --seed 7107 [--out lab/ada/results/F2/run-001]")
-	fmt.Fprintln(w, "  trial study   --id ALL|A1,B1,... [--seed 7107] [--rev 430425f] [--out lab/ada/results] [--run-id run-001]")
+	fmt.Fprintln(w, "  trial offline    [--manifest cogitamus/ada/testdata/manifest.json] [--seed 7107] [--rev <git-head>] [--out ...]")
+	fmt.Fprintln(w, "  trial pilot      --arms S0,R300,R400,P300,P400 --seed 7107 [--manifest ...] [--rev ...] [--paced=false] [--live --backend-url ... --token-env ADA_BEARER_TOKEN --audio-dir ... --annotations ...] [--out ...]")
+	fmt.Fprintln(w, "  trial confirm    --control S0 --candidate P300 --seed 7108 [--manifest ...] [--rev ...] [--paced=false] [--live --pilot-receipt <receipt.json> [--pilot-dir <dir>] --backend-url ... --token-env ADA_BEARER_TOKEN --audio-dir ... --annotations ...] [--out ...]")
+	fmt.Fprintln(w, "  trial foundation [--seed 7107] [--confirm-seed 7108] [--live --backend-url ... --token-env ADA_BEARER_TOKEN --audio-dir ... --annotations ...] [--out ...] [--json]")
+	fmt.Fprintln(w, "  trial exec-node  --node <ID> | --request <req.json> [--out ...] [--receipt-out ...] [--hook-evidence ...] [--live --backend-url ... --token-env ADA_BEARER_TOKEN --audio-dir ... --annotations ...] [--json]")
+	fmt.Fprintln(w, "  trial report     --input cogitamus/ada/results/07/run-001")
+	fmt.Fprintln(w, "  trial f1         --seed 7107 [--rev <git-head>] [--out ...]")
+	fmt.Fprintln(w, "  trial f2         --seed 7107 [--rev <git-head>] [--out ...]")
+	fmt.Fprintln(w, "  trial study      --id ALL|A1,B1,... [--seed 7107] [--rev <git-head>] [--out ...] [--run-id run-002]")
+	fmt.Fprintln(w, "  trial plan       [--graph cogitamus/ada/testdata/graph.json] [--results ...] [--run-id run-001] [--format table|mermaid|json]")
+	fmt.Fprintln(w, "  trial why        [--graph cogitamus/ada/testdata/graph.json] [--results ...] [--run-id run-001] [--node <ID>] [--format text|json]")
+}
+
+func resolveManifestPath(requested string) string {
+	return resolveAssetPath(requested, defaultManifestPath)
+}
+
+func resolveGraphPath(requested string) string {
+	return resolveAssetPath(requested, defaultGraphPath)
+}
+
+func resolveAssetPath(requested, defaultRel string) string {
+	trimmed := strings.TrimSpace(requested)
+	if trimmed != "" && trimmed != defaultRel {
+		return trimmed
+	}
+
+	adaRel := strings.TrimPrefix(defaultRel, "cogitamus/ada/")
+	cogRel := strings.TrimPrefix(defaultRel, "cogitamus/")
+
+	candidates := []string{
+		defaultRel,
+		adaRel,
+		cogRel,
+		filepath.Join("..", "..", adaRel),
+		filepath.Join("catena-labs", defaultRel),
+	}
+
+	if wd, err := os.Getwd(); err == nil {
+		dir := wd
+		for i := 0; i < 8; i++ {
+			candidates = append(candidates,
+				filepath.Join(dir, defaultRel),
+				filepath.Join(dir, adaRel),
+			)
+			parent := filepath.Dir(dir)
+			if parent == dir {
+				break
+			}
+			dir = parent
+		}
+	}
+
+	if _, file, _, ok := runtime.Caller(0); ok {
+		candidates = append(candidates, filepath.Join(filepath.Dir(file), "..", "..", adaRel))
+	}
+
+	for _, cand := range candidates {
+		if info, err := os.Stat(cand); err == nil && !info.IsDir() {
+			return cand
+		}
+	}
+	return defaultRel
+}
+
+// resolveCodeRevision returns an explicit --rev override, the current short git
+// HEAD revision, or "local-dev" when outside a git checkout.
+func resolveCodeRevision(flagRev, hintPath string) string {
+	if trimmed := strings.TrimSpace(flagRev); trimmed != "" {
+		return trimmed
+	}
+	if rev := gitShortHEAD(""); rev != "" {
+		return rev
+	}
+	if strings.TrimSpace(hintPath) != "" {
+		if rev := gitShortHEAD(filepath.Dir(hintPath)); rev != "" {
+			return rev
+		}
+	}
+	return "local-dev"
+}
+
+func gitShortHEAD(dir string) string {
+	args := []string{"rev-parse", "--short=12", "HEAD"}
+	if dir != "" {
+		args = append([]string{"-C", dir}, args...)
+	}
+	out, err := exec.Command("git", args...).Output()
+	if err != nil {
+		return ""
+	}
+	rev := strings.TrimSpace(string(out))
+	if rev == "" || strings.ContainsAny(rev, " \t\r\n/") {
+		return ""
+	}
+	return rev
+}
+
+func stampArtifactRevision(art *replay.ExperimentArtifact, rev string) {
+	revChanged := false
+	if trimmed := strings.TrimSpace(rev); trimmed != "" {
+		if art.Manifest.CodeRevision != trimmed {
+			art.Manifest.CodeRevision = trimmed
+			revChanged = true
+		}
+		for i := range art.Rows {
+			art.Rows[i].CodeRevision = trimmed
+		}
+	}
+	if art.Summary.ReproductionCommand != "" {
+		art.Summary.ReproductionCommand = strings.ReplaceAll(art.Summary.ReproductionCommand, "lab/ada/", "cogitamus/ada/")
+	}
+	if revChanged || strings.TrimSpace(art.ReportMarkdown) == "" {
+		art.ReportMarkdown = replay.RenderReportMarkdown(*art)
+	} else {
+		art.ReportMarkdown = strings.ReplaceAll(art.ReportMarkdown, "lab/ada/", "cogitamus/ada/")
+	}
 }
 
 func cmdOffline(args []string, stdout, stderr io.Writer) int {
@@ -73,18 +196,23 @@ func cmdOffline(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	manifestPath := fs.String("manifest", defaultManifestPath, "path to Ada 07 manifest.json")
 	seed := fs.Int64("seed", 7107, "deterministic seed")
+	codeRev := fs.String("rev", "", "code revision tag for manifests (defaults to current git HEAD)")
 	outDir := fs.String("out", "", "optional output artifact directory")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 
-	res, err := replay.RunOffline(*manifestPath, *seed)
+	resolvedManifest := resolveManifestPath(*manifestPath)
+	res, err := replay.RunOffline(resolvedManifest, *seed)
 	if err != nil {
 		fmt.Fprintf(stderr, "offline failed: %v\n", err)
 		return 1
 	}
+	rev := resolveCodeRevision(*codeRev, resolvedManifest)
+	res.CodeRevision = rev
 	if strings.TrimSpace(*outDir) != "" {
 		art := replay.ConvertOfflineToArtifact(res)
+		stampArtifactRevision(&art, rev)
 		if wErr := replay.WriteArtifactDir(*outDir, art); wErr != nil {
 			fmt.Fprintf(stderr, "offline write artifact failed: %v\n", wErr)
 			return 1
@@ -92,6 +220,7 @@ func cmdOffline(args []string, stdout, stderr io.Writer) int {
 	}
 
 	fmt.Fprintf(stdout, "Ada 07 Offline Simulation (%s)\n", res.RunID)
+	fmt.Fprintf(stdout, "  Code revision:     %s\n", res.CodeRevision)
 	fmt.Fprintf(stdout, "  Passed:            %t (%d/%d checks)\n", res.Passed, res.PassedChecks, res.TotalChecks)
 	fmt.Fprintf(stdout, "  Pause sweep cases: %d\n", res.PauseSweepCases)
 	fmt.Fprintf(stdout, "  S0 parity:         %t\n", res.S0ParityVerified)
@@ -118,10 +247,29 @@ func cmdPilot(args []string, stdout, stderr io.Writer) int {
 	manifestPath := fs.String("manifest", defaultManifestPath, "path to Ada 07 manifest.json")
 	armsFlag := fs.String("arms", "S0,R300,R400,P300,P400", "comma-separated arms")
 	seed := fs.Int64("seed", 7107, "deterministic seed")
-	paced := fs.Bool("paced", false, "enable real-time 20 ms paced schedule")
-	audioDir := fs.String("audio-dir", "", "optional directory of external consented 16 kHz mono WAVs")
+	codeRev := fs.String("rev", "", "code revision tag for manifests (defaults to current git HEAD)")
+	paced := fs.Bool("paced", false, "enable real-time 20 ms paced schedule (defaults true when --live)")
+	live := fs.Bool("live", false, "enable strict live 20 ms paced replay (requires complete consented WAVs + independent annotations; forbids synthetic fallback)")
+	backendURL := fs.String("backend-url", "", "live ada-server/ada-relay base URL (loopback required unless --allow-non-loopback)")
+	tokenEnv := fs.String("token-env", replay.DefaultLiveTokenEnv, "environment variable holding Bearer token for live replay")
+	audioDir := fs.String("audio-dir", "", "directory of external consented 16 kHz mono WAVs")
+	annotationsPath := fs.String("annotations", "", "path to independent speech-end annotations JSON (default <audio-dir>/annotations.json in --live mode)")
+	allowNonLoopback := fs.Bool("allow-non-loopback", false, "explicitly permit non-loopback --backend-url")
 	outDir := fs.String("out", "", "optional output artifact directory")
 	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+
+	effPaced := *paced
+	if *live && !flagWasSet(fs, "paced") {
+		effPaced = true
+	}
+	if *live && !effPaced {
+		fmt.Fprintln(stderr, "pilot: --live requires --paced=true")
+		return 2
+	}
+	if !*live && strings.TrimSpace(*backendURL) != "" {
+		fmt.Fprintln(stderr, "pilot: --backend-url requires --live=true")
 		return 2
 	}
 
@@ -131,17 +279,31 @@ func cmdPilot(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
+	resolvedManifest := resolveManifestPath(*manifestPath)
+	rev := resolveCodeRevision(*codeRev, resolvedManifest)
 	art, sel, err := replay.RunPilotWithOptions(replay.PilotOptions{
-		ManifestPath: *manifestPath,
-		Arms:         arms,
-		Seed:         *seed,
-		Paced:        *paced,
-		OutDir:       *outDir,
-		AudioDir:     *audioDir,
+		ManifestPath:     resolvedManifest,
+		Arms:             arms,
+		Seed:             *seed,
+		CodeRevision:     rev,
+		Paced:            effPaced,
+		AudioDir:         *audioDir,
+		AnnotationsPath:  *annotationsPath,
+		Live:             *live,
+		BackendURL:       *backendURL,
+		TokenEnv:         *tokenEnv,
+		AllowNonLoopback: *allowNonLoopback,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "pilot failed: %v\n", err)
 		return 1
+	}
+	stampArtifactRevision(&art, rev)
+	if strings.TrimSpace(*outDir) != "" {
+		if wErr := replay.WriteArtifactDir(*outDir, art); wErr != nil {
+			fmt.Fprintf(stderr, "pilot write artifact failed: %v\n", wErr)
+			return 1
+		}
 	}
 
 	printArtifactSummary(stdout, art)
@@ -154,33 +316,116 @@ func cmdConfirm(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("confirm", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	manifestPath := fs.String("manifest", defaultManifestPath, "path to Ada 07 manifest.json")
+	graphPath := fs.String("graph", defaultGraphPath, "optional path to Ada 07 graph.json for pilot lock pin verification")
+	campaign := fs.String("campaign", "ada07", "campaign name expected on --pilot-receipt")
 	controlFlag := fs.String("control", "S0", "control arm")
-	candidateFlag := fs.String("candidate", "", "locked candidate arm (R300, R400, P300, P400)")
+	candidateFlag := fs.String("candidate", "", "locked candidate arm (R300, R400, P300, P400; must match verified passing 07-pilot lock when --live)")
+	pilotReceipt := fs.String("pilot-receipt", "", "path to verified passing 5x5 live 07-pilot NodeExecReceipt JSON (required when --live)")
+	pilotDir := fs.String("pilot-dir", "", "optional path to verified 07-pilot artifact directory")
 	seed := fs.Int64("seed", 7108, "deterministic seed")
-	paced := fs.Bool("paced", false, "enable real-time 20 ms paced schedule")
-	audioDir := fs.String("audio-dir", "", "optional directory of external consented 16 kHz mono WAVs")
+	codeRev := fs.String("rev", "", "code revision tag for manifests (defaults to current git HEAD)")
+	paced := fs.Bool("paced", false, "enable real-time 20 ms paced schedule (defaults true when --live)")
+	live := fs.Bool("live", false, "enable strict live 20 ms paced replay (requires passing 5x5 --pilot-receipt + complete consented WAVs + independent annotations; forbids synthetic fallback)")
+	backendURL := fs.String("backend-url", "", "live ada-server/ada-relay base URL (loopback required unless --allow-non-loopback)")
+	tokenEnv := fs.String("token-env", replay.DefaultLiveTokenEnv, "environment variable holding Bearer token for live replay")
+	audioDir := fs.String("audio-dir", "", "directory of external consented 16 kHz mono WAVs")
+	annotationsPath := fs.String("annotations", "", "path to independent speech-end annotations JSON (default <audio-dir>/annotations.json in --live mode)")
+	allowNonLoopback := fs.Bool("allow-non-loopback", false, "explicitly permit non-loopback --backend-url")
 	outDir := fs.String("out", "", "optional output artifact directory")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 
-	if strings.TrimSpace(*candidateFlag) == "" {
+	effPaced := *paced
+	if *live && !flagWasSet(fs, "paced") {
+		effPaced = true
+	}
+	if *live && !effPaced {
+		fmt.Fprintln(stderr, "confirm: --live requires --paced=true")
+		return 2
+	}
+	if !*live && strings.TrimSpace(*backendURL) != "" {
+		fmt.Fprintln(stderr, "confirm: --backend-url requires --live=true")
+		return 2
+	}
+
+	resolvedManifest := resolveManifestPath(*manifestPath)
+	resolvedGraph := ""
+	if flagWasSet(fs, "graph") {
+		resolvedGraph = resolveGraphPath(*graphPath)
+	} else {
+		candGraph := resolveGraphPath(*graphPath)
+		if st, err := os.Stat(candGraph); err == nil && !st.IsDir() {
+			resolvedGraph = candGraph
+		}
+	}
+
+	candidateArm := capture.Arm(strings.ToUpper(strings.TrimSpace(*candidateFlag)))
+	controlArm := capture.Arm(strings.ToUpper(strings.TrimSpace(*controlFlag)))
+	confirmCampaign := strings.TrimSpace(*campaign)
+	var verifiedPilot *replay.VerifiedPilotLock
+	if *live {
+		if controlArm != "" && controlArm != capture.ArmS0 {
+			fmt.Fprintf(stderr, "confirm: --live requires control arm S0 (got %q)\n", controlArm)
+			return 2
+		}
+		if strings.TrimSpace(*pilotReceipt) == "" {
+			fmt.Fprintln(stderr, "confirm: --live requires a verified passing --pilot-receipt (bare --candidate cannot bypass 5x5 pilot lock)")
+			return 2
+		}
+		lock, lErr := replay.VerifyLivePilotLock(replay.PilotLockVerifyOptions{
+			PilotReceiptPath: strings.TrimSpace(*pilotReceipt),
+			PilotArtifactDir: strings.TrimSpace(*pilotDir),
+			SearchRoots:      []string{strings.TrimSpace(*outDir)},
+			ExpectedManifest: resolvedManifest,
+			ExpectedGraph:    resolvedGraph,
+			ExpectedCampaign: confirmCampaign,
+			RequestedArm:     string(candidateArm),
+		})
+		if lErr != nil {
+			fmt.Fprintf(stderr, "confirm: %v\n", lErr)
+			return 2
+		}
+		controlArm = lock.VerifiedControlArm()
+		candidateArm = lock.VerifiedChosenArm()
+		confirmCampaign = lock.VerifiedCampaign()
+		verifiedPilot = &lock
+	} else if candidateArm == "" {
 		fmt.Fprintln(stderr, "confirm: --candidate is required (select a passing arm from pilot first)")
 		return 2
 	}
 
+	rev := resolveCodeRevision(*codeRev, resolvedManifest)
 	art, gate, err := replay.RunConfirmWithOptions(replay.ConfirmOptions{
-		ManifestPath: *manifestPath,
-		Control:      capture.Arm(strings.ToUpper(strings.TrimSpace(*controlFlag))),
-		Candidate:    capture.Arm(strings.ToUpper(strings.TrimSpace(*candidateFlag))),
-		Seed:         *seed,
-		Paced:        *paced,
-		OutDir:       *outDir,
-		AudioDir:     *audioDir,
+		ManifestPath:     resolvedManifest,
+		Control:          controlArm,
+		Candidate:        candidateArm,
+		Seed:             *seed,
+		CodeRevision:     rev,
+		Paced:            effPaced,
+		AudioDir:         *audioDir,
+		AnnotationsPath:  *annotationsPath,
+		Live:             *live,
+		BackendURL:       *backendURL,
+		TokenEnv:         *tokenEnv,
+		AllowNonLoopback: *allowNonLoopback,
+		PilotReceiptPath: strings.TrimSpace(*pilotReceipt),
+		PilotArtifactDir: strings.TrimSpace(*pilotDir),
+		PilotSearchRoots: []string{strings.TrimSpace(*outDir)},
+		Campaign:         confirmCampaign,
+		GraphPath:        resolvedGraph,
+		VerifiedPilot:    verifiedPilot,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "confirm failed: %v\n", err)
 		return 1
+	}
+	stampArtifactRevision(&art, rev)
+	if strings.TrimSpace(*outDir) != "" {
+		if wErr := replay.WriteArtifactDir(*outDir, art); wErr != nil {
+			fmt.Fprintf(stderr, "confirm write artifact failed: %v\n", wErr)
+			return 1
+		}
 	}
 
 	printArtifactSummary(stdout, art)
@@ -223,6 +468,7 @@ func cmdF1(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("f1", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	seed := fs.Int64("seed", 7107, "deterministic seed")
+	codeRev := fs.String("rev", "", "code revision tag for manifests (defaults to current git HEAD)")
 	outDir := fs.String("out", "", "optional output artifact directory")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -233,7 +479,9 @@ func cmdF1(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "f1 study failed: %v\n", err)
 		return 1
 	}
-	art := replay.ConvertF1StudyToArtifact(res, "", *seed)
+	rev := resolveCodeRevision(*codeRev, resolveManifestPath(defaultManifestPath))
+	art := replay.ConvertF1StudyToArtifact(res, rev, *seed)
+	stampArtifactRevision(&art, rev)
 	if strings.TrimSpace(*outDir) != "" {
 		if wErr := replay.WriteArtifactDir(*outDir, art); wErr != nil {
 			fmt.Fprintf(stderr, "f1 write artifact failed: %v\n", wErr)
@@ -251,6 +499,7 @@ func cmdF2(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("f2", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	seed := fs.Int64("seed", 7107, "deterministic seed")
+	codeRev := fs.String("rev", "", "code revision tag for manifests (defaults to current git HEAD)")
 	outDir := fs.String("out", "", "optional output artifact directory")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -261,7 +510,9 @@ func cmdF2(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "f2 study failed: %v\n", err)
 		return 1
 	}
-	art := replay.ConvertF2StudyToArtifact(res, "", *seed)
+	rev := resolveCodeRevision(*codeRev, resolveManifestPath(defaultManifestPath))
+	art := replay.ConvertF2StudyToArtifact(res, rev, *seed)
+	stampArtifactRevision(&art, rev)
 	if strings.TrimSpace(*outDir) != "" {
 		if wErr := replay.WriteArtifactDir(*outDir, art); wErr != nil {
 			fmt.Fprintf(stderr, "f2 write artifact failed: %v\n", wErr)
@@ -302,6 +553,9 @@ func parseArmsCSV(csv string) ([]capture.Arm, error) {
 func printArtifactSummary(w io.Writer, art replay.ExperimentArtifact) {
 	fmt.Fprintf(w, "Experiment %s (%s)\n", art.Summary.ExperimentID, art.Summary.RunID)
 	fmt.Fprintf(w, "  Decision:         %s\n", art.Summary.Decision)
+	if art.Manifest.CodeRevision != "" {
+		fmt.Fprintf(w, "  Code revision:    %s\n", art.Manifest.CodeRevision)
+	}
 	if art.Summary.ChosenArm != "" {
 		fmt.Fprintf(w, "  Chosen arm:       %s\n", art.Summary.ChosenArm)
 	}
@@ -322,10 +576,21 @@ func printArtifactSummary(w io.Writer, art replay.ExperimentArtifact) {
 		slices.Sort(keys)
 		for _, k := range keys {
 			a := art.Summary.Arms[k]
-			fmt.Fprintf(w, "    %-20s %5d %5d %5d %8.1f %8.1f %8.1f %7.2fx %6.1f%%\n",
-				a.Arm, a.AttemptedCount, a.ValidCount, a.FailureCount,
-				a.P50MS, a.ExploratoryP95MS, a.MedianCombinedBusyMS,
-				a.CombinedBusyRatioVsS0, a.PreviewHitRate*100)
+			hitStr := fmt.Sprintf("%6.1f%%", a.PreviewHitRate*100)
+			if a.PreviewAttemptCount > 0 && a.PromotionUnavailableCount == a.PreviewAttemptCount {
+				hitStr = "unavail"
+			}
+			if !a.HasMeasuredPlayback() && a.AttemptedCount > 0 {
+				fmt.Fprintf(w, "    %-20s %5d %5d %5d %8s %8s %8.1f %7.2fx %s (proxy_p50=%.1fms n=%d)\n",
+					a.Arm, a.AttemptedCount, a.ValidCount, a.FailureCount,
+					"unmeas", "unmeas", a.MedianCombinedBusyMS,
+					a.CombinedBusyRatioVsS0, hitStr, a.PhraseOnsetProxyP50MS, a.PhraseOnsetProxyCount)
+			} else {
+				fmt.Fprintf(w, "    %-20s %5d %5d %5d %8.1f %8.1f %8.1f %7.2fx %s\n",
+					a.Arm, a.AttemptedCount, a.ValidCount, a.FailureCount,
+					a.P50MS, a.ExploratoryP95MS, a.MedianCombinedBusyMS,
+					a.CombinedBusyRatioVsS0, hitStr)
+			}
 		}
 	}
 

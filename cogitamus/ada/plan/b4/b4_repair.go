@@ -145,7 +145,7 @@ type AudioBoundaryLedgerSnapshot struct {
 
 // AudiblePrefixLedger tracks scheduled initial clauses, exact played clause,
 // word, and PCM sample boundaries, stop-fence activation, obsolete-tail
-// blocking via compiled Fari 4 allow_emit_tail, and audible contradiction detection.
+// blocking via compiled Fari 5 allow_emit_tail, and audible contradiction detection.
 type AudiblePrefixLedger struct {
 	SampleRateHz                   int
 	InitialClauses                 []SpokenClause
@@ -341,7 +341,7 @@ func (l *AudiblePrefixLedger) AdvancePlaybackTo(elapsedMS float64) {
 }
 
 // EngageStopFence asserts the hard playback stop fence at interruptMS, marks
-// every unplayed queued revision-1 tail as obsolete, enforces Fari 4
+// every unplayed queued revision-1 tail as obsolete, enforces Fari 5
 // AllowEmitTail(true, true) == false on every queued obsolete segment, and
 // evaluates whether the already-heard prefix voiced supersededToken.
 func (l *AudiblePrefixLedger) EngageStopFence(interruptMS float64, supersededToken string) {
@@ -399,7 +399,7 @@ func (l *AudiblePrefixLedger) EngageStopFence(interruptMS float64, supersededTok
 	}
 }
 
-// TryEmitSegment gates every post-fence emission through compiled Fari 4
+// TryEmitSegment gates every post-fence emission through compiled Fari 5
 // AllowEmitTail(stop_fence_active, is_obsolete_tail). Obsolete tails are
 // strictly blocked once StopFenceActive is true.
 func (l *AudiblePrefixLedger) TryEmitSegment(seg SpokenClause) (bool, error) {
@@ -527,7 +527,7 @@ type CaseExecutionResult struct {
 }
 
 // ExecuteCase runs one scripted in-flight correction case through the audio
-// ledger, Fari 4 repair policy, A3 EndpointController, and B3 HypothesisPlanner.
+// ledger, Fari 5 repair policy, A3 EndpointController, and B3 HypothesisPlanner.
 func (c *RepairController) ExecuteCase(cc CorrectionCase) (CaseExecutionResult, error) {
 	ledger := NewAudiblePrefixLedger(DefaultAudioSampleRateHz)
 	clauses := ledger.QueueInitialClauses(cc.InitialClauses)

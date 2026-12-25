@@ -1,0 +1,7120 @@
+{
+  "schema_version": "ada-fari4-reference-vectors/v1",
+  "fari4_source_sha256": "acf2bc0c71827925492c33945de3e72ca67b6f33fc5cb7b16d6c0c776b42a086",
+  "choose_repair_action": [
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 0,
+      "queued_clauses": 0,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 0,
+      "queued_clauses": 1,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 0,
+      "queued_clauses": 2,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 0,
+      "queued_clauses": 63,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 0,
+      "queued_clauses": 64,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 0,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 1,
+      "queued_clauses": 0,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 1,
+      "queued_clauses": 1,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 1,
+      "queued_clauses": 2,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 1,
+      "queued_clauses": 63,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 1,
+      "queued_clauses": 64,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 1,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 2,
+      "queued_clauses": 0,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 2,
+      "queued_clauses": 1,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 2,
+      "queued_clauses": 2,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 2,
+      "queued_clauses": 63,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 2,
+      "queued_clauses": 64,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 2,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 63,
+      "queued_clauses": 0,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 63,
+      "queued_clauses": 1,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 63,
+      "queued_clauses": 2,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 63,
+      "queued_clauses": 63,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 63,
+      "queued_clauses": 64,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 63,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 64,
+      "queued_clauses": 0,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 64,
+      "queued_clauses": 1,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 64,
+      "queued_clauses": 2,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 64,
+      "queued_clauses": 63,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 64,
+      "queued_clauses": 64,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 64,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 65,
+      "queued_clauses": 0,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 65,
+      "queued_clauses": 1,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 65,
+      "queued_clauses": 2,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 65,
+      "queued_clauses": 63,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 65,
+      "queued_clauses": 64,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 65,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 0,
+      "queued_clauses": 0,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 0,
+      "queued_clauses": 1,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 0,
+      "queued_clauses": 2,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 0,
+      "queued_clauses": 63,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 0,
+      "queued_clauses": 64,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 0,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 1,
+      "queued_clauses": 0,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 1,
+      "queued_clauses": 1,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 1,
+      "queued_clauses": 2,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 1,
+      "queued_clauses": 63,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 1,
+      "queued_clauses": 64,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 1,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 2,
+      "queued_clauses": 0,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 2,
+      "queued_clauses": 1,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 2,
+      "queued_clauses": 2,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 2,
+      "queued_clauses": 63,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 2,
+      "queued_clauses": 64,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 2,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 63,
+      "queued_clauses": 0,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 63,
+      "queued_clauses": 1,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 63,
+      "queued_clauses": 2,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 63,
+      "queued_clauses": 63,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 63,
+      "queued_clauses": 64,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 63,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 64,
+      "queued_clauses": 0,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 64,
+      "queued_clauses": 1,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 64,
+      "queued_clauses": 2,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 64,
+      "queued_clauses": 63,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 64,
+      "queued_clauses": 64,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 64,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 65,
+      "queued_clauses": 0,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 65,
+      "queued_clauses": 1,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 65,
+      "queued_clauses": 2,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 65,
+      "queued_clauses": 63,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 65,
+      "queued_clauses": 64,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 65,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 0,
+      "queued_clauses": 0,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 0,
+      "queued_clauses": 1,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 0,
+      "queued_clauses": 2,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 0,
+      "queued_clauses": 63,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 0,
+      "queued_clauses": 64,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 0,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 1,
+      "queued_clauses": 0,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 1,
+      "queued_clauses": 1,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 1,
+      "queued_clauses": 2,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 1,
+      "queued_clauses": 63,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 1,
+      "queued_clauses": 64,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 1,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 2,
+      "queued_clauses": 0,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 2,
+      "queued_clauses": 1,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 2,
+      "queued_clauses": 2,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 2,
+      "queued_clauses": 63,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 2,
+      "queued_clauses": 64,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 2,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 63,
+      "queued_clauses": 0,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 63,
+      "queued_clauses": 1,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 63,
+      "queued_clauses": 2,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 63,
+      "queued_clauses": 63,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 63,
+      "queued_clauses": 64,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 63,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 64,
+      "queued_clauses": 0,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 64,
+      "queued_clauses": 1,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 64,
+      "queued_clauses": 2,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 64,
+      "queued_clauses": 63,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 64,
+      "queued_clauses": 64,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 64,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 65,
+      "queued_clauses": 0,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 65,
+      "queued_clauses": 1,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 65,
+      "queued_clauses": 2,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 65,
+      "queued_clauses": 63,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 65,
+      "queued_clauses": 64,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 65,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 0,
+      "queued_clauses": 0,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 0,
+      "queued_clauses": 1,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 0,
+      "queued_clauses": 2,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 0,
+      "queued_clauses": 63,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 0,
+      "queued_clauses": 64,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 0,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 1,
+      "queued_clauses": 0,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 1,
+      "queued_clauses": 1,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 1,
+      "queued_clauses": 2,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 1,
+      "queued_clauses": 63,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 1,
+      "queued_clauses": 64,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 1,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 2,
+      "queued_clauses": 0,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 2,
+      "queued_clauses": 1,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 2,
+      "queued_clauses": 2,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 2,
+      "queued_clauses": 63,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 2,
+      "queued_clauses": 64,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 2,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 63,
+      "queued_clauses": 0,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 63,
+      "queued_clauses": 1,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 63,
+      "queued_clauses": 2,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 63,
+      "queued_clauses": 63,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 63,
+      "queued_clauses": 64,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 63,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 64,
+      "queued_clauses": 0,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 64,
+      "queued_clauses": 1,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 64,
+      "queued_clauses": 2,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 64,
+      "queued_clauses": 63,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 64,
+      "queued_clauses": 64,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 64,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 65,
+      "queued_clauses": 0,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 65,
+      "queued_clauses": 1,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 65,
+      "queued_clauses": 2,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 65,
+      "queued_clauses": 63,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 65,
+      "queued_clauses": 64,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 65,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 0,
+      "queued_clauses": 0,
+      "want": "silent_replace",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 0,
+      "queued_clauses": 1,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 0,
+      "queued_clauses": 2,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 0,
+      "queued_clauses": 63,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 0,
+      "queued_clauses": 64,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 0,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 1,
+      "queued_clauses": 0,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 1,
+      "queued_clauses": 1,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 1,
+      "queued_clauses": 2,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 1,
+      "queued_clauses": 63,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 1,
+      "queued_clauses": 64,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 1,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 2,
+      "queued_clauses": 0,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 2,
+      "queued_clauses": 1,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 2,
+      "queued_clauses": 2,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 2,
+      "queued_clauses": 63,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 2,
+      "queued_clauses": 64,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 2,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 63,
+      "queued_clauses": 0,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 63,
+      "queued_clauses": 1,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 63,
+      "queued_clauses": 2,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 63,
+      "queued_clauses": 63,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 63,
+      "queued_clauses": 64,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 63,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 64,
+      "queued_clauses": 0,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 64,
+      "queued_clauses": 1,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 64,
+      "queued_clauses": 2,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 64,
+      "queued_clauses": 63,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 64,
+      "queued_clauses": 64,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 64,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 65,
+      "queued_clauses": 0,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 65,
+      "queued_clauses": 1,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 65,
+      "queued_clauses": 2,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 65,
+      "queued_clauses": 63,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 65,
+      "queued_clauses": 64,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 65,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 0,
+      "queued_clauses": 0,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 0,
+      "queued_clauses": 1,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 0,
+      "queued_clauses": 2,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 0,
+      "queued_clauses": 63,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 0,
+      "queued_clauses": 64,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 0,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 1,
+      "queued_clauses": 0,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 1,
+      "queued_clauses": 1,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 1,
+      "queued_clauses": 2,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 1,
+      "queued_clauses": 63,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 1,
+      "queued_clauses": 64,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 1,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 2,
+      "queued_clauses": 0,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 2,
+      "queued_clauses": 1,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 2,
+      "queued_clauses": 2,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 2,
+      "queued_clauses": 63,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 2,
+      "queued_clauses": 64,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 2,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 63,
+      "queued_clauses": 0,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 63,
+      "queued_clauses": 1,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 63,
+      "queued_clauses": 2,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 63,
+      "queued_clauses": 63,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 63,
+      "queued_clauses": 64,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 63,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 64,
+      "queued_clauses": 0,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 64,
+      "queued_clauses": 1,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 64,
+      "queued_clauses": 2,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 64,
+      "queued_clauses": 63,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 64,
+      "queued_clauses": 64,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 64,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 65,
+      "queued_clauses": 0,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 65,
+      "queued_clauses": 1,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 65,
+      "queued_clauses": 2,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 65,
+      "queued_clauses": 63,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 65,
+      "queued_clauses": 64,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 65,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 0,
+      "queued_clauses": 0,
+      "want": "silent_replace",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 0,
+      "queued_clauses": 1,
+      "want": "silent_replace",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 0,
+      "queued_clauses": 2,
+      "want": "silent_replace",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 0,
+      "queued_clauses": 63,
+      "want": "silent_replace",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 0,
+      "queued_clauses": 64,
+      "want": "silent_replace",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 0,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 1,
+      "queued_clauses": 0,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 1,
+      "queued_clauses": 1,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 1,
+      "queued_clauses": 2,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 1,
+      "queued_clauses": 63,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 1,
+      "queued_clauses": 64,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 1,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 2,
+      "queued_clauses": 0,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 2,
+      "queued_clauses": 1,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 2,
+      "queued_clauses": 2,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 2,
+      "queued_clauses": 63,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 2,
+      "queued_clauses": 64,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 2,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 63,
+      "queued_clauses": 0,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 63,
+      "queued_clauses": 1,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 63,
+      "queued_clauses": 2,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 63,
+      "queued_clauses": 63,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 63,
+      "queued_clauses": 64,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 63,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 64,
+      "queued_clauses": 0,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 64,
+      "queued_clauses": 1,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 64,
+      "queued_clauses": 2,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 64,
+      "queued_clauses": 63,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 64,
+      "queued_clauses": 64,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 64,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 65,
+      "queued_clauses": 0,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 65,
+      "queued_clauses": 1,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 65,
+      "queued_clauses": 2,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 65,
+      "queued_clauses": 63,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 65,
+      "queued_clauses": 64,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 65,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 0,
+      "queued_clauses": 0,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 0,
+      "queued_clauses": 1,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 0,
+      "queued_clauses": 2,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 0,
+      "queued_clauses": 63,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 0,
+      "queued_clauses": 64,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 0,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 1,
+      "queued_clauses": 0,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 1,
+      "queued_clauses": 1,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 1,
+      "queued_clauses": 2,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 1,
+      "queued_clauses": 63,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 1,
+      "queued_clauses": 64,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 1,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 2,
+      "queued_clauses": 0,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 2,
+      "queued_clauses": 1,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 2,
+      "queued_clauses": 2,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 2,
+      "queued_clauses": 63,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 2,
+      "queued_clauses": 64,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 2,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 63,
+      "queued_clauses": 0,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 63,
+      "queued_clauses": 1,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 63,
+      "queued_clauses": 2,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 63,
+      "queued_clauses": 63,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 63,
+      "queued_clauses": 64,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 63,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 64,
+      "queued_clauses": 0,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 64,
+      "queued_clauses": 1,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 64,
+      "queued_clauses": 2,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 64,
+      "queued_clauses": 63,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 64,
+      "queued_clauses": 64,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 64,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 65,
+      "queued_clauses": 0,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 65,
+      "queued_clauses": 1,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 65,
+      "queued_clauses": 2,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 65,
+      "queued_clauses": 63,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 65,
+      "queued_clauses": 64,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 65,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 67,
+      "queued_clauses": 16,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 62,
+      "queued_clauses": 3,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 14,
+      "queued_clauses": 69,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 34,
+      "queued_clauses": 38,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 69,
+      "queued_clauses": 28,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 50,
+      "queued_clauses": 69,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 3,
+      "queued_clauses": 52,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 3,
+      "queued_clauses": 63,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 38,
+      "queued_clauses": 22,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 65,
+      "queued_clauses": 47,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 63,
+      "queued_clauses": 48,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 18,
+      "queued_clauses": 54,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 41,
+      "queued_clauses": 49,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 57,
+      "queued_clauses": 50,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 1,
+      "queued_clauses": 28,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 10,
+      "queued_clauses": 12,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 4,
+      "queued_clauses": 18,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 17,
+      "queued_clauses": 27,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 68,
+      "queued_clauses": 15,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 40,
+      "queued_clauses": 12,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 24,
+      "queued_clauses": 50,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 20,
+      "queued_clauses": 18,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 9,
+      "queued_clauses": 68,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 16,
+      "queued_clauses": 25,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 59,
+      "queued_clauses": 41,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 35,
+      "queued_clauses": 26,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 42,
+      "queued_clauses": 26,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 48,
+      "queued_clauses": 13,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 17,
+      "queued_clauses": 30,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 31,
+      "queued_clauses": 33,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 61,
+      "queued_clauses": 47,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 2,
+      "queued_clauses": 60,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 33,
+      "queued_clauses": 58,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 67,
+      "queued_clauses": 24,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 61,
+      "queued_clauses": 16,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 56,
+      "queued_clauses": 52,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 18,
+      "queued_clauses": 69,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 69,
+      "queued_clauses": 63,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 38,
+      "queued_clauses": 30,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 19,
+      "queued_clauses": 19,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 53,
+      "queued_clauses": 55,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 1,
+      "queued_clauses": 55,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 43,
+      "queued_clauses": 59,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 10,
+      "queued_clauses": 38,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 15,
+      "queued_clauses": 32,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 61,
+      "queued_clauses": 17,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 19,
+      "queued_clauses": 49,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 32,
+      "queued_clauses": 17,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 1,
+      "queued_clauses": 39,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 63,
+      "queued_clauses": 25,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 50,
+      "queued_clauses": 45,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 59,
+      "queued_clauses": 18,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 38,
+      "queued_clauses": 40,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 14,
+      "queued_clauses": 9,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 22,
+      "queued_clauses": 43,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 63,
+      "queued_clauses": 11,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 67,
+      "queued_clauses": 37,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 48,
+      "queued_clauses": 66,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 67,
+      "queued_clauses": 21,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 23,
+      "queued_clauses": 33,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 5,
+      "queued_clauses": 40,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 20,
+      "queued_clauses": 48,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 0,
+      "queued_clauses": 49,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 57,
+      "queued_clauses": 4,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 24,
+      "queued_clauses": 50,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 48,
+      "queued_clauses": 34,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 19,
+      "queued_clauses": 0,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 38,
+      "queued_clauses": 62,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 31,
+      "queued_clauses": 25,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 13,
+      "queued_clauses": 44,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 8,
+      "queued_clauses": 61,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 60,
+      "queued_clauses": 43,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 61,
+      "queued_clauses": 23,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 30,
+      "queued_clauses": 59,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 5,
+      "queued_clauses": 67,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 34,
+      "queued_clauses": 35,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 8,
+      "queued_clauses": 34,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 22,
+      "queued_clauses": 36,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 17,
+      "queued_clauses": 22,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 34,
+      "queued_clauses": 17,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 32,
+      "queued_clauses": 39,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 44,
+      "queued_clauses": 26,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 55,
+      "queued_clauses": 1,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 48,
+      "queued_clauses": 20,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 16,
+      "queued_clauses": 50,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 16,
+      "queued_clauses": 59,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 30,
+      "queued_clauses": 31,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 59,
+      "queued_clauses": 28,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 38,
+      "queued_clauses": 10,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 4,
+      "queued_clauses": 36,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 10,
+      "queued_clauses": 5,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 33,
+      "queued_clauses": 57,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 8,
+      "queued_clauses": 33,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 34,
+      "queued_clauses": 49,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 17,
+      "queued_clauses": 30,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 16,
+      "queued_clauses": 29,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 58,
+      "queued_clauses": 21,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 65,
+      "queued_clauses": 5,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 30,
+      "queued_clauses": 1,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 55,
+      "queued_clauses": 39,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 4,
+      "queued_clauses": 41,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 19,
+      "queued_clauses": 20,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 51,
+      "queued_clauses": 26,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 63,
+      "queued_clauses": 41,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 54,
+      "queued_clauses": 8,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 62,
+      "queued_clauses": 55,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 59,
+      "queued_clauses": 61,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 5,
+      "queued_clauses": 34,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 2,
+      "queued_clauses": 49,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 7,
+      "queued_clauses": 12,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 8,
+      "queued_clauses": 26,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 23,
+      "queued_clauses": 18,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 23,
+      "queued_clauses": 53,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 61,
+      "queued_clauses": 0,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 46,
+      "queued_clauses": 46,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 11,
+      "queued_clauses": 20,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 23,
+      "queued_clauses": 34,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 24,
+      "queued_clauses": 23,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 3,
+      "queued_clauses": 39,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 24,
+      "queued_clauses": 57,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 32,
+      "queued_clauses": 63,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 11,
+      "queued_clauses": 49,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 30,
+      "queued_clauses": 57,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 52,
+      "queued_clauses": 17,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 25,
+      "queued_clauses": 14,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 41,
+      "queued_clauses": 45,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 44,
+      "queued_clauses": 27,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 65,
+      "queued_clauses": 64,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 18,
+      "queued_clauses": 63,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 52,
+      "queued_clauses": 54,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 7,
+      "queued_clauses": 0,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 67,
+      "queued_clauses": 63,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 56,
+      "queued_clauses": 23,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 51,
+      "queued_clauses": 69,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 16,
+      "queued_clauses": 4,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 36,
+      "queued_clauses": 20,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 15,
+      "queued_clauses": 17,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 18,
+      "queued_clauses": 12,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 4,
+      "queued_clauses": 1,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 7,
+      "queued_clauses": 44,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 30,
+      "queued_clauses": 34,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 49,
+      "queued_clauses": 62,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 38,
+      "queued_clauses": 28,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 4,
+      "queued_clauses": 23,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 44,
+      "queued_clauses": 69,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 65,
+      "queued_clauses": 31,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 1,
+      "queued_clauses": 8,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 54,
+      "queued_clauses": 19,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 13,
+      "queued_clauses": 36,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 68,
+      "queued_clauses": 5,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 60,
+      "queued_clauses": 36,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 50,
+      "queued_clauses": 37,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 19,
+      "queued_clauses": 29,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 22,
+      "queued_clauses": 26,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 55,
+      "queued_clauses": 16,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 63,
+      "queued_clauses": 49,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 12,
+      "queued_clauses": 38,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 27,
+      "queued_clauses": 40,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 48,
+      "queued_clauses": 68,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 25,
+      "queued_clauses": 45,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 50,
+      "queued_clauses": 23,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 62,
+      "queued_clauses": 30,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 43,
+      "queued_clauses": 61,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 63,
+      "queued_clauses": 68,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 58,
+      "queued_clauses": 67,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 8,
+      "queued_clauses": 53,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 23,
+      "queued_clauses": 34,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 33,
+      "queued_clauses": 1,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 8,
+      "queued_clauses": 62,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 22,
+      "queued_clauses": 52,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 45,
+      "queued_clauses": 35,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 13,
+      "queued_clauses": 1,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 42,
+      "queued_clauses": 16,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 25,
+      "queued_clauses": 19,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 32,
+      "queued_clauses": 1,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 41,
+      "queued_clauses": 51,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 15,
+      "queued_clauses": 40,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 23,
+      "queued_clauses": 13,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 39,
+      "queued_clauses": 33,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 69,
+      "queued_clauses": 2,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 27,
+      "queued_clauses": 38,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 61,
+      "queued_clauses": 50,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 21,
+      "queued_clauses": 49,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 51,
+      "queued_clauses": 8,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 11,
+      "queued_clauses": 40,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 2,
+      "queued_clauses": 67,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 4,
+      "queued_clauses": 7,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 17,
+      "queued_clauses": 63,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 25,
+      "queued_clauses": 1,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 53,
+      "queued_clauses": 9,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 48,
+      "queued_clauses": 3,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 52,
+      "queued_clauses": 51,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 47,
+      "queued_clauses": 49,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 46,
+      "queued_clauses": 10,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 67,
+      "queued_clauses": 54,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 10,
+      "queued_clauses": 12,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 56,
+      "queued_clauses": 58,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 41,
+      "queued_clauses": 45,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 39,
+      "queued_clauses": 20,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 45,
+      "queued_clauses": 40,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 25,
+      "queued_clauses": 42,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 21,
+      "queued_clauses": 20,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 52,
+      "queued_clauses": 39,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 47,
+      "queued_clauses": 33,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 60,
+      "queued_clauses": 42,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 37,
+      "queued_clauses": 36,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 57,
+      "queued_clauses": 63,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 15,
+      "queued_clauses": 33,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 56,
+      "queued_clauses": 33,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 51,
+      "queued_clauses": 11,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 17,
+      "queued_clauses": 53,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 12,
+      "queued_clauses": 19,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 26,
+      "queued_clauses": 68,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 49,
+      "queued_clauses": 1,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 39,
+      "queued_clauses": 50,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 66,
+      "queued_clauses": 22,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 13,
+      "queued_clauses": 10,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 29,
+      "queued_clauses": 8,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 9,
+      "queued_clauses": 29,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 12,
+      "queued_clauses": 49,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 9,
+      "queued_clauses": 61,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 24,
+      "queued_clauses": 42,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 49,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 4,
+      "queued_clauses": 2,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 30,
+      "queued_clauses": 33,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 42,
+      "queued_clauses": 28,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 28,
+      "queued_clauses": 59,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 17,
+      "queued_clauses": 52,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 12,
+      "queued_clauses": 25,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 7,
+      "queued_clauses": 63,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 11,
+      "queued_clauses": 9,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 35,
+      "queued_clauses": 24,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 60,
+      "queued_clauses": 51,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 59,
+      "queued_clauses": 9,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 47,
+      "queued_clauses": 66,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 69,
+      "queued_clauses": 20,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 58,
+      "queued_clauses": 31,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 68,
+      "queued_clauses": 30,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 46,
+      "queued_clauses": 51,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 55,
+      "queued_clauses": 1,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 30,
+      "queued_clauses": 40,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 51,
+      "queued_clauses": 11,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 69,
+      "queued_clauses": 24,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 48,
+      "queued_clauses": 36,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 38,
+      "queued_clauses": 50,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 46,
+      "queued_clauses": 0,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 22,
+      "queued_clauses": 2,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 29,
+      "queued_clauses": 43,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 16,
+      "queued_clauses": 14,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 11,
+      "queued_clauses": 41,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 19,
+      "queued_clauses": 20,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 62,
+      "queued_clauses": 32,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 50,
+      "queued_clauses": 9,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 40,
+      "queued_clauses": 35,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 38,
+      "queued_clauses": 63,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 3,
+      "queued_clauses": 5,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 28,
+      "queued_clauses": 7,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 11,
+      "queued_clauses": 45,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 44,
+      "queued_clauses": 63,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 38,
+      "queued_clauses": 64,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 34,
+      "queued_clauses": 26,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 63,
+      "queued_clauses": 51,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 25,
+      "queued_clauses": 28,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 38,
+      "queued_clauses": 14,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 13,
+      "queued_clauses": 19,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 56,
+      "queued_clauses": 45,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 30,
+      "queued_clauses": 42,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 11,
+      "queued_clauses": 32,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 61,
+      "queued_clauses": 62,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 36,
+      "queued_clauses": 7,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 53,
+      "queued_clauses": 3,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 27,
+      "queued_clauses": 57,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 33,
+      "queued_clauses": 69,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 43,
+      "queued_clauses": 24,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 17,
+      "queued_clauses": 22,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 47,
+      "queued_clauses": 7,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 62,
+      "queued_clauses": 11,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 50,
+      "queued_clauses": 69,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 17,
+      "queued_clauses": 19,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 51,
+      "queued_clauses": 41,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 30,
+      "queued_clauses": 51,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 56,
+      "queued_clauses": 7,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 53,
+      "queued_clauses": 25,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 62,
+      "queued_clauses": 46,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 51,
+      "queued_clauses": 15,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 32,
+      "queued_clauses": 45,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 6,
+      "queued_clauses": 9,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 51,
+      "queued_clauses": 13,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 45,
+      "queued_clauses": 67,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 2,
+      "queued_clauses": 3,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 20,
+      "queued_clauses": 56,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 42,
+      "queued_clauses": 56,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 1,
+      "queued_clauses": 48,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 7,
+      "queued_clauses": 11,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 55,
+      "queued_clauses": 16,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 43,
+      "queued_clauses": 10,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 51,
+      "queued_clauses": 49,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 37,
+      "queued_clauses": 64,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 45,
+      "queued_clauses": 20,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 33,
+      "queued_clauses": 0,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 18,
+      "queued_clauses": 18,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 33,
+      "queued_clauses": 37,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 5,
+      "queued_clauses": 36,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 33,
+      "queued_clauses": 2,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 49,
+      "queued_clauses": 3,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 30,
+      "queued_clauses": 66,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 38,
+      "queued_clauses": 37,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 32,
+      "queued_clauses": 15,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 51,
+      "queued_clauses": 54,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 18,
+      "queued_clauses": 39,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 52,
+      "queued_clauses": 9,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 14,
+      "queued_clauses": 57,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 8,
+      "queued_clauses": 10,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 17,
+      "queued_clauses": 11,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 38,
+      "queued_clauses": 10,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 36,
+      "queued_clauses": 25,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 23,
+      "queued_clauses": 41,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 15,
+      "queued_clauses": 5,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 8,
+      "queued_clauses": 52,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 15,
+      "queued_clauses": 22,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 17,
+      "queued_clauses": 54,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 38,
+      "queued_clauses": 36,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 43,
+      "queued_clauses": 43,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 33,
+      "queued_clauses": 11,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 50,
+      "queued_clauses": 57,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 41,
+      "queued_clauses": 42,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 48,
+      "queued_clauses": 2,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 5,
+      "queued_clauses": 38,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 62,
+      "queued_clauses": 6,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 8,
+      "queued_clauses": 60,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 57,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 11,
+      "queued_clauses": 1,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 50,
+      "queued_clauses": 10,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 25,
+      "queued_clauses": 8,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 63,
+      "queued_clauses": 19,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 30,
+      "queued_clauses": 21,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 0,
+      "queued_clauses": 21,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 14,
+      "queued_clauses": 17,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 65,
+      "queued_clauses": 1,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 61,
+      "queued_clauses": 46,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 5,
+      "queued_clauses": 61,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 53,
+      "queued_clauses": 7,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 11,
+      "queued_clauses": 58,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 23,
+      "queued_clauses": 35,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 34,
+      "queued_clauses": 66,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 46,
+      "queued_clauses": 58,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 18,
+      "queued_clauses": 13,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 6,
+      "queued_clauses": 60,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 47,
+      "queued_clauses": 13,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 22,
+      "queued_clauses": 45,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 69,
+      "queued_clauses": 53,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 9,
+      "queued_clauses": 30,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 66,
+      "queued_clauses": 61,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 60,
+      "queued_clauses": 35,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 57,
+      "queued_clauses": 45,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 21,
+      "queued_clauses": 19,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 67,
+      "queued_clauses": 19,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 11,
+      "queued_clauses": 56,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 54,
+      "queued_clauses": 29,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 17,
+      "queued_clauses": 11,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 38,
+      "queued_clauses": 17,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 65,
+      "queued_clauses": 17,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 40,
+      "queued_clauses": 33,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 20,
+      "queued_clauses": 67,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 0,
+      "queued_clauses": 10,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 22,
+      "queued_clauses": 58,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 6,
+      "queued_clauses": 49,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 60,
+      "queued_clauses": 24,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 63,
+      "queued_clauses": 56,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 48,
+      "queued_clauses": 42,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 32,
+      "queued_clauses": 40,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 58,
+      "queued_clauses": 24,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 53,
+      "queued_clauses": 13,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 66,
+      "queued_clauses": 67,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 42,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 30,
+      "queued_clauses": 13,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 1,
+      "queued_clauses": 65,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 38,
+      "queued_clauses": 14,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 5,
+      "queued_clauses": 56,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 10,
+      "queued_clauses": 54,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 55,
+      "queued_clauses": 31,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 25,
+      "queued_clauses": 3,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 24,
+      "queued_clauses": 58,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 48,
+      "queued_clauses": 31,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 56,
+      "queued_clauses": 31,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 9,
+      "queued_clauses": 35,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 25,
+      "queued_clauses": 49,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 15,
+      "queued_clauses": 41,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 5,
+      "queued_clauses": 19,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 65,
+      "queued_clauses": 33,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 52,
+      "queued_clauses": 67,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 47,
+      "queued_clauses": 55,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 36,
+      "queued_clauses": 33,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 54,
+      "queued_clauses": 36,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 61,
+      "queued_clauses": 59,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 37,
+      "queued_clauses": 30,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 22,
+      "queued_clauses": 8,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 37,
+      "queued_clauses": 52,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 5,
+      "queued_clauses": 3,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 69,
+      "queued_clauses": 38,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 7,
+      "queued_clauses": 49,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 8,
+      "queued_clauses": 55,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 7,
+      "queued_clauses": 53,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 5,
+      "queued_clauses": 25,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 36,
+      "queued_clauses": 50,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 68,
+      "queued_clauses": 31,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 21,
+      "queued_clauses": 64,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 41,
+      "queued_clauses": 62,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 41,
+      "queued_clauses": 38,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 22,
+      "queued_clauses": 51,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 12,
+      "queued_clauses": 27,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 54,
+      "queued_clauses": 38,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 47,
+      "queued_clauses": 22,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 11,
+      "queued_clauses": 38,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 31,
+      "queued_clauses": 0,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 15,
+      "queued_clauses": 61,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 59,
+      "queued_clauses": 40,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 21,
+      "queued_clauses": 52,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 45,
+      "queued_clauses": 68,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 48,
+      "queued_clauses": 49,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 32,
+      "queued_clauses": 41,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 68,
+      "queued_clauses": 29,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 23,
+      "queued_clauses": 52,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 19,
+      "queued_clauses": 32,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 45,
+      "queued_clauses": 66,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 19,
+      "queued_clauses": 57,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 25,
+      "queued_clauses": 28,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 1,
+      "queued_clauses": 53,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 65,
+      "queued_clauses": 46,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 62,
+      "queued_clauses": 17,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 10,
+      "queued_clauses": 19,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 47,
+      "queued_clauses": 53,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 50,
+      "queued_clauses": 4,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 68,
+      "queued_clauses": 3,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 21,
+      "queued_clauses": 45,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 31,
+      "queued_clauses": 43,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 67,
+      "queued_clauses": 34,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 22,
+      "queued_clauses": 69,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 58,
+      "queued_clauses": 56,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 46,
+      "queued_clauses": 53,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 21,
+      "queued_clauses": 56,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 69,
+      "queued_clauses": 45,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 38,
+      "queued_clauses": 69,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 21,
+      "queued_clauses": 27,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 62,
+      "queued_clauses": 43,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 9,
+      "queued_clauses": 34,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 30,
+      "queued_clauses": 43,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 16,
+      "queued_clauses": 34,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 42,
+      "queued_clauses": 41,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 1,
+      "queued_clauses": 39,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 23,
+      "queued_clauses": 63,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 41,
+      "queued_clauses": 3,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 27,
+      "queued_clauses": 1,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 30,
+      "queued_clauses": 34,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 53,
+      "queued_clauses": 20,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 35,
+      "queued_clauses": 4,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 40,
+      "queued_clauses": 31,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 3,
+      "queued_clauses": 59,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 1,
+      "queued_clauses": 60,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 49,
+      "queued_clauses": 48,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 46,
+      "queued_clauses": 24,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 43,
+      "queued_clauses": 52,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 56,
+      "queued_clauses": 4,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 34,
+      "queued_clauses": 0,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 55,
+      "queued_clauses": 45,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 36,
+      "queued_clauses": 6,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 40,
+      "queued_clauses": 9,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 21,
+      "queued_clauses": 59,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 21,
+      "queued_clauses": 45,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 10,
+      "queued_clauses": 64,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 67,
+      "queued_clauses": 26,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 49,
+      "queued_clauses": 15,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 48,
+      "queued_clauses": 35,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 40,
+      "queued_clauses": 0,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 49,
+      "queued_clauses": 28,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 28,
+      "queued_clauses": 19,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 36,
+      "queued_clauses": 63,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 49,
+      "queued_clauses": 21,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 24,
+      "queued_clauses": 1,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 20,
+      "queued_clauses": 15,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 35,
+      "queued_clauses": 28,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 47,
+      "queued_clauses": 67,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 10,
+      "queued_clauses": 7,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 37,
+      "queued_clauses": 68,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 58,
+      "queued_clauses": 38,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 42,
+      "queued_clauses": 17,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 62,
+      "queued_clauses": 34,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 33,
+      "queued_clauses": 15,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 26,
+      "queued_clauses": 38,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 65,
+      "queued_clauses": 67,
+      "want": "fence_wait",
+      "fari4_err": true
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 60,
+      "queued_clauses": 56,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 22,
+      "queued_clauses": 23,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 44,
+      "queued_clauses": 39,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 12,
+      "queued_clauses": 28,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": true,
+      "audible_contradiction": false,
+      "played_clauses": 28,
+      "queued_clauses": 2,
+      "want": "repair_continue",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 42,
+      "queued_clauses": 50,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": false,
+      "stop_fenced": true,
+      "audible_contradiction": true,
+      "played_clauses": 12,
+      "queued_clauses": 23,
+      "want": "fresh_restart",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": false,
+      "played_clauses": 63,
+      "queued_clauses": 25,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 15,
+      "queued_clauses": 1,
+      "want": "fence_wait",
+      "fari4_err": false
+    },
+    {
+      "enabled": true,
+      "stop_fenced": false,
+      "audible_contradiction": true,
+      "played_clauses": 61,
+      "queued_clauses": 42,
+      "want": "fence_wait",
+      "fari4_err": false
+    }
+  ],
+  "allow_emit_tail": [
+    {
+      "stop_fence_active": false,
+      "is_obsolete_tail": false,
+      "want": true
+    },
+    {
+      "stop_fence_active": false,
+      "is_obsolete_tail": true,
+      "want": true
+    },
+    {
+      "stop_fence_active": true,
+      "is_obsolete_tail": false,
+      "want": true
+    },
+    {
+      "stop_fence_active": true,
+      "is_obsolete_tail": true,
+      "want": false
+    }
+  ]
+}

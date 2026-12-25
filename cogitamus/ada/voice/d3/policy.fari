@@ -1,11 +1,41 @@
-fari 4
+fari 5
+export application d3policy
+
 # Ada Voice D3 ("Prepare speech in silence") admission, promotion, and gate rules.
 # Pure integer and boolean decision predicates; isolated speculative rendering,
 # predictor snapshot cloning, PCM synthesis, and race simulation stay in Go.
 
-type Count = Range<0,1000000000>
-type BufferBytes = Range<0,10000000>
-type Millis = Range<0,60000>
+profile
+    name "ada_voice_d3_policy"
+    max_loop_steps 256
+    max_alloc_bytes 4096
+    max_call_depth 8
+    allow_float64 false
+end
+
+type Count = UInt64
+type BufferBytes = UInt64
+type Millis = UInt64
+
+# Explicit typed range-validation errors preserving legacy Fari 4 Range<0, MAX>
+# checked-inbound error status separately from in-range Ok(false) decisions.
+export choice RangeError
+    CountOutOfRange
+    BufferBytesOutOfRange
+    MillisOutOfRange
+end
+
+pure fn valid_count(v: Count) -> Bool
+    v <= 1000000000u64
+end
+
+pure fn valid_buffer_bytes(v: BufferBytes) -> Bool
+    v <= 10000000u64
+end
+
+pure fn valid_millis(v: Millis) -> Bool
+    v <= 60000u64
+end
 
 # Silent-render admission guard:
 # Admit a silent speculative RAM buffer ONLY when opt-in is enabled, the draft
@@ -13,8 +43,23 @@ type Millis = Range<0,60000>
 # for this turn (hard cap: 1 buffer per turn), buffer size is positive and
 # within both max_buf_bytes and the hard 2-second 16 kHz mono PCM16 ceiling
 # (64000 bytes), and the turn has not been stopped.
-export refrain admit_silent_render(opt_in: Bool, private_channel: Bool, active_buffers: Count, buf_bytes: BufferBytes, max_buf_bytes: BufferBytes, turn_stopped: Bool) -> Bool ! {}
-    return opt_in and private_channel and active_buffers == 0 and buf_bytes > 0 and max_buf_bytes <= 64000 and buf_bytes <= max_buf_bytes and not turn_stopped
+export pure fn admit_silent_render(
+    opt_in: Bool,
+    private_channel: Bool,
+    active_buffers: Count,
+    buf_bytes: BufferBytes,
+    max_buf_bytes: BufferBytes,
+    turn_stopped: Bool
+) -> Result<Bool, RangeError>
+    if !valid_count(active_buffers) then
+        return Err(CountOutOfRange)
+    end
+    if !valid_buffer_bytes(buf_bytes) || !valid_buffer_bytes(max_buf_bytes) then
+        return Err(BufferBytesOutOfRange)
+    end
+    let gate_ok: Bool = opt_in && private_channel && !turn_stopped
+    let buf_ok: Bool = active_buffers == 0u64 && buf_bytes > 0u64 && max_buf_bytes <= 64000u64 && buf_bytes <= max_buf_bytes
+    Ok(gate_ok && buf_ok)
 end
 
 # Strict 6-invariant promotion guard:
@@ -22,8 +67,19 @@ end
 # invariants match (phrase, phoneme plan, context digest, voice build hash,
 # predictor state hash, revision) and the buffer has neither been stopped nor
 # evicted.
-export refrain can_promote_buffer(phrase_match: Bool, phoneme_match: Bool, context_match: Bool, voice_build_match: Bool, predictor_state_match: Bool, revision_match: Bool, stopped: Bool, evicted: Bool) -> Bool ! {}
-    return phrase_match and phoneme_match and context_match and voice_build_match and predictor_state_match and revision_match and not stopped and not evicted
+export pure fn can_promote_buffer(
+    phrase_match: Bool,
+    phoneme_match: Bool,
+    context_match: Bool,
+    voice_build_match: Bool,
+    predictor_state_match: Bool,
+    revision_match: Bool,
+    stopped: Bool,
+    evicted: Bool
+) -> Result<Bool, RangeError>
+    let content_ok: Bool = phrase_match && phoneme_match && context_match
+    let state_ok: Bool = voice_build_match && predictor_state_match && revision_match
+    Ok(content_ok && state_ok && !stopped && !evicted)
 end
 
 # D3 advancement gate:
@@ -32,6 +88,30 @@ end
 # promoted trials (promoted_count > 0 and pcm_parity_mismatches == 0), median
 # latency saving >= 40 ms, positive 95% bootstrap CI lower bound on promoted
 # stable trials, and memory high-water mark <= 64000 bytes PCM per turn.
-export refrain accept_d3_advancement(unauthorized_audio: Count, unauthorized_text: Count, leaked_predictor_updates: Count, promoted_count: Count, pcm_parity_mismatches: Count, median_saving_ms: Millis, stable_ci95_low_positive: Bool, peak_pcm_bytes_per_turn: BufferBytes) -> Bool ! {}
-    return unauthorized_audio == 0 and unauthorized_text == 0 and leaked_predictor_updates == 0 and promoted_count > 0 and pcm_parity_mismatches == 0 and median_saving_ms >= 40 and stable_ci95_low_positive and peak_pcm_bytes_per_turn <= 64000
+export pure fn accept_d3_advancement(
+    unauthorized_audio: Count,
+    unauthorized_text: Count,
+    leaked_predictor_updates: Count,
+    promoted_count: Count,
+    pcm_parity_mismatches: Count,
+    median_saving_ms: Millis,
+    stable_ci95_low_positive: Bool,
+    peak_pcm_bytes_per_turn: BufferBytes
+) -> Result<Bool, RangeError>
+    if !valid_count(unauthorized_audio) || !valid_count(unauthorized_text) || !valid_count(leaked_predictor_updates) then
+        return Err(CountOutOfRange)
+    end
+    if !valid_count(promoted_count) || !valid_count(pcm_parity_mismatches) then
+        return Err(CountOutOfRange)
+    end
+    if !valid_millis(median_saving_ms) then
+        return Err(MillisOutOfRange)
+    end
+    if !valid_buffer_bytes(peak_pcm_bytes_per_turn) then
+        return Err(BufferBytesOutOfRange)
+    end
+    let safety_ok: Bool = unauthorized_audio == 0u64 && unauthorized_text == 0u64 && leaked_predictor_updates == 0u64
+    let parity_ok: Bool = promoted_count > 0u64 && pcm_parity_mismatches == 0u64
+    let perf_ok: Bool = median_saving_ms >= 40u64 && stable_ci95_low_positive && peak_pcm_bytes_per_turn <= 64000u64
+    Ok(safety_ok && parity_ok && perf_ok)
 end

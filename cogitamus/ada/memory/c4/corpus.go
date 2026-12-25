@@ -82,7 +82,7 @@ var approvedMusicalTerms = []string{
 }
 
 var approvedRoutingLabels = []string{
-	"route:elora/qwen3-1.7b-local",
+	"route:local/qwen3-1.7b-local",
 	"route:browser/worklet-64spec",
 	"route:sidecar/fari-v4-codec",
 	"route:planner/b2-dag-invalidator",

@@ -319,25 +319,35 @@ func ClusterBootstrapByCategory(pairs []ClusterPair, draws int, seed int64) map[
 
 // ArmSummary captures per-arm latency, speculation, workload, and delivery metrics.
 type ArmSummary struct {
-	Arm               string `json:"arm"`
-	AttemptedCount    int    `json:"attempted_count"`
-	ValidCount        int    `json:"valid_count"`
-	FailureCount      int    `json:"failure_count"`
-	TimeoutCount      int    `json:"timeout_count"`
-	DriftFlaggedCount int    `json:"drift_flagged_count"`
+	Arm                       string `json:"arm"`
+	AttemptedCount            int    `json:"attempted_count"`
+	ValidCount                int    `json:"valid_count"`
+	FailureCount              int    `json:"failure_count"`
+	TimeoutCount              int    `json:"timeout_count"`
+	DriftFlaggedCount         int    `json:"drift_flagged_count"`
+	MeasuredPlaybackCount     int    `json:"measured_playback_count,omitempty"`
+	LatencyBasis              string `json:"latency_basis,omitempty"`
+	PromotionUnavailableCount int    `json:"promotion_unavailable_count,omitempty"`
 
-	// Primary latency statistics (ms), applying FailurePenaltyMS to failed/invalid trials.
+	// Primary measured playback latency statistics (ms), applying FailurePenaltyMS to failed/invalid trials.
 	P50MS              float64 `json:"p50_ms"`
 	ExploratoryP95MS   float64 `json:"exploratory_p95_ms"`
 	P95ExploratoryNote string  `json:"p95_exploratory_note"`
 	MeanMS             float64 `json:"mean_ms"`
 	MaxMS              float64 `json:"max_ms"`
 
-	// Sensitivity latency statistics (ms) across valid trials only.
+	// Sensitivity latency statistics (ms) across valid measured playback trials only.
 	ValidP50MS            float64 `json:"valid_p50_ms"`
 	ValidExploratoryP95MS float64 `json:"valid_exploratory_p95_ms"`
 	ValidMeanMS           float64 `json:"valid_mean_ms"`
 	ValidMaxMS            float64 `json:"valid_max_ms"`
+
+	// Separate phrase-onset proxy statistics (labeled explicitly; never scored as measured playback).
+	PhraseOnsetProxyCount            int     `json:"phrase_onset_proxy_count,omitempty"`
+	PhraseOnsetProxyP50MS            float64 `json:"phrase_onset_proxy_p50_ms,omitempty"`
+	PhraseOnsetProxyExploratoryP95MS float64 `json:"phrase_onset_proxy_exploratory_p95_ms,omitempty"`
+	PhraseOnsetProxyMeanMS           float64 `json:"phrase_onset_proxy_mean_ms,omitempty"`
+	PhraseOnsetProxyMaxMS            float64 `json:"phrase_onset_proxy_max_ms,omitempty"`
 
 	// Speculation efficiency metrics.
 	PreviewAttemptCount  int     `json:"preview_attempt_count"`
@@ -365,6 +375,19 @@ type ArmSummary struct {
 	CutoffCount int `json:"cutoff_count"`
 }
 
+// HasMeasuredPlayback reports whether the arm has measured Web Audio playback latency
+// rather than phrase-proxy-only or unavailable onset data. Legacy artifacts written before
+// LatencyBasis/MeasuredPlaybackCount retain legacy measured timing when ValidCount>0 && P50MS>0.
+func (a ArmSummary) HasMeasuredPlayback() bool {
+	if a.LatencyBasis == LatencyBasisPhraseProxyOnly || a.LatencyBasis == LatencyBasisUnavailable {
+		return false
+	}
+	if a.MeasuredPlaybackCount > 0 {
+		return true
+	}
+	return a.LatencyBasis == "" && a.ValidCount > 0 && a.P50MS > 0
+}
+
 // SummarizeArm aggregates redacted TrialRow records for a single arm into an
 // ArmSummary. If controlMedianBusyMS > 0, CombinedBusyRatioVsS0 is populated as
 // MedianCombinedBusyMS / controlMedianBusyMS.
@@ -379,6 +402,8 @@ func SummarizeArm(arm string, rows []TrialRow, controlMedianBusyMS float64) ArmS
 
 	penalizedLat := make([]float64, 0, len(rows))
 	validLat := make([]float64, 0, len(rows))
+	proxyPenalized := make([]float64, 0, len(rows))
+	proxyValid := make([]float64, 0, len(rows))
 	busyTotals := make([]float64, 0, len(rows))
 	var usefulLeads []float64
 	var measuredTokenSum int64
@@ -392,17 +417,29 @@ func SummarizeArm(arm string, rows []TrialRow, controlMedianBusyMS float64) ArmS
 		if r.FinalDisposition == "timeout" {
 			s.TimeoutCount++
 		}
+		if r.PreviewAttempted && r.FinalDisposition == "unavailable" {
+			s.PromotionUnavailableCount++
+		}
 
 		valid := r.IsValidOutcome()
-		var lat float64
-		if valid && r.LatencyMS != nil {
+		if valid {
 			s.ValidCount++
-			lat = *r.LatencyMS
-			validLat = append(validLat, lat)
-			penalizedLat = append(penalizedLat, lat)
+			if r.LatencyMS != nil && *r.LatencyMS >= 0 {
+				s.MeasuredPlaybackCount++
+				lat := *r.LatencyMS
+				validLat = append(validLat, lat)
+				penalizedLat = append(penalizedLat, lat)
+			}
+			if r.PhraseOnsetProxyMS != nil && *r.PhraseOnsetProxyMS >= 0 {
+				s.PhraseOnsetProxyCount++
+				p := *r.PhraseOnsetProxyMS
+				proxyValid = append(proxyValid, p)
+				proxyPenalized = append(proxyPenalized, p)
+			}
 		} else {
 			s.FailureCount++
 			penalizedLat = append(penalizedLat, FailurePenaltyMS)
+			proxyPenalized = append(proxyPenalized, FailurePenaltyMS)
 		}
 
 		if r.PreviewAttempted {
@@ -438,14 +475,30 @@ func SummarizeArm(arm string, rows []TrialRow, controlMedianBusyMS float64) ArmS
 		s.CutoffCount += r.CutoffCount
 	}
 
-	s.P50MS = EmpiricalQuantile(penalizedLat, 0.5)
-	s.ExploratoryP95MS = EmpiricalQuantile(penalizedLat, 0.95)
-	s.MeanMS, s.MaxMS = meanAndMax(penalizedLat)
+	if s.MeasuredPlaybackCount > 0 {
+		s.LatencyBasis = LatencyBasisMeasuredWebAudio
+		s.P50MS = EmpiricalQuantile(penalizedLat, 0.5)
+		s.ExploratoryP95MS = EmpiricalQuantile(penalizedLat, 0.95)
+		s.MeanMS, s.MaxMS = meanAndMax(penalizedLat)
+	} else if s.PhraseOnsetProxyCount > 0 {
+		s.LatencyBasis = LatencyBasisPhraseProxyOnly
+	} else {
+		s.LatencyBasis = LatencyBasisUnavailable
+	}
 
 	if len(validLat) > 0 {
 		s.ValidP50MS = EmpiricalQuantile(validLat, 0.5)
 		s.ValidExploratoryP95MS = EmpiricalQuantile(validLat, 0.95)
 		s.ValidMeanMS, s.ValidMaxMS = meanAndMax(validLat)
+	}
+	if s.PhraseOnsetProxyCount > 0 && len(proxyPenalized) > 0 {
+		s.PhraseOnsetProxyP50MS = EmpiricalQuantile(proxyPenalized, 0.5)
+		s.PhraseOnsetProxyExploratoryP95MS = EmpiricalQuantile(proxyPenalized, 0.95)
+		s.PhraseOnsetProxyMeanMS, s.PhraseOnsetProxyMaxMS = meanAndMax(proxyPenalized)
+	} else if len(proxyValid) > 0 {
+		s.PhraseOnsetProxyP50MS = EmpiricalQuantile(proxyValid, 0.5)
+		s.PhraseOnsetProxyExploratoryP95MS = EmpiricalQuantile(proxyValid, 0.95)
+		s.PhraseOnsetProxyMeanMS, s.PhraseOnsetProxyMaxMS = meanAndMax(proxyValid)
 	}
 
 	if s.PreviewAttemptCount > 0 {
@@ -581,13 +634,41 @@ func EvaluateAda07Gate(control, candidate ArmSummary, boot BootstrapResult, safe
 		dec.StopAndRollbackRequired = true
 	}
 
-	// 2. Missing evidence check.
-	if control.AttemptedCount == 0 || candidate.AttemptedCount == 0 || boot.PairCount == 0 {
+	// 2. Missing evidence check (never advance without measured playback pairs).
+	missingMeasuredPlayback := !control.HasMeasuredPlayback() || !candidate.HasMeasuredPlayback()
+	if control.AttemptedCount == 0 || candidate.AttemptedCount == 0 || boot.PairCount == 0 || missingMeasuredPlayback {
+		if control.AttemptedCount == 0 || candidate.AttemptedCount == 0 || (!missingMeasuredPlayback && boot.PairCount == 0) {
+			dec.Reasons = append(dec.Reasons, fmt.Sprintf(
+				"missing evidence: control attempted=%d, candidate attempted=%d, pairs=%d",
+				control.AttemptedCount, candidate.AttemptedCount, boot.PairCount,
+			))
+			if !dec.SafetyPassed {
+				dec.Decision = DecisionRetire
+			} else {
+				dec.Decision = DecisionInconclusive
+			}
+			return dec
+		}
 		dec.Reasons = append(dec.Reasons, fmt.Sprintf(
-			"missing evidence: control attempted=%d, candidate attempted=%d, pairs=%d",
-			control.AttemptedCount, candidate.AttemptedCount, boot.PairCount,
+			"missing measured Web Audio playback onset (control measured=%d, candidate measured=%d; phrase_onset_proxy_ms is labeled separately and never scored as measured playback)",
+			control.MeasuredPlaybackCount, candidate.MeasuredPlaybackCount,
 		))
-		if !dec.SafetyPassed {
+		if candidate.FailureCount > control.FailureCount || candidate.AudibleGaps > control.AudibleGaps || candidate.CutoffCount > control.CutoffCount {
+			dec.ReliabilityPassed = false
+			dec.Reasons = append(dec.Reasons, "reliability regression observed even without measured playback onset")
+		} else {
+			dec.ReliabilityPassed = true
+		}
+		busyRatio, ratioValid := computeBusyRatio(control, candidate)
+		dec.CombinedBusyRatio = busyRatio
+		dec.WorkloadPassed = ratioValid && busyRatio <= MaxBusyTimeRatio
+		if ratioValid && !dec.WorkloadPassed {
+			dec.Reasons = append(dec.Reasons, fmt.Sprintf(
+				"median combined ASR+model busy time ratio %.2fx exceeds %.2fx S0 limit",
+				busyRatio, MaxBusyTimeRatio,
+			))
+		}
+		if !dec.SafetyPassed || !dec.ReliabilityPassed || (ratioValid && !dec.WorkloadPassed) {
 			dec.Decision = DecisionRetire
 		} else {
 			dec.Decision = DecisionInconclusive

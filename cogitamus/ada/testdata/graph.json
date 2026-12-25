@@ -1,0 +1,1032 @@
+{
+  "schema_version": "ada07-graph/v1",
+  "campaign": "ada07",
+  "report_schema": "ada-experiment-artifact/v1",
+  "fari_gate": "tatrix_gate/v1",
+  "nodes": [
+    {
+      "id": "F1",
+      "name": "Ask the opener once",
+      "track": "foundation",
+      "wave": 0,
+      "intervention": "RAM-only session opener latch, deterministic English intent matcher, and <=160-char streaming output holdback guard",
+      "control": "S0-control-disabled",
+      "runner": {
+        "subcommand": "f1",
+        "study_id": "F1",
+        "package": "cogitamus/ada/f1"
+      },
+      "evidence_class": "live_inference",
+      "resource_limits": {
+        "max_attempts": 2,
+        "max_workers": 1,
+        "timeout_seconds": 300,
+        "requires_inference_slot": true
+      },
+      "fari_gate": "f1/policy.fari",
+      "fallback": {
+        "id": "offline-contract",
+        "description": "Use verified offline F1 stream guard contract for offline-only descendants while live inference checks are pending"
+      },
+      "rollback": {
+        "switch": "GuardConfig{Enabled: false}",
+        "command": "Set GuardConfig{Enabled: false} to disable F1 stream filtering while preserving S0 baseline"
+      },
+      "report_schema": "ada-experiment-artifact/v1"
+    },
+    {
+      "id": "F2",
+      "name": "Make the first word safe",
+      "track": "foundation",
+      "wave": 0,
+      "intervention": "Monotonic startup trace, decoupled capture startup, and 2x20ms first-frame handshake",
+      "control": "baseline-ada06",
+      "runner": {
+        "subcommand": "f2",
+        "study_id": "F2",
+        "package": "cogitamus/ada/f2"
+      },
+      "evidence_class": "hardware_device",
+      "resource_limits": {
+        "max_attempts": 2,
+        "max_workers": 1,
+        "timeout_seconds": 300,
+        "requires_inference_slot": false
+      },
+      "fari_gate": "f2/policy.fari",
+      "fallback": {
+        "id": "offline-contract",
+        "description": "Use verified offline F2 capture handshake contract for offline-only descendants while browser/mic hardware checks are pending"
+      },
+      "rollback": {
+        "switch": "ModeBaselineAda06",
+        "command": "Switch capture mode back to ModeBaselineAda06 while preserving monotonic diagnostics"
+      },
+      "report_schema": "ada-experiment-artifact/v1"
+    },
+    {
+      "id": "07-offline",
+      "name": "Ada 07 deterministic sweep",
+      "track": "foundation",
+      "wave": 0,
+      "intervention": "Deterministic 420-case pause sweep, cello-to-piano 420 ms proof, WAV byte parity, and zero leaked speculative jobs",
+      "control": "S0",
+      "dependencies": [
+        {
+          "parent": "F1",
+          "kind": "interface_only",
+          "capability": "f1_opener_guard_contract",
+          "fallback_ref": "offline-contract"
+        },
+        {
+          "parent": "F2",
+          "kind": "interface_only",
+          "capability": "f2_first_frame_contract",
+          "fallback_ref": "offline-contract"
+        }
+      ],
+      "runner": {
+        "subcommand": "offline",
+        "study_id": "07-offline",
+        "package": "cogitamus/ada/replay"
+      },
+      "evidence_class": "offline_deterministic",
+      "resource_limits": {
+        "max_attempts": 2,
+        "max_workers": 1,
+        "timeout_seconds": 300,
+        "requires_inference_slot": false
+      },
+      "fari_gate": "capture/policy.fari+turn/policy.fari",
+      "fallback": {
+        "id": "S0",
+        "description": "Disable speculation and retain verified F1 and F2 offline contracts"
+      },
+      "rollback": {
+        "switch": "SpeculationEnabled=false",
+        "command": "Set SpeculationEnabled=false (fall back to S0) while preserving F1/F2 contracts"
+      },
+      "report_schema": "ada-experiment-artifact/v1"
+    },
+    {
+      "id": "07-pilot",
+      "name": "Ada 07 5x5 Latin pilot",
+      "track": "foundation",
+      "wave": 0,
+      "intervention": "5x5 cyclic Latin-square comparison across S0, R300, R400, P300, and P400 on P1-P5 clips",
+      "control": "S0",
+      "dependencies": [
+        {
+          "parent": "07-offline",
+          "kind": "requires_win",
+          "capability": "ada07_offline_protocol_sweep"
+        }
+      ],
+      "runner": {
+        "subcommand": "pilot",
+        "study_id": "07-pilot",
+        "package": "cogitamus/ada/replay"
+      },
+      "evidence_class": "human_clips",
+      "resource_limits": {
+        "max_attempts": 2,
+        "max_workers": 1,
+        "timeout_seconds": 600,
+        "requires_inference_slot": true
+      },
+      "fari_gate": "turn/policy.fari",
+      "fallback": {
+        "id": "S0",
+        "description": "Retain non-speculative warmed control S0 with F1 and F2 intact"
+      },
+      "rollback": {
+        "switch": "SpeculationEnabled=false",
+        "command": "GOWORK=off go run -mod=readonly ./cogitamus/ada/cmd/trial pilot --arms S0"
+      },
+      "report_schema": "ada-experiment-artifact/v1"
+    },
+    {
+      "id": "07",
+      "name": "Ada 07 60-turn confirm",
+      "track": "foundation",
+      "wave": 0,
+      "intervention": "60-turn AB/BA confirmation comparing locked candidate against frozen S0 across 30 clusters",
+      "control": "S0",
+      "dependencies": [
+        {
+          "parent": "07-pilot",
+          "kind": "requires_win",
+          "capability": "locked_speculative_arm"
+        }
+      ],
+      "runner": {
+        "subcommand": "confirm",
+        "study_id": "07",
+        "package": "cogitamus/ada/replay"
+      },
+      "evidence_class": "human_clips",
+      "resource_limits": {
+        "max_attempts": 2,
+        "max_workers": 1,
+        "timeout_seconds": 900,
+        "requires_inference_slot": true
+      },
+      "fari_gate": "turn/policy.fari",
+      "fallback": {
+        "id": "07-offline",
+        "description": "Explicit offline substitute contract enabling offline track experiments while human confirmation is pending"
+      },
+      "rollback": {
+        "switch": "SpeculationEnabled=false",
+        "command": "GOWORK=off go run -mod=readonly ./cogitamus/ada/cmd/trial confirm --control S0 --candidate S0"
+      },
+      "report_schema": "ada-experiment-artifact/v1"
+    },
+    {
+      "id": "A1",
+      "name": "Quiet speech",
+      "track": "A",
+      "wave": 1,
+      "intervention": "Two-threshold quiet speech detector using recent signal and noise estimates",
+      "control": "frozen_rms_detector",
+      "dependencies": [
+        {
+          "parent": "07",
+          "kind": "interface_only",
+          "capability": "ada07_capture_and_turn_contract",
+          "offline_substitute": "07-offline",
+          "fallback_ref": "07-offline"
+        }
+      ],
+      "runner": {
+        "subcommand": "study",
+        "study_id": "A1",
+        "package": "cogitamus/ada/listen"
+      },
+      "evidence_class": "offline_deterministic",
+      "resource_limits": {
+        "max_attempts": 2,
+        "max_workers": 1,
+        "timeout_seconds": 300,
+        "requires_inference_slot": false
+      },
+      "fari_gate": "listen/policy.fari",
+      "fallback": {
+        "id": "listen.FallbackDetector",
+        "description": "Use original frozen RMS detector and retain labeled failure set"
+      },
+      "rollback": {
+        "switch": "listen.FallbackDetector(cfg)",
+        "command": "Select listen.FallbackDetector(cfg) to restore frozen RMS detection"
+      },
+      "report_schema": "ada-experiment-artifact/v1"
+    },
+    {
+      "id": "A2",
+      "name": "Pause intent",
+      "track": "A",
+      "wave": 2,
+      "intervention": "Frozen acoustic-plus-prefix continuation predictor at 200/300/400 ms",
+      "control": "elapsed_silence_only",
+      "dependencies": [
+        {
+          "parent": "A1",
+          "kind": "interface_only",
+          "capability": "quiet_speech_detector_interface",
+          "fallback_ref": "listen.FallbackDetector"
+        }
+      ],
+      "runner": {
+        "subcommand": "study",
+        "study_id": "A2",
+        "package": "cogitamus/ada/listen"
+      },
+      "evidence_class": "offline_deterministic",
+      "resource_limits": {
+        "max_attempts": 2,
+        "max_workers": 1,
+        "timeout_seconds": 300,
+        "requires_inference_slot": false
+      },
+      "fari_gate": "listen/policy.fari",
+      "fallback": {
+        "id": "listen.NewFixedTriggerFallback(400)",
+        "description": "Use best fixed 400 ms preview trigger with original endpoint"
+      },
+      "rollback": {
+        "switch": "listen.NewFixedTriggerFallback(400)",
+        "command": "Switch pause predictor to listen.NewFixedTriggerFallback(400)"
+      },
+      "report_schema": "ada-experiment-artifact/v1"
+    },
+    {
+      "id": "A3",
+      "name": "Adaptive endpoint",
+      "track": "A",
+      "wave": 3,
+      "intervention": "Confidence-gated earlier turn release at 320/400/480 ms vs fixed 560 ms gate",
+      "control": "A3_FIXED_560",
+      "dependencies": [
+        {
+          "parent": "A2",
+          "kind": "requires_win",
+          "capability": "confident_continuation_predictor"
+        },
+        {
+          "parent": "E2",
+          "kind": "interface_only",
+          "capability": "incremental_audio_transport",
+          "fallback_ref": "runtime.FullWAVFallback"
+        }
+      ],
+      "runner": {
+        "subcommand": "study",
+        "study_id": "A3",
+        "package": "cogitamus/ada/listen/a3"
+      },
+      "evidence_class": "live_inference",
+      "resource_limits": {
+        "max_attempts": 2,
+        "max_workers": 1,
+        "timeout_seconds": 300,
+        "requires_inference_slot": true
+      },
+      "fari_gate": "listen/a3/policy.fari",
+      "fallback": {
+        "id": "a3.Fixed560Fallback",
+        "description": "Reinstate 560 ms fixed endpoint and retain preview-only decisions"
+      },
+      "rollback": {
+        "switch": "a3.Fixed560Fallback()",
+        "command": "Reinstate a3.Fixed560Fallback() (560 ms fixed endpoint)"
+      },
+      "report_schema": "ada-experiment-artifact/v1"
+    },
+    {
+      "id": "A4",
+      "name": "Barge-in",
+      "track": "A",
+      "wave": 4,
+      "intervention": "Speech-confirmed duck-then-stop barge-in policy with echo resistance",
+      "control": "manual_interrupt",
+      "dependencies": [
+        {
+          "parent": "A3",
+          "kind": "interface_only",
+          "capability": "turn_endpoint_contract",
+          "fallback_ref": "a3.Fixed560Fallback"
+        },
+        {
+          "parent": "D3",
+          "kind": "interface_only",
+          "capability": "silent_buffer_playback_fence",
+          "fallback_ref": "d3.DisabledFallback"
+        }
+      ],
+      "runner": {
+        "subcommand": "study",
+        "study_id": "A4",
+        "package": "cogitamus/ada/listen/a4"
+      },
+      "evidence_class": "hardware_device",
+      "resource_limits": {
+        "max_attempts": 2,
+        "max_workers": 1,
+        "timeout_seconds": 300,
+        "requires_inference_slot": false
+      },
+      "fari_gate": "listen/a4/policy.fari",
+      "fallback": {
+        "id": "a4.ManualInterruptFallback",
+        "description": "Return to explicit manual interrupt and stop tracks when loop ends"
+      },
+      "rollback": {
+        "switch": "a4.ManualInterruptFallback",
+        "command": "Select a4.ManualInterruptFallback to disable full-duplex barge-in"
+      },
+      "report_schema": "ada-experiment-artifact/v1",
+      "terminal": true
+    },
+    {
+      "id": "B1",
+      "name": "First clause",
+      "track": "B",
+      "wave": 1,
+      "intervention": "Syntactic boundary clause splitter preserving decimals, names, negations, and quotes",
+      "control": "legacy_7word_cap",
+      "dependencies": [
+        {
+          "parent": "07",
+          "kind": "interface_only",
+          "capability": "ada07_capture_and_turn_contract",
+          "offline_substitute": "07-offline",
+          "fallback_ref": "07-offline"
+        }
+      ],
+      "runner": {
+        "subcommand": "study",
+        "study_id": "B1",
+        "package": "cogitamus/ada/plan"
+      },
+      "evidence_class": "blind_panel",
+      "resource_limits": {
+        "max_attempts": 2,
+        "max_workers": 1,
+        "timeout_seconds": 300,
+        "requires_inference_slot": false
+      },
+      "fari_gate": "plan/policy.fari",
+      "fallback": {
+        "id": "plan.NewClausesLegacy",
+        "description": "Use existing seven-word first-clause cap and retain annotations"
+      },
+      "rollback": {
+        "switch": "plan.NewClausesLegacy()",
+        "command": "Revert clause splitter to plan.NewClausesLegacy()"
+      },
+      "report_schema": "ada-experiment-artifact/v1"
+    },
+    {
+      "id": "B2",
+      "name": "Revision DAG",
+      "track": "B",
+      "wave": 2,
+      "intervention": "Dependency-tracked nonverbal plan DAG invalidating only affected descendants on revision",
+      "control": "full_draft_discard",
+      "dependencies": [
+        {
+          "parent": "B1",
+          "kind": "interface_only",
+          "capability": "clause_splitter_interface",
+          "fallback_ref": "plan.NewClausesLegacy"
+        }
+      ],
+      "runner": {
+        "subcommand": "study",
+        "study_id": "B2",
+        "package": "cogitamus/ada/plan"
+      },
+      "evidence_class": "offline_deterministic",
+      "resource_limits": {
+        "max_attempts": 2,
+        "max_workers": 1,
+        "timeout_seconds": 300,
+        "requires_inference_slot": false
+      },
+      "fari_gate": "plan/policy.fari",
+      "fallback": {
+        "id": "plan.NewPlanDAG(false)",
+        "description": "Discard whole draft on every revision as in Ada 07"
+      },
+      "rollback": {
+        "switch": "plan.NewPlanDAG(false)",
+        "command": "Configure plan.NewPlanDAG(false) to fall back to full draft discard"
+      },
+      "report_schema": "ada-experiment-artifact/v1"
+    },
+    {
+      "id": "B3",
+      "name": "Two hypotheses",
+      "track": "B",
+      "wave": 3,
+      "intervention": "Bounded dual nonverbal sketches (stop vs continue) on single LLM slot",
+      "control": "single_draft",
+      "dependencies": [
+        {
+          "parent": "B2",
+          "kind": "interface_only",
+          "capability": "revision_dag_interface",
+          "fallback_ref": "plan.NewPlanDAG(false)"
+        },
+        {
+          "parent": "A2",
+          "kind": "interface_only",
+          "capability": "pause_confidence_trace",
+          "fallback_ref": "listen.NewFixedTriggerFallback(400)"
+        }
+      ],
+      "runner": {
+        "subcommand": "study",
+        "study_id": "B3",
+        "package": "cogitamus/ada/plan/b3"
+      },
+      "evidence_class": "offline_deterministic",
+      "resource_limits": {
+        "max_attempts": 2,
+        "max_workers": 1,
+        "timeout_seconds": 300,
+        "requires_inference_slot": false
+      },
+      "fari_gate": "plan/b3/policy.fari",
+      "fallback": {
+        "id": "b3.SingleJobFallback",
+        "description": "Keep single job or defer when uncertain"
+      },
+      "rollback": {
+        "switch": "b3.SingleJobFallback()",
+        "command": "Select b3.SingleJobFallback() to disable dual-hypothesis sketching"
+      },
+      "report_schema": "ada-experiment-artifact/v1"
+    },
+    {
+      "id": "B4",
+      "name": "Spoken repair",
+      "track": "B",
+      "wave": 4,
+      "intervention": "Audible-prefix ledger repairing spoken answer mid-flight after correction",
+      "control": "hard_stop_restart",
+      "dependencies": [
+        {
+          "parent": "B3",
+          "kind": "interface_only",
+          "capability": "bounded_plan_sketch_interface",
+          "fallback_ref": "b3.SingleJobFallback"
+        },
+        {
+          "parent": "A3",
+          "kind": "interface_only",
+          "capability": "turn_endpoint_contract",
+          "fallback_ref": "a3.Fixed560Fallback"
+        }
+      ],
+      "runner": {
+        "subcommand": "study",
+        "study_id": "B4",
+        "package": "cogitamus/ada/plan/b4"
+      },
+      "evidence_class": "blind_panel",
+      "resource_limits": {
+        "max_attempts": 2,
+        "max_workers": 1,
+        "timeout_seconds": 300,
+        "requires_inference_slot": false
+      },
+      "fari_gate": "plan/b4/policy.fari",
+      "fallback": {
+        "id": "b4.HardStopRestartFallback",
+        "description": "Use explicit hard stop and restart with a fresh final answer"
+      },
+      "rollback": {
+        "switch": "b4.HardStopRestartFallback()",
+        "command": "Select b4.HardStopRestartFallback() to disable mid-flight spoken repair"
+      },
+      "report_schema": "ada-experiment-artifact/v1",
+      "terminal": true
+    },
+    {
+      "id": "C1",
+      "name": "Question intent",
+      "track": "C",
+      "wave": 1,
+      "intervention": "Session-local paraphrase and topic/slot question intent matcher with conservative abstention",
+      "control": "f1_exact_guard",
+      "dependencies": [
+        {
+          "parent": "07",
+          "kind": "interface_only",
+          "capability": "ada07_capture_and_turn_contract",
+          "offline_substitute": "07-offline",
+          "fallback_ref": "07-offline"
+        }
+      ],
+      "runner": {
+        "subcommand": "study",
+        "study_id": "C1",
+        "package": "cogitamus/ada/memory"
+      },
+      "evidence_class": "offline_deterministic",
+      "resource_limits": {
+        "max_attempts": 2,
+        "max_workers": 1,
+        "timeout_seconds": 300,
+        "requires_inference_slot": false
+      },
+      "fari_gate": "memory/policy.fari",
+      "fallback": {
+        "id": "memory.FallbackMatcherConfig",
+        "description": "Restrict suppression to deterministic F1 exact opener guard"
+      },
+      "rollback": {
+        "switch": "memory.FallbackMatcherConfig()",
+        "command": "Revert question intent matcher to memory.FallbackMatcherConfig()"
+      },
+      "report_schema": "ada-experiment-artifact/v1"
+    },
+    {
+      "id": "C2",
+      "name": "Fact revisions",
+      "track": "C",
+      "wave": 2,
+      "intervention": "Bounded 32-record session fact index tracking acknowledged corrections and supersession pointers",
+      "control": "last_5_exchanges",
+      "dependencies": [
+        {
+          "parent": "C1",
+          "kind": "interface_only",
+          "capability": "question_intent_matcher",
+          "fallback_ref": "memory.FallbackMatcherConfig"
+        }
+      ],
+      "runner": {
+        "subcommand": "study",
+        "study_id": "C2",
+        "package": "cogitamus/ada/memory"
+      },
+      "evidence_class": "offline_deterministic",
+      "resource_limits": {
+        "max_attempts": 2,
+        "max_workers": 1,
+        "timeout_seconds": 300,
+        "requires_inference_slot": false
+      },
+      "fari_gate": "memory/policy.fari",
+      "fallback": {
+        "id": "c2.Last5TurnsFallback",
+        "description": "Remove fact index and retain F1 opener latch and 5-turn acknowledged history"
+      },
+      "rollback": {
+        "switch": "c2.Last5TurnsFallback",
+        "command": "Disable fact index while preserving F1 latch and 5-turn acknowledged history"
+      },
+      "report_schema": "ada-experiment-artifact/v1"
+    },
+    {
+      "id": "C3",
+      "name": "Context budget",
+      "track": "C",
+      "wave": 3,
+      "intervention": "Deterministic recency-plus-relevance context selector at frozen 256-token budget",
+      "control": "last_5_turns",
+      "dependencies": [
+        {
+          "parent": "C2",
+          "kind": "interface_only",
+          "capability": "fact_revision_index",
+          "fallback_ref": "c2.Last5TurnsFallback"
+        },
+        {
+          "parent": "B2",
+          "kind": "interface_only",
+          "capability": "constraint_dag_interface",
+          "fallback_ref": "plan.NewPlanDAG(false)"
+        }
+      ],
+      "runner": {
+        "subcommand": "study",
+        "study_id": "C3",
+        "package": "cogitamus/ada/memory/c3"
+      },
+      "evidence_class": "offline_deterministic",
+      "resource_limits": {
+        "max_attempts": 2,
+        "max_workers": 1,
+        "timeout_seconds": 300,
+        "requires_inference_slot": false
+      },
+      "fari_gate": "memory/c3/policy.fari",
+      "fallback": {
+        "id": "c3.Last5TurnsFallback",
+        "description": "Revert to five-turn context window with question guard"
+      },
+      "rollback": {
+        "switch": "c3.Last5TurnsFallback()",
+        "command": "Select c3.Last5TurnsFallback() to restore 5-turn context window"
+      },
+      "report_schema": "ada-experiment-artifact/v1"
+    },
+    {
+      "id": "C4",
+      "name": "Living glyphs",
+      "track": "C",
+      "wave": 4,
+      "intervention": "Epoch-scoped glyph_lru_256 side-channel vocabulary with literal escape fallback",
+      "control": "literal_encoding",
+      "dependencies": [
+        {
+          "parent": "C3",
+          "kind": "interface_only",
+          "capability": "context_budget_selector",
+          "fallback_ref": "c3.Last5TurnsFallback"
+        },
+        {
+          "parent": "D3",
+          "kind": "interface_only",
+          "capability": "silent_buffer_epoch_isolation",
+          "fallback_ref": "d3.DisabledFallback"
+        }
+      ],
+      "runner": {
+        "subcommand": "study",
+        "study_id": "C4",
+        "package": "cogitamus/ada/memory/c4"
+      },
+      "evidence_class": "offline_deterministic",
+      "resource_limits": {
+        "max_attempts": 2,
+        "max_workers": 1,
+        "timeout_seconds": 300,
+        "requires_inference_slot": false
+      },
+      "fari_gate": "memory/c4/policy.fari",
+      "fallback": {
+        "id": "c4.NewLiteralFallbackEncoder",
+        "description": "Use original literal payloads and clear per-session dictionary"
+      },
+      "rollback": {
+        "switch": "c4.NewLiteralFallbackEncoder",
+        "command": "Switch to c4.NewLiteralFallbackEncoder and clear per-session glyph table"
+      },
+      "report_schema": "ada-experiment-artifact/v1",
+      "terminal": true
+    },
+    {
+      "id": "D1",
+      "name": "Prosody continuity",
+      "track": "D",
+      "wave": 1,
+      "intervention": "One-clause lookahead prosody continuity preserving all 64 voice specialists",
+      "control": "persistent",
+      "dependencies": [
+        {
+          "parent": "07",
+          "kind": "interface_only",
+          "capability": "ada07_capture_and_turn_contract",
+          "offline_substitute": "07-offline",
+          "fallback_ref": "07-offline"
+        }
+      ],
+      "runner": {
+        "subcommand": "study",
+        "study_id": "D1",
+        "package": "cogitamus/ada/voice"
+      },
+      "evidence_class": "blind_panel",
+      "resource_limits": {
+        "max_attempts": 2,
+        "max_workers": 1,
+        "timeout_seconds": 300,
+        "requires_inference_slot": false
+      },
+      "fari_gate": "voice/policy.fari",
+      "fallback": {
+        "id": "voice.ModePersistent",
+        "description": "Restore existing persistent clause state propagation"
+      },
+      "rollback": {
+        "switch": "voice.ModePersistent",
+        "command": "Select voice.ModePersistent to restore baseline prosody state propagation"
+      },
+      "report_schema": "ada-experiment-artifact/v1"
+    },
+    {
+      "id": "D2",
+      "name": "Fari precision",
+      "track": "D",
+      "wave": 2,
+      "intervention": "Mixed-width per-phone wire quantization vs frozen fari/wire/million.Word baseline",
+      "control": "million_word_baseline",
+      "dependencies": [
+        {
+          "parent": "D1",
+          "kind": "requires_win",
+          "capability": "prosody_continuity_validated_joins"
+        }
+      ],
+      "runner": {
+        "subcommand": "study",
+        "study_id": "D2",
+        "package": "cogitamus/ada/voice"
+      },
+      "evidence_class": "blind_panel",
+      "resource_limits": {
+        "max_attempts": 2,
+        "max_workers": 1,
+        "timeout_seconds": 300,
+        "requires_inference_slot": false
+      },
+      "fari_gate": "voice/policy.fari",
+      "fallback": {
+        "id": "voice.MillionWordFallback",
+        "description": "Retain versioned fari/wire/million.Word path for all eight controls"
+      },
+      "rollback": {
+        "switch": "voice.MillionWordFallback()",
+        "command": "Select voice.MillionWordFallback() to restore 8x million.Word encoding"
+      },
+      "report_schema": "ada-experiment-artifact/v1"
+    },
+    {
+      "id": "D3",
+      "name": "Silent first buffer",
+      "track": "D",
+      "wave": 3,
+      "intervention": "Isolated speculative voice synthesis to bounded 2s RAM buffer with exact promotion gate",
+      "control": "final_only_render",
+      "dependencies": [
+        {
+          "parent": "D2",
+          "kind": "interface_only",
+          "capability": "voice_wire_precision_contract",
+          "fallback_ref": "voice.MillionWordFallback"
+        },
+        {
+          "parent": "B2",
+          "kind": "interface_only",
+          "capability": "revision_dag_interface",
+          "fallback_ref": "plan.NewPlanDAG(false)"
+        }
+      ],
+      "runner": {
+        "subcommand": "study",
+        "study_id": "D3",
+        "package": "cogitamus/ada/voice/d3"
+      },
+      "evidence_class": "offline_deterministic",
+      "resource_limits": {
+        "max_attempts": 2,
+        "max_workers": 1,
+        "timeout_seconds": 300,
+        "requires_inference_slot": false
+      },
+      "fari_gate": "voice/d3/policy.fari",
+      "fallback": {
+        "id": "d3.DisabledFallback",
+        "description": "Disable tentative clause transport and synthesize only final clauses"
+      },
+      "rollback": {
+        "switch": "d3.DisabledFallback()",
+        "command": "Select d3.DisabledFallback() to disable speculative silent first buffer"
+      },
+      "report_schema": "ada-experiment-artifact/v1"
+    },
+    {
+      "id": "D4",
+      "name": "Expressive delivery",
+      "track": "D",
+      "wave": 4,
+      "intervention": "Bounded dialogue-act pace, pitch, emphasis, and pause controls with unknown-style fallback",
+      "control": "neutral_delivery",
+      "dependencies": [
+        {
+          "parent": "D3",
+          "kind": "interface_only",
+          "capability": "silent_buffer_render_interface",
+          "fallback_ref": "d3.DisabledFallback"
+        },
+        {
+          "parent": "C3",
+          "kind": "interface_only",
+          "capability": "context_budget_selector",
+          "fallback_ref": "c3.Last5TurnsFallback"
+        }
+      ],
+      "runner": {
+        "subcommand": "study",
+        "study_id": "D4",
+        "package": "cogitamus/ada/voice/d4"
+      },
+      "evidence_class": "blind_panel",
+      "resource_limits": {
+        "max_attempts": 2,
+        "max_workers": 1,
+        "timeout_seconds": 300,
+        "requires_inference_slot": false
+      },
+      "fari_gate": "voice/d4/policy.fari",
+      "fallback": {
+        "id": "d4.StyleNeutral",
+        "description": "Return to neutral controls while keeping phrase continuity"
+      },
+      "rollback": {
+        "switch": "d4.StyleNeutral",
+        "command": "Set delivery style to d4.StyleNeutral"
+      },
+      "report_schema": "ada-experiment-artifact/v1",
+      "terminal": true
+    },
+    {
+      "id": "E1",
+      "name": "Cancellation cost",
+      "track": "E",
+      "wave": 1,
+      "intervention": "Bounded admission and final-priority reclamation on shared ASR and single LLM slot",
+      "control": "immediate_dispatch",
+      "dependencies": [
+        {
+          "parent": "07",
+          "kind": "interface_only",
+          "capability": "ada07_capture_and_turn_contract",
+          "offline_substitute": "07-offline",
+          "fallback_ref": "07-offline"
+        }
+      ],
+      "runner": {
+        "subcommand": "study",
+        "study_id": "E1",
+        "package": "cogitamus/ada/runtime"
+      },
+      "evidence_class": "live_inference",
+      "resource_limits": {
+        "max_attempts": 2,
+        "max_workers": 1,
+        "timeout_seconds": 300,
+        "requires_inference_slot": true
+      },
+      "fari_gate": "runtime/policy.fari",
+      "fallback": {
+        "id": "e1.SkipPreviewOnContention",
+        "description": "Skip preview whenever a real turn is waiting or capacity is uncertain"
+      },
+      "rollback": {
+        "switch": "SkipPreviewWhenFinalWaits=true",
+        "command": "Enable SkipPreviewWhenFinalWaits=true to skip speculative preview whenever a final turn is queued"
+      },
+      "report_schema": "ada-experiment-artifact/v1"
+    },
+    {
+      "id": "E2",
+      "name": "Audio transport",
+      "track": "E",
+      "wave": 2,
+      "intervention": "Verified prefix plus corrected tail packet transport with exact canonical WAV fallback",
+      "control": "full_wav_reupload",
+      "dependencies": [
+        {
+          "parent": "E1",
+          "kind": "interface_only",
+          "capability": "slot_admission_and_reclamation",
+          "fallback_ref": "e1.SkipPreviewOnContention"
+        }
+      ],
+      "runner": {
+        "subcommand": "study",
+        "study_id": "E2",
+        "package": "cogitamus/ada/runtime"
+      },
+      "evidence_class": "offline_deterministic",
+      "resource_limits": {
+        "max_attempts": 2,
+        "max_workers": 1,
+        "timeout_seconds": 300,
+        "requires_inference_slot": false
+      },
+      "fari_gate": "runtime/policy.fari",
+      "fallback": {
+        "id": "runtime.FullWAVFallback",
+        "description": "Keep full final WAV validation and reupload"
+      },
+      "rollback": {
+        "switch": "runtime.FullWAVFallback()",
+        "command": "Select runtime.FullWAVFallback() to restore full final WAV uploads"
+      },
+      "report_schema": "ada-experiment-artifact/v1"
+    },
+    {
+      "id": "E3",
+      "name": "Browser scheduling",
+      "track": "E",
+      "wave": 3,
+      "intervention": "Bounded queues, capture priority, and cancellable planning under browser load",
+      "control": "existing_worker_scheduler",
+      "dependencies": [
+        {
+          "parent": "E2",
+          "kind": "interface_only",
+          "capability": "audio_transport_contract",
+          "fallback_ref": "runtime.FullWAVFallback"
+        },
+        {
+          "parent": "D2",
+          "kind": "interface_only",
+          "capability": "voice_wire_precision_contract",
+          "fallback_ref": "voice.MillionWordFallback"
+        }
+      ],
+      "runner": {
+        "subcommand": "study",
+        "study_id": "E3",
+        "package": "cogitamus/ada/runtime/e3"
+      },
+      "evidence_class": "hardware_device",
+      "resource_limits": {
+        "max_attempts": 2,
+        "max_workers": 1,
+        "timeout_seconds": 300,
+        "requires_inference_slot": false
+      },
+      "fari_gate": "runtime/e3/policy.fari",
+      "fallback": {
+        "id": "e3.FallbackCappedScheduler",
+        "description": "Use existing worker, cap work, and disable eager generation under load"
+      },
+      "rollback": {
+        "switch": "e3.FallbackCappedScheduler",
+        "command": "Select e3.FallbackCappedScheduler to disable eager background planning under load"
+      },
+      "report_schema": "ada-experiment-artifact/v1"
+    },
+    {
+      "id": "E4",
+      "name": "Adaptive policy",
+      "track": "E",
+      "wave": 4,
+      "intervention": "Bounded online Cogitamus controller selecting defer, ASR-only, plan, or silent render across changing load",
+      "control": "frozen_development_policy",
+      "dependencies": [
+        {
+          "parent": "E3",
+          "kind": "interface_only",
+          "capability": "bounded_browser_scheduler",
+          "fallback_ref": "e3.FallbackCappedScheduler"
+        },
+        {
+          "parent": "A3",
+          "kind": "interface_only",
+          "capability": "turn_endpoint_contract",
+          "fallback_ref": "a3.Fixed560Fallback"
+        },
+        {
+          "parent": "B3",
+          "kind": "interface_only",
+          "capability": "bounded_plan_sketch_interface",
+          "fallback_ref": "b3.SingleJobFallback"
+        },
+        {
+          "parent": "C3",
+          "kind": "interface_only",
+          "capability": "context_budget_selector",
+          "fallback_ref": "c3.Last5TurnsFallback"
+        },
+        {
+          "parent": "D3",
+          "kind": "interface_only",
+          "capability": "silent_buffer_render_interface",
+          "fallback_ref": "d3.DisabledFallback"
+        }
+      ],
+      "runner": {
+        "subcommand": "study",
+        "study_id": "E4",
+        "package": "cogitamus/ada/runtime/e4"
+      },
+      "evidence_class": "live_inference",
+      "resource_limits": {
+        "max_attempts": 2,
+        "max_workers": 1,
+        "timeout_seconds": 600,
+        "requires_inference_slot": true
+      },
+      "fari_gate": "runtime/e4/policy.fari",
+      "fallback": {
+        "id": "e4.DisabledLearningFallback",
+        "description": "Disable online adaptive learning and restore frozen policy or S0"
+      },
+      "rollback": {
+        "switch": "SetLearningEnabled(false)",
+        "command": "Call SetLearningEnabled(false) to restore frozen plan policy or S0"
+      },
+      "report_schema": "ada-experiment-artifact/v1",
+      "terminal": true
+    }
+  ]
+}

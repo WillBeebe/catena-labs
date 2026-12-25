@@ -430,7 +430,7 @@ func ShouldBlockMatch(enabled, eligible bool, res MatchResult) bool {
 	isControl := res.Class == ClassControlAllow || res.Class == ClassNone
 	matchedOpener := res.Class == ClassBlockOpener
 	isAmbiguous := res.Class == ClassAmbiguous
-	ok, err := f1policy.ShouldBlockOpener(enabled, eligible, isControl, matchedOpener, isAmbiguous)
+	ok, err := f1policy.TryShouldBlockOpener(enabled, eligible, isControl, matchedOpener, isAmbiguous)
 	return err == nil && ok
 }
 

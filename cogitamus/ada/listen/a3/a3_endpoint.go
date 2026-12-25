@@ -180,7 +180,7 @@ func DefaultEndpointController(pred listen.PausePredictor, enabled bool) Endpoin
 }
 
 // NewShadowEndpointController constructs a shadow-mode EndpointController whose
-// live ReleaseGateMS is always locked to 560 ms by the Fari 4 policy while
+// live ReleaseGateMS is always locked to 560 ms by the Fari 5 policy while
 // ShadowGateMS records the counterfactual adaptive gate (320/400/480/560/900).
 func NewShadowEndpointController(pred listen.PausePredictor, enabled bool) EndpointController {
 	return &adaptiveEndpointController{
@@ -831,7 +831,7 @@ func RunA3(seed int64, codeRev string) (A3Result, replay.ExperimentArtifact, err
 				"Exploratory p95 on N=100 shadow turns is not a population tail guarantee",
 			},
 			NextEligibleIDs:     nextEligible,
-			ReproductionCommand: "GOTMPDIR=/tmp/gotmp go test -race -mod=readonly -count=1 -v ./lab/ada/listen/a3/... -run TestRunA3",
+			ReproductionCommand: "GOTMPDIR=/tmp/gotmp go test -race -mod=readonly -count=1 -v ./cogitamus/ada/listen/a3/... -run TestRunA3",
 			RollbackCommand:     "use a3.Fixed560Fallback() (or DefaultEndpointController(pred, false)) to reinstate 560 ms and retain preview-only decisions",
 		},
 	}

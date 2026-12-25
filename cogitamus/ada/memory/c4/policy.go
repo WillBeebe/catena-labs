@@ -1,4 +1,4 @@
-// Package c4 implements Track C Wave 4 from lab/ada/SWARM.md:
+// Package c4 implements Track C Wave 4 from cogitamus/ada/SWARM.md:
 //   - C4 · Grow a temporary vocabulary (Living glyphs): session-scoped Fari
 //     side-channel temporary dictionary with repeat-based admission, bounded
 //     fixed and LRU-reallocated caps (256, 4096, 200000), explicit literal
@@ -8,10 +8,12 @@
 package c4
 
 import (
+	"fmt"
+
 	"github.com/WillBeebe/catena-labs/cogitamus/ada/memory/c4/internal/c4policy"
 )
 
-//go:generate sh -c "mkdir -p internal/c4policy && faric go -package c4policy policy.fari > internal/c4policy/policy_gen.go"
+//go:generate sh -c "mkdir -p internal/c4policy && GOWORK=off go run -mod=readonly github.com/WillBeebe/fari/wire/cmd/faric app -experimental-app -profile go -target go_lib -package c4policy -o - policy.fari > internal/c4policy/policy_gen.go"
 
 const (
 	// MaxPolicyRepeatCount is the upper bound of RepeatCount in policy.fari.
@@ -41,10 +43,10 @@ const (
 
 // PolicySHA256 returns the exact SHA-256 digest embedded by faric from policy.fari.
 func PolicySHA256() string {
-	return c4policy.SourceSHA256
+	return c4policy.FariSourceDigest
 }
 
-// AdmitGlyphInput bundles the 7 inputs evaluated by can_admit_glyph in Fari 4
+// AdmitGlyphInput bundles the 7 inputs evaluated by can_admit_glyph in Fari 5
 // and its pure-Go reference mirror.
 type AdmitGlyphInput struct {
 	Enabled          bool
@@ -56,9 +58,9 @@ type AdmitGlyphInput struct {
 	IsQwenPrompt     bool
 }
 
-// CanAdmitGlyph evaluates the compiled Fari 4 refrain can_admit_glyph.
+// CanAdmitGlyph evaluates the compiled Fari 5 pure fn can_admit_glyph.
 func CanAdmitGlyph(in AdmitGlyphInput) (bool, error) {
-	return c4policy.CanAdmitGlyph(
+	res, err := c4policy.TryCanAdmitGlyph(
 		in.Enabled,
 		in.RepeatCount,
 		in.MinRepeats,
@@ -67,6 +69,13 @@ func CanAdmitGlyph(in AdmitGlyphInput) (bool, error) {
 		in.ApprovedCategory,
 		in.IsQwenPrompt,
 	)
+	if err != nil {
+		return false, err
+	}
+	if !res.Ok {
+		return false, fmt.Errorf("c4policy can_admit_glyph: %s", res.Err.Tag)
+	}
+	return res.Val, nil
 }
 
 // CanAdmitGlyphGo is the pure-Go reference mirror of can_admit_glyph.
@@ -90,9 +99,9 @@ type ResolveGlyphInput struct {
 	GlyphKnown  bool
 }
 
-// CanResolveGlyph evaluates the compiled Fari 4 refrain can_resolve_glyph.
+// CanResolveGlyph evaluates the compiled Fari 5 pure fn can_resolve_glyph.
 func CanResolveGlyph(in ResolveGlyphInput) (bool, error) {
-	return c4policy.CanResolveGlyph(in.SameSession, in.EpochMatch, in.GlyphKnown)
+	return c4policy.TryCanResolveGlyph(in.SameSession, in.EpochMatch, in.GlyphKnown)
 }
 
 // CanResolveGlyphGo is the pure-Go reference mirror of can_resolve_glyph.
@@ -109,15 +118,19 @@ type LiteralEscapeInput struct {
 	EpochMatch   bool
 }
 
-// MustEmitLiteral evaluates the compiled Fari 4 refrain must_emit_literal.
+// MustEmitLiteral evaluates the compiled Fari 5 pure fn must_emit_literal.
 func MustEmitLiteral(in LiteralEscapeInput) (bool, error) {
-	return c4policy.MustEmitLiteral(
+	mustLit, err := c4policy.TryMustEmitLiteral(
 		in.Enabled,
 		in.IsQwenPrompt,
 		in.GlyphKnown,
 		in.SameSession,
 		in.EpochMatch,
 	)
+	if err != nil {
+		return true, err
+	}
+	return mustLit, nil
 }
 
 // MustEmitLiteralGo is the pure-Go reference mirror of must_emit_literal.
@@ -133,9 +146,16 @@ type EvictLRUInput struct {
 	Cap          uint64
 }
 
-// CanEvictLRU evaluates the compiled Fari 4 refrain can_evict_lru.
+// CanEvictLRU evaluates the compiled Fari 5 pure fn can_evict_lru.
 func CanEvictLRU(in EvictLRUInput) (bool, error) {
-	return c4policy.CanEvictLru(in.Enabled, in.AllowRealloc, in.Entries, in.Cap)
+	res, err := c4policy.TryCanEvictLru(in.Enabled, in.AllowRealloc, in.Entries, in.Cap)
+	if err != nil {
+		return false, err
+	}
+	if !res.Ok {
+		return false, fmt.Errorf("c4policy can_evict_lru: %s", res.Err.Tag)
+	}
+	return res.Val, nil
 }
 
 // CanEvictLRUGo is the pure-Go reference mirror of can_evict_lru.
@@ -155,9 +175,9 @@ type AdvancementInput struct {
 	NovelExpansionBPS   uint64
 }
 
-// AcceptC4Advancement evaluates the compiled Fari 4 refrain accept_c4_advancement.
+// AcceptC4Advancement evaluates the compiled Fari 5 pure fn accept_c4_advancement.
 func AcceptC4Advancement(in AdvancementInput) (bool, error) {
-	return c4policy.AcceptC4Advancement(
+	res, err := c4policy.TryAcceptC4Advancement(
 		in.SessionsReplayed,
 		in.RoundTripMismatches,
 		in.CrossSessionReuses,
@@ -167,6 +187,13 @@ func AcceptC4Advancement(in AdvancementInput) (bool, error) {
 		in.RepeatedSavingsBPS,
 		in.NovelExpansionBPS,
 	)
+	if err != nil {
+		return false, err
+	}
+	if !res.Ok {
+		return false, fmt.Errorf("c4policy accept_c4_advancement: %s", res.Err.Tag)
+	}
+	return res.Val, nil
 }
 
 // AcceptC4AdvancementGo is the pure-Go reference mirror of accept_c4_advancement.

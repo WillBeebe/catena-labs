@@ -12,7 +12,7 @@ import (
 	"github.com/WillBeebe/catena-labs/cogitamus/ada/listen/internal/listenpolicy"
 )
 
-//go:generate sh -c "faric go -package listenpolicy policy.fari > internal/listenpolicy/policy_gen.go"
+//go:generate sh -c "GOWORK=off go run -mod=readonly github.com/WillBeebe/fari/wire/cmd/faric app -experimental-app -profile go -target go_lib -package listenpolicy -o - policy.fari > internal/listenpolicy/policy_gen.go.tmp && mv internal/listenpolicy/policy_gen.go.tmp internal/listenpolicy/policy_gen.go"
 
 // VoiceState represents the A1 dual-threshold hysteresis detector state.
 type VoiceState string
@@ -47,31 +47,31 @@ const (
 
 // PolicySourceSHA256 returns the exact SHA-256 digest of the compiled policy.fari source.
 func PolicySourceSHA256() string {
-	return listenpolicy.SourceSHA256
+	return listenpolicy.FariSourceDigest
 }
 
 func toFariVoiceState(s VoiceState) (listenpolicy.VoiceState, bool) {
 	switch s {
 	case VoiceStateSilence:
-		return listenpolicy.VoiceStateSilence, true
+		return listenpolicy.VoiceState_Silence(), true
 	case VoiceStateOnset:
-		return listenpolicy.VoiceStateOnset, true
+		return listenpolicy.VoiceState_Onset(), true
 	case VoiceStateActive:
-		return listenpolicy.VoiceStateActive, true
+		return listenpolicy.VoiceState_Active(), true
 	case VoiceStateHold:
-		return listenpolicy.VoiceStateHold, true
+		return listenpolicy.VoiceState_Hold(), true
 	default:
-		return 0, false
+		return listenpolicy.VoiceState{}, false
 	}
 }
 
 func fromFariVoiceState(s listenpolicy.VoiceState) VoiceState {
-	switch s {
-	case listenpolicy.VoiceStateOnset:
+	switch s.Tag {
+	case "Onset":
 		return VoiceStateOnset
-	case listenpolicy.VoiceStateActive:
+	case "Active":
 		return VoiceStateActive
-	case listenpolicy.VoiceStateHold:
+	case "Hold":
 		return VoiceStateHold
 	default:
 		return VoiceStateSilence
@@ -79,10 +79,10 @@ func fromFariVoiceState(s listenpolicy.VoiceState) VoiceState {
 }
 
 func fromFariPauseAction(a listenpolicy.PauseAction) PauseAction {
-	switch a {
-	case listenpolicy.PauseActionContinueWait:
+	switch a.Tag {
+	case "ContinueWait":
 		return PauseActionContinueWait
-	case listenpolicy.PauseActionSpeculate:
+	case "Speculate":
 		return PauseActionSpeculate
 	default:
 		return PauseActionAbstain
@@ -110,14 +110,14 @@ func ProbToPPM(p float64) int {
 	return int(math.Round(p * ppmScale))
 }
 
-// EvalFrameState evaluates the Fari 4 frame_state hysteresis transition refrain.
+// EvalFrameState evaluates the Fari 5 frame_state hysteresis transition pure fn.
 // Out-of-range inputs fail closed to VoiceStateSilence.
 func EvalFrameState(prev VoiceState, snrMilli, highThreshMilli, lowThreshMilli, hangFrames, maxHangFrames int) VoiceState {
 	fp, ok := toFariVoiceState(prev)
 	if !ok || snrMilli < 0 || highThreshMilli < 0 || lowThreshMilli < 0 || hangFrames < 0 || maxHangFrames < 0 {
 		return VoiceStateSilence
 	}
-	res, err := listenpolicy.FrameState(
+	res, err := listenpolicy.TryFrameState(
 		fp,
 		clampRange(snrMilli),
 		clampRange(highThreshMilli),
@@ -131,7 +131,7 @@ func EvalFrameState(prev VoiceState, snrMilli, highThreshMilli, lowThreshMilli, 
 	return fromFariVoiceState(res)
 }
 
-// EvalPauseAction evaluates the Fari 4 decide_pause_action refrain.
+// EvalPauseAction evaluates the Fari 5 decide_pause_action pure fn.
 // Disabled or out-of-range inputs fail closed to PauseActionAbstain.
 func EvalPauseAction(enabled bool, probContinuePPM, waitThreshPPM, speculateThreshPPM, confidencePPM, minConfidencePPM, elapsedMS, minElapsedMS int) PauseAction {
 	if probContinuePPM < 0 || probContinuePPM > maxFariRange ||
@@ -143,7 +143,7 @@ func EvalPauseAction(enabled bool, probContinuePPM, waitThreshPPM, speculateThre
 		minElapsedMS < 0 || minElapsedMS > maxFariRange {
 		return PauseActionAbstain
 	}
-	res, err := listenpolicy.DecidePauseAction(
+	res, err := listenpolicy.TryDecidePauseAction(
 		enabled,
 		uint64(probContinuePPM),
 		uint64(waitThreshPPM),

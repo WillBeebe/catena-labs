@@ -1,23 +1,27 @@
-fari 4
+fari 5
+export application listenpolicy
+
+profile name "ada_listen_policy" max_loop_steps 128 max_alloc_bytes 4096 max_call_depth 8
+
 # Ada Track A (A1 Quiet Speech & A2 Pause Continuation) pure decision policy.
 # Audio DSP, noise/signal estimation, online weight updates, and replay stay in Go.
+# Numeric inputs enforce the legacy Fari 4 Range<0,1000000> ceiling fail-closed.
 
-type RatioMilli = Range<0,1000000>
-type Millionths = Range<0,1000000>
-type Frames = Range<0,1000000>
-type Millis = Range<0,1000000>
-
-choice VoiceState
-    Silence
-    Onset
-    Active
-    Hold
+pure fn in_million_range(v: UInt64) -> Bool
+  v <= 1000000u64
 end
 
-choice PauseAction
-    ContinueWait
-    Speculate
-    Abstain
+export choice VoiceState
+  Silence
+  Onset
+  Active
+  Hold
+end
+
+export choice PauseAction
+  ContinueWait
+  Speculate
+  Abstain
 end
 
 # A1: Dual-threshold hysteresis voice state transition.
@@ -28,16 +32,27 @@ end
 #   final consonants (/s/, /t/, /f/), and quiet trailing vowels.
 # - When snr_milli drops below low_thresh_milli during speech, Hold bridges up
 #   to max_hang_frames (e.g. brief stop-consonant closures) before Silence.
-export refrain frame_state(prev_state: VoiceState, snr_milli: RatioMilli, high_thresh_milli: RatioMilli, low_thresh_milli: RatioMilli, hang_frames: Frames, max_hang_frames: Frames) -> VoiceState ! {}
-    return match snr_milli >= high_thresh_milli | snr_milli >= low_thresh_milli | prev_state | hang_frames < max_hang_frames
-        true  | _     | Silence | _     -> Onset
-        true  | _     | _       | _     -> Active
-        false | true  | Silence | _     -> Silence
-        false | true  | _       | _     -> Active
-        false | false | Silence | _     -> Silence
-        false | false | _       | true  -> Hold
-        false | false | _       | false -> Silence
+export pure fn frame_state(prev_state: VoiceState, snr_milli: UInt64, high_thresh_milli: UInt64, low_thresh_milli: UInt64, hang_frames: UInt64, max_hang_frames: UInt64) -> VoiceState
+  if !in_million_range(snr_milli) || !in_million_range(high_thresh_milli) || !in_million_range(low_thresh_milli) || !in_million_range(hang_frames) || !in_million_range(max_hang_frames) then
+    return Silence
+  end
+  let is_silence: Bool = match prev_state
+    Silence -> true
+    _ -> false
+  end
+  if snr_milli >= high_thresh_milli then
+    if is_silence then Onset else Active end
+  else
+    if snr_milli >= low_thresh_milli then
+      if is_silence then Silence else Active end
+    else
+      if is_silence then
+        Silence
+      else
+        if hang_frames < max_hang_frames then Hold else Silence end
+      end
     end
+  end
 end
 
 # A2: Continuation pause decision from calibrated continuation probability in
@@ -48,13 +63,24 @@ end
 # - High continuation probability (>= wait_thresh_ppm) -> ContinueWait.
 # - Low continuation probability (<= speculate_thresh_ppm) -> Speculate.
 # - Intermediate probability inside the uncertainty band -> Abstain.
-export refrain decide_pause_action(enabled: Bool, prob_continue_ppm: Millionths, wait_thresh_ppm: Millionths, speculate_thresh_ppm: Millionths, confidence_ppm: Millionths, min_confidence_ppm: Millionths, elapsed_ms: Millis, min_elapsed_ms: Millis) -> PauseAction ! {}
-    return match enabled | elapsed_ms < min_elapsed_ms | confidence_ppm < min_confidence_ppm | prob_continue_ppm >= wait_thresh_ppm | prob_continue_ppm <= speculate_thresh_ppm
-        false | _     | _     | _     | _     -> Abstain
-        true  | true  | _     | _     | _     -> ContinueWait
-        true  | false | true  | _     | _     -> Abstain
-        true  | false | false | true  | _     -> ContinueWait
-        true  | false | false | false | true  -> Speculate
-        true  | false | false | false | false -> Abstain
-    end
+export pure fn decide_pause_action(enabled: Bool, prob_continue_ppm: UInt64, wait_thresh_ppm: UInt64, speculate_thresh_ppm: UInt64, confidence_ppm: UInt64, min_confidence_ppm: UInt64, elapsed_ms: UInt64, min_elapsed_ms: UInt64) -> PauseAction
+  if !in_million_range(prob_continue_ppm) || !in_million_range(wait_thresh_ppm) || !in_million_range(speculate_thresh_ppm) || !in_million_range(confidence_ppm) || !in_million_range(min_confidence_ppm) || !in_million_range(elapsed_ms) || !in_million_range(min_elapsed_ms) then
+    return Abstain
+  end
+  if !enabled then
+    return Abstain
+  end
+  if elapsed_ms < min_elapsed_ms then
+    return ContinueWait
+  end
+  if confidence_ppm < min_confidence_ppm then
+    return Abstain
+  end
+  if prob_continue_ppm >= wait_thresh_ppm then
+    return ContinueWait
+  end
+  if prob_continue_ppm <= speculate_thresh_ppm then
+    return Speculate
+  end
+  Abstain
 end

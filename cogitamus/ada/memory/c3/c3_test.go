@@ -1,29 +1,185 @@
 package c3
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
+	"math"
+	"math/rand"
 	"os"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/WillBeebe/catena-labs/cogitamus/ada/f1"
 	"github.com/WillBeebe/catena-labs/cogitamus/ada/memory"
+	"github.com/WillBeebe/catena-labs/cogitamus/ada/memory/c3/internal/c3policy"
 	"github.com/WillBeebe/catena-labs/cogitamus/ada/plan"
 	"github.com/WillBeebe/catena-labs/cogitamus/ada/replay"
 )
 
 func TestFariPolicySHA256Pin(t *testing.T) {
+	const (
+		wantCompilerDep     = "github.com/WillBeebe/fari/wire v0.0.0-20261224061007-f0b860dd2fc2"
+		wantCompilerSum     = "github.com/WillBeebe/fari/wire v0.0.0-20261224061007-f0b860dd2fc2 h1:dfYgK0lcXCWEE1xFDVTBuEnBFgxPxYurCzHPJ7iAv84="
+		wantSourceDigest    = "b25c9f6dff99beaab6353512dac42ade2942cb6ebe8e767f97d5f15d5f151202"
+		wantInterfaceDigest = "f9cf5f60e976e61b8f628705ac6a87e1d6a95ca75f18c1bf05b31547e730f3d9"
+		wantPlanDigest      = "2d34c666b97e8185b311d3ee02a9232ae43d35eb49e4fa26272ed1207eaecd07"
+		wantGeneratedSHA256 = "762661ee1f112ed15870c1d8317924eda26bce70c34297e184a551ef8deb17ec"
+	)
+
+	// 1. Pin compiler identity (go.mod version + go.sum hash) without PATH dependency.
+	goModRaw, err := os.ReadFile("../../../../go.mod")
+	if err != nil {
+		t.Fatalf("read pinned ../../../../go.mod: %v", err)
+	}
+	if !strings.Contains(string(goModRaw), wantCompilerDep) {
+		t.Fatalf("../../../../go.mod missing pinned compiler requirement %q", wantCompilerDep)
+	}
+	goSumRaw, err := os.ReadFile("../../../../go.sum")
+	if err != nil {
+		t.Fatalf("read pinned ../../../../go.sum: %v", err)
+	}
+	if !strings.Contains(string(goSumRaw), wantCompilerSum) {
+		t.Fatalf("../../../../go.sum missing pinned compiler checksum %q", wantCompilerSum)
+	}
+
+	// 2. Pin Fari 5 edition header, ABI/module/target/schema/profile metadata, and all 3 compiler digests.
 	raw, err := os.ReadFile("policy.fari")
 	if err != nil {
 		t.Fatalf("read policy.fari: %v", err)
 	}
+	if !strings.HasPrefix(string(raw), "fari 5\n") {
+		t.Fatalf("policy.fari must declare fari 5 edition header")
+	}
+	if c3policy.FariABI != "fari.application/1" ||
+		c3policy.FariEdition != "fari 5" ||
+		c3policy.FariModule != "c3policy" ||
+		c3policy.FariTarget != "go_lib" ||
+		c3policy.FariSchemaVersion != "1" ||
+		c3policy.FariCompilerProfile != "ada_memory_c3_policy" {
+		t.Fatalf("unexpected generated metadata: abi=%q edition=%q mod=%q target=%q schema=%q profile=%q",
+			c3policy.FariABI, c3policy.FariEdition, c3policy.FariModule, c3policy.FariTarget, c3policy.FariSchemaVersion, c3policy.FariCompilerProfile)
+	}
 	sum := sha256.Sum256(raw)
 	got := hex.EncodeToString(sum[:])
 	want := PolicySHA256()
-	if got != want {
-		t.Fatalf("policy.fari SHA-256 mismatch: file=%s generated=%s (re-run go generate ./lab/ada/memory/c3/...)", got, want)
+	if got != want || want != wantSourceDigest {
+		t.Fatalf("policy.fari SHA-256 mismatch: file=%s generated=%s pinned=%s (re-run go generate ./cogitamus/ada/memory/c3/...)", got, want, wantSourceDigest)
+	}
+	if c3policy.FariInterfaceDigest != wantInterfaceDigest {
+		t.Fatalf("FariInterfaceDigest = %s, want pinned %s", c3policy.FariInterfaceDigest, wantInterfaceDigest)
+	}
+	if c3policy.FariPlanDigest != wantPlanDigest {
+		t.Fatalf("FariPlanDigest = %s, want pinned %s", c3policy.FariPlanDigest, wantPlanDigest)
+	}
+
+	// 3. Enforce exact generated-file byte SHA-256 unconditionally (no PATH dependency).
+	checkedIn, err := os.ReadFile("internal/c3policy/policy_gen.go")
+	if err != nil {
+		t.Fatalf("read internal/c3policy/policy_gen.go: %v", err)
+	}
+	genSum := sha256.Sum256(checkedIn)
+	if genHex := hex.EncodeToString(genSum[:]); genHex != wantGeneratedSHA256 {
+		t.Fatalf("internal/c3policy/policy_gen.go SHA-256 = %s, want pinned %s (re-run go generate ./cogitamus/ada/memory/c3/...)", genHex, wantGeneratedSHA256)
+	}
+
+	// 4. Require pinned compiler check + deterministic double-compile via go run (never silently skipped).
+	env := append(os.Environ(), "GOWORK=off")
+	chk := exec.Command("go", "run", "-mod=readonly", "github.com/WillBeebe/fari/wire/cmd/faric", "check", "-experimental-app", "policy.fari")
+	chk.Env = env
+	if out, err := chk.CombinedOutput(); err != nil {
+		t.Fatalf("pinned faric check policy.fari failed: %v\n%s", err, out)
+	}
+	runCompile := func(runNum int) []byte {
+		cmd := exec.Command("go", "run", "-mod=readonly", "github.com/WillBeebe/fari/wire/cmd/faric", "app", "-experimental-app", "-profile", "go", "-target", "go_lib", "-package", "c3policy", "-o", "-", "policy.fari")
+		cmd.Env = env
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("pinned faric deterministic compile #%d failed: %v\nstderr: %s", runNum, err, stderr.String())
+		}
+		return out
+	}
+	gen1 := runCompile(1)
+	gen2 := runCompile(2)
+	if !bytes.Equal(gen1, gen2) {
+		t.Fatalf("pinned faric go_lib compilation is non-deterministic across consecutive runs")
+	}
+	if !bytes.Equal(gen1, checkedIn) {
+		t.Fatalf("internal/c3policy/policy_gen.go drifted from pinned faric output (re-run go generate ./cogitamus/ada/memory/c3/...)")
+	}
+}
+
+func TestPreMigrationFari4ReferenceCorpusParity(t *testing.T) {
+	const (
+		wantCorpusSHA256 = "53dbd7cfefd0a187e26bd90a3d570c4b7c7fb07d4f1948cb05deea5fae2fefec"
+		wantFari4Source  = "8fb08e3947f346f0c6ec75235fe19907ee579168c7399a07c805ee9816c84883"
+		wantFari4Gen     = "3eed24542657d2909b144ec3e19ceb2ca26f70bda29eb26491745bff2f37fd09"
+	)
+	raw, err := os.ReadFile("testdata/fari4_reference_vectors.json")
+	if err != nil {
+		t.Fatalf("read testdata/fari4_reference_vectors.json: %v", err)
+	}
+	sum := sha256.Sum256(raw)
+	if got := hex.EncodeToString(sum[:]); got != wantCorpusSHA256 {
+		t.Fatalf("testdata/fari4_reference_vectors.json SHA-256 = %s, want pinned %s", got, wantCorpusSHA256)
+	}
+	var corpus struct {
+		SchemaVersion     string `json:"schema_version"`
+		Fari4SourceSHA256 string `json:"fari4_source_sha256"`
+		Fari4GenSHA256    string `json:"fari4_generated_sha256"`
+		AdmitContextItem  []struct {
+			SameSession        bool   `json:"same_session"`
+			EpochMatch         bool   `json:"epoch_match"`
+			IsPinnedCorrection bool   `json:"is_pinned_correction"`
+			IsOpenObligation   bool   `json:"is_open_obligation"`
+			IsSuperseded       bool   `json:"is_superseded"`
+			ItemTokens         uint64 `json:"item_tokens"`
+			RemainingBudget    uint64 `json:"remaining_budget"`
+			RelevancePPM       uint64 `json:"relevance_ppm"`
+			Want               string `json:"want"`
+			WantErr            bool   `json:"want_err"`
+		} `json:"admit_context_item"`
+		UseBudgetedSelector []struct {
+			Enabled      bool   `json:"enabled"`
+			BudgetTokens uint64 `json:"budget_tokens"`
+			Want         bool   `json:"want"`
+			WantErr      bool   `json:"want_err"`
+		} `json:"use_budgeted_selector"`
+	}
+	if err := json.Unmarshal(raw, &corpus); err != nil {
+		t.Fatalf("unmarshal fari4_reference_vectors.json: %v", err)
+	}
+	if corpus.SchemaVersion != "fari4_reference_vectors/1" ||
+		corpus.Fari4SourceSHA256 != wantFari4Source ||
+		corpus.Fari4GenSHA256 != wantFari4Gen {
+		t.Fatalf("corpus provenance mismatch: schema=%q src=%s gen=%s", corpus.SchemaVersion, corpus.Fari4SourceSHA256, corpus.Fari4GenSHA256)
+	}
+	if len(corpus.AdmitContextItem) == 0 || len(corpus.UseBudgetedSelector) == 0 {
+		t.Fatalf("empty vector section in fari4_reference_vectors.json")
+	}
+
+	for i, v := range corpus.AdmitContextItem {
+		in := AdmitInput{
+			SameSession: v.SameSession, EpochMatch: v.EpochMatch,
+			IsPinnedCorrection: v.IsPinnedCorrection, IsOpenObligation: v.IsOpenObligation,
+			IsSuperseded: v.IsSuperseded, ItemTokens: v.ItemTokens,
+			RemainingBudget: v.RemainingBudget, RelevancePPM: v.RelevancePPM,
+		}
+		got, err := AdmitContextItem(in)
+		if (err != nil) != v.WantErr || string(got) != v.Want {
+			t.Fatalf("admit_context_item[%d] (%+v) = (%q, err=%v), Fari 4 ref = (%q, err=%v)", i, in, got, err, v.Want, v.WantErr)
+		}
+	}
+	for i, v := range corpus.UseBudgetedSelector {
+		got, err := UseBudgetedSelector(v.Enabled, v.BudgetTokens)
+		if (err != nil) != v.WantErr || got != v.Want {
+			t.Fatalf("use_budgeted_selector[%d] (%v,%d) = (%v, err=%v), Fari 4 ref = (%v, err=%v)", i, v.Enabled, v.BudgetTokens, got, err, v.Want, v.WantErr)
+		}
 	}
 }
 
@@ -557,5 +713,181 @@ func TestRunC3AndArtifactRedaction(t *testing.T) {
 	}
 	if loaded.Summary.Decision != replay.DecisionAdvance {
 		t.Fatalf("loaded summary decision=%q, want %q", loaded.Summary.Decision, replay.DecisionAdvance)
+	}
+}
+
+func TestFari5C3BoundaryInvalidAndRecordedParity(t *testing.T) {
+	// 1. Pre-migration Fari 4 recorded golden vectors at exact boundaries and ceilings.
+	vectors := []struct {
+		name string
+		in   AdmitInput
+		want AdmitDecision
+	}{
+		{
+			name: "cross_session_rejects_pinned",
+			in:   AdmitInput{SameSession: false, EpochMatch: true, IsPinnedCorrection: true, ItemTokens: 1, RemainingBudget: 256, RelevancePPM: MaxRelevancePPM},
+			want: AdmitReject,
+		},
+		{
+			name: "stale_epoch_rejects_open_obligation",
+			in:   AdmitInput{SameSession: true, EpochMatch: false, IsOpenObligation: true, ItemTokens: 1, RemainingBudget: 256, RelevancePPM: MaxRelevancePPM},
+			want: AdmitReject,
+		},
+		{
+			name: "superseded_rejects_pinned_and_relevant",
+			in:   AdmitInput{SameSession: true, EpochMatch: true, IsPinnedCorrection: true, IsOpenObligation: true, IsSuperseded: true, ItemTokens: 1, RemainingBudget: 256, RelevancePPM: MaxRelevancePPM},
+			want: AdmitReject,
+		},
+		{
+			name: "zero_tokens_rejected",
+			in:   AdmitInput{SameSession: true, EpochMatch: true, IsPinnedCorrection: true, ItemTokens: 0, RemainingBudget: 256, RelevancePPM: MaxRelevancePPM},
+			want: AdmitReject,
+		},
+		{
+			name: "over_budget_by_one_rejected",
+			in:   AdmitInput{SameSession: true, EpochMatch: true, IsPinnedCorrection: true, ItemTokens: 257, RemainingBudget: 256, RelevancePPM: MaxRelevancePPM},
+			want: AdmitReject,
+		},
+		{
+			name: "pinned_correction_admits_at_zero_relevance",
+			in:   AdmitInput{SameSession: true, EpochMatch: true, IsPinnedCorrection: true, ItemTokens: 256, RemainingBudget: 256, RelevancePPM: 0},
+			want: AdmitPinned,
+		},
+		{
+			name: "open_obligation_admits_at_zero_relevance",
+			in:   AdmitInput{SameSession: true, EpochMatch: true, IsOpenObligation: true, ItemTokens: MaxPolicyTokens, RemainingBudget: MaxPolicyTokens, RelevancePPM: 0},
+			want: AdmitPinned,
+		},
+		{
+			name: "relevance_exact_floor_admits_relevant",
+			in:   AdmitInput{SameSession: true, EpochMatch: true, ItemTokens: 10, RemainingBudget: 10, RelevancePPM: MinRelevancePPM},
+			want: AdmitRelevant,
+		},
+		{
+			name: "relevance_one_below_floor_rejects",
+			in:   AdmitInput{SameSession: true, EpochMatch: true, ItemTokens: 10, RemainingBudget: 10, RelevancePPM: MinRelevancePPM - 1},
+			want: AdmitReject,
+		},
+		{
+			name: "relevance_max_ceiling_admits_relevant",
+			in:   AdmitInput{SameSession: true, EpochMatch: true, ItemTokens: MaxPolicyTokens, RemainingBudget: MaxPolicyTokens, RelevancePPM: MaxRelevancePPM},
+			want: AdmitRelevant,
+		},
+	}
+	for _, v := range vectors {
+		got, err := AdmitContextItem(v.in)
+		if err != nil {
+			t.Fatalf("vector %s unexpected err: %v", v.name, err)
+		}
+		if got != v.want {
+			t.Fatalf("vector %s: got %q, want %q", v.name, got, v.want)
+		}
+		if goRef := AdmitContextItemGo(v.in); got != goRef {
+			t.Fatalf("vector %s: Fari=%q Go=%q", v.name, got, goRef)
+		}
+	}
+
+	if got, err := UseBudgetedSelector(true, MaxPolicyTokens); err != nil || !got {
+		t.Fatalf("UseBudgetedSelector(true, MaxPolicyTokens) = (%v, %v), want (true, nil)", got, err)
+	}
+	if got, err := UseBudgetedSelector(true, 0); err != nil || got {
+		t.Fatalf("UseBudgetedSelector(true, 0) = (%v, %v), want (false, nil)", got, err)
+	}
+
+	// 2. Out-of-bounds invalid inputs on EVERY bounded argument (including false-flag inputs)
+	// must fail closed with a non-nil error.
+	invalidAdmit := []AdmitInput{
+		{SameSession: true, EpochMatch: true, ItemTokens: MaxPolicyTokens + 1, RemainingBudget: 256, RelevancePPM: 500_000},
+		{SameSession: false, EpochMatch: false, ItemTokens: MaxPolicyTokens + 1, RemainingBudget: 0, RelevancePPM: 0},
+		{SameSession: true, EpochMatch: true, ItemTokens: 10, RemainingBudget: MaxPolicyTokens + 1, RelevancePPM: 500_000},
+		{SameSession: false, EpochMatch: false, ItemTokens: 10, RemainingBudget: MaxPolicyTokens + 1, RelevancePPM: 0},
+		{SameSession: true, EpochMatch: true, ItemTokens: 10, RemainingBudget: 256, RelevancePPM: MaxRelevancePPM + 1},
+		{SameSession: false, EpochMatch: false, ItemTokens: 10, RemainingBudget: 0, RelevancePPM: MaxRelevancePPM + 1},
+		{SameSession: true, EpochMatch: true, ItemTokens: math.MaxUint64, RemainingBudget: 256, RelevancePPM: 0},
+	}
+	for i, in := range invalidAdmit {
+		got, err := AdmitContextItem(in)
+		if err == nil || got != AdmitReject {
+			t.Fatalf("invalidAdmit[%d] (%+v) = (%q, %v), want (reject, non-nil err)", i, in, got, err)
+		}
+	}
+	for _, tc := range []struct {
+		en  bool
+		bud uint64
+	}{
+		{true, MaxPolicyTokens + 1},
+		{false, MaxPolicyTokens + 1},
+		{true, math.MaxUint64},
+	} {
+		got, err := UseBudgetedSelector(tc.en, tc.bud)
+		if err == nil || got {
+			t.Fatalf("UseBudgetedSelector(%v, %d) = (%v, %v), want (false, non-nil err)", tc.en, tc.bud, got, err)
+		}
+	}
+
+	// 3. Seeded randomized parity across valid and out-of-range inputs.
+	rng := rand.New(rand.NewSource(20261224))
+	pickTok := func() uint64 {
+		switch rng.Intn(7) {
+		case 0:
+			return 0
+		case 1:
+			return 1
+		case 2:
+			return 256
+		case 3:
+			return MaxPolicyTokens
+		case 4:
+			return MaxPolicyTokens + 1
+		default:
+			return uint64(rng.Intn(1024))
+		}
+	}
+	pickRel := func() uint64 {
+		switch rng.Intn(7) {
+		case 0:
+			return 0
+		case 1:
+			return MinRelevancePPM - 1
+		case 2:
+			return MinRelevancePPM
+		case 3:
+			return MaxRelevancePPM
+		case 4:
+			return MaxRelevancePPM + 1
+		default:
+			return uint64(rng.Intn(int(MaxRelevancePPM) + 1))
+		}
+	}
+	for i := 0; i < 2000; i++ {
+		in := AdmitInput{
+			SameSession:        rng.Intn(2) == 1,
+			EpochMatch:         rng.Intn(2) == 1,
+			IsPinnedCorrection: rng.Intn(2) == 1,
+			IsOpenObligation:   rng.Intn(2) == 1,
+			IsSuperseded:       rng.Intn(2) == 1,
+			ItemTokens:         pickTok(),
+			RemainingBudget:    pickTok(),
+			RelevancePPM:       pickRel(),
+		}
+		wantErr := in.ItemTokens > MaxPolicyTokens || in.RemainingBudget > MaxPolicyTokens || in.RelevancePPM > MaxRelevancePPM
+		got, err := AdmitContextItem(in)
+		if wantErr {
+			if err == nil || got != AdmitReject {
+				t.Fatalf("rand[%d] AdmitContextItem(%+v) = (%q, %v), want (reject, err)", i, in, got, err)
+			}
+		} else if err != nil || got != AdmitContextItemGo(in) {
+			t.Fatalf("rand[%d] AdmitContextItem(%+v) = (%q, %v), Go=%q", i, in, got, err, AdmitContextItemGo(in))
+		}
+
+		en, bud := rng.Intn(2) == 1, pickTok()
+		bgot, berr := UseBudgetedSelector(en, bud)
+		if bud > MaxPolicyTokens {
+			if berr == nil || bgot {
+				t.Fatalf("rand[%d] UseBudgetedSelector(%v,%d) = (%v, %v), want (false, err)", i, en, bud, bgot, berr)
+			}
+		} else if berr != nil || bgot != UseBudgetedSelectorGo(en, bud) {
+			t.Fatalf("rand[%d] UseBudgetedSelector(%v,%d) = (%v, %v), Go=%v", i, en, bud, bgot, berr, UseBudgetedSelectorGo(en, bud))
+		}
 	}
 }

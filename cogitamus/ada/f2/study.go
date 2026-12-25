@@ -342,21 +342,21 @@ func RunStudy(seed int64) (StudyResult, error) {
 		res.Gate.ConfirmedInputToReadyCueP95MS <= 100.0 &&
 		res.Gate.WarmTapToReadyP95MS < 300.0
 
-	// 7. Explicitly mark real Safari / hardware checks as pending.
+	// 7. Explicitly mark real browser / hardware checks as pending.
 	res.HardwareChecks = []HardwareCheckStatus{
 		{
-			Name:          "safari_cold_starts",
+			Name:          "browser_cold_starts",
 			RequiredCount: 10,
 			Completed:     0,
 			Status:        "pending",
-			Notes:         "Requires consented real Safari cold starts on client device; simulation cannot prove Safari driver behavior.",
+			Notes:         "Requires consented real browser cold starts on client device; simulation cannot prove browser audio driver behavior.",
 		},
 		{
-			Name:          "safari_warm_starts",
+			Name:          "browser_warm_starts",
 			RequiredCount: 20,
 			Completed:     0,
 			Status:        "pending",
-			Notes:         "Requires consented real Safari warm repeat starts to verify warm tap-to-ready p95 < 300 ms.",
+			Notes:         "Requires consented real browser warm repeat starts to verify warm tap-to-ready p95 < 300 ms.",
 		},
 		{
 			Name:          "builtin_or_wired_microphone_plosives_and_quiet_vowels",
@@ -378,7 +378,7 @@ func RunStudy(seed int64) (StudyResult, error) {
 		"Set capture feature flag f2_capture_enabled=false to restore the baseline startup path while keeping truthful readiness gating if desired.",
 		"Ensure optional ready tone remains disabled (ready_tone_enabled=false) until live speaker echo validation completes.",
 		"On rollback, invoke HandleLifecycle(EventEnd) on active sessions to stop every MediaStreamTrack and clear pre-roll buffers.",
-		"Re-run: go test -race -mod=readonly ./lab/ada/f2/...",
+		"Re-run: go test -race -mod=readonly ./cogitamus/ada/f2/...",
 	}
 
 	if res.Gate.OfflineGatePassed {

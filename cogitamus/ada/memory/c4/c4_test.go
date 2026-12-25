@@ -4,27 +4,239 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
+	"math/rand"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 
 	"github.com/WillBeebe/catena-labs/cogitamus/ada/memory/c3"
+	"github.com/WillBeebe/catena-labs/cogitamus/ada/memory/c4/internal/c4policy"
 	"github.com/WillBeebe/catena-labs/cogitamus/ada/replay"
 	"github.com/WillBeebe/catena-labs/cogitamus/ada/voice/d3"
 )
 
 func TestFariPolicySHA256Pin(t *testing.T) {
+	const (
+		wantCompilerDep     = "github.com/WillBeebe/fari/wire v0.0.0-20261224061007-f0b860dd2fc2"
+		wantCompilerSum     = "github.com/WillBeebe/fari/wire v0.0.0-20261224061007-f0b860dd2fc2 h1:dfYgK0lcXCWEE1xFDVTBuEnBFgxPxYurCzHPJ7iAv84="
+		wantSourceDigest    = "cec083d51fc930b9ba6661c9c09e1231b56ea176ed79f16144b167c42e5ea420"
+		wantInterfaceDigest = "bcef6ab50ca14ca55291f607da6b416cc0c5631fae2ef00db2cb38311a95ffb0"
+		wantPlanDigest      = "2ef4359f6049e1e3e254d77cfd05acc0640c2dfcef17b05ce90d30d7b2f1ead6"
+		wantGeneratedSHA256 = "9020d5c4a8f91489c73659fcd5864d67e59a1d8df3add42ff2934ad8a8d9270f"
+	)
+
+	// 1. Pin compiler identity (go.mod version + go.sum hash) without PATH dependency.
+	goModRaw, err := os.ReadFile("../../../../go.mod")
+	if err != nil {
+		t.Fatalf("read pinned ../../../../go.mod: %v", err)
+	}
+	if !strings.Contains(string(goModRaw), wantCompilerDep) {
+		t.Fatalf("../../../../go.mod missing pinned compiler requirement %q", wantCompilerDep)
+	}
+	goSumRaw, err := os.ReadFile("../../../../go.sum")
+	if err != nil {
+		t.Fatalf("read pinned ../../../../go.sum: %v", err)
+	}
+	if !strings.Contains(string(goSumRaw), wantCompilerSum) {
+		t.Fatalf("../../../../go.sum missing pinned compiler checksum %q", wantCompilerSum)
+	}
+
+	// 2. Pin Fari 5 edition header, ABI/module/target/schema/profile metadata, and all 3 compiler digests.
 	raw, err := os.ReadFile("policy.fari")
 	if err != nil {
 		t.Fatalf("read policy.fari: %v", err)
 	}
+	if !strings.HasPrefix(string(raw), "fari 5\n") {
+		t.Fatalf("policy.fari must declare fari 5 edition header")
+	}
+	if c4policy.FariABI != "fari.application/1" ||
+		c4policy.FariEdition != "fari 5" ||
+		c4policy.FariModule != "c4policy" ||
+		c4policy.FariTarget != "go_lib" ||
+		c4policy.FariSchemaVersion != "1" ||
+		c4policy.FariCompilerProfile != "ada_memory_c4_policy" {
+		t.Fatalf("unexpected generated metadata: abi=%q edition=%q mod=%q target=%q schema=%q profile=%q",
+			c4policy.FariABI, c4policy.FariEdition, c4policy.FariModule, c4policy.FariTarget, c4policy.FariSchemaVersion, c4policy.FariCompilerProfile)
+	}
 	sum := sha256.Sum256(raw)
 	got := hex.EncodeToString(sum[:])
 	want := PolicySHA256()
-	if got != want {
-		t.Fatalf("policy.fari SHA-256 mismatch: file=%s generated=%s (re-run go generate ./lab/ada/memory/c4/...)", got, want)
+	if got != want || want != wantSourceDigest {
+		t.Fatalf("policy.fari SHA-256 mismatch: file=%s generated=%s pinned=%s (re-run go generate ./cogitamus/ada/memory/c4/...)", got, want, wantSourceDigest)
+	}
+	if c4policy.FariInterfaceDigest != wantInterfaceDigest {
+		t.Fatalf("FariInterfaceDigest = %s, want pinned %s", c4policy.FariInterfaceDigest, wantInterfaceDigest)
+	}
+	if c4policy.FariPlanDigest != wantPlanDigest {
+		t.Fatalf("FariPlanDigest = %s, want pinned %s", c4policy.FariPlanDigest, wantPlanDigest)
+	}
+
+	// 3. Enforce exact generated-file byte SHA-256 unconditionally (no PATH dependency).
+	checkedIn, err := os.ReadFile("internal/c4policy/policy_gen.go")
+	if err != nil {
+		t.Fatalf("read internal/c4policy/policy_gen.go: %v", err)
+	}
+	genSum := sha256.Sum256(checkedIn)
+	if genHex := hex.EncodeToString(genSum[:]); genHex != wantGeneratedSHA256 {
+		t.Fatalf("internal/c4policy/policy_gen.go SHA-256 = %s, want pinned %s (re-run go generate ./cogitamus/ada/memory/c4/...)", genHex, wantGeneratedSHA256)
+	}
+
+	// 4. Require pinned compiler check + deterministic double-compile via go run (never silently skipped).
+	env := append(os.Environ(), "GOWORK=off")
+	chk := exec.Command("go", "run", "-mod=readonly", "github.com/WillBeebe/fari/wire/cmd/faric", "check", "-experimental-app", "policy.fari")
+	chk.Env = env
+	if out, err := chk.CombinedOutput(); err != nil {
+		t.Fatalf("pinned faric check policy.fari failed: %v\n%s", err, out)
+	}
+	runCompile := func(runNum int) []byte {
+		cmd := exec.Command("go", "run", "-mod=readonly", "github.com/WillBeebe/fari/wire/cmd/faric", "app", "-experimental-app", "-profile", "go", "-target", "go_lib", "-package", "c4policy", "-o", "-", "policy.fari")
+		cmd.Env = env
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("pinned faric deterministic compile #%d failed: %v\nstderr: %s", runNum, err, stderr.String())
+		}
+		return out
+	}
+	gen1 := runCompile(1)
+	gen2 := runCompile(2)
+	if !bytes.Equal(gen1, gen2) {
+		t.Fatalf("pinned faric go_lib compilation is non-deterministic across consecutive runs")
+	}
+	if !bytes.Equal(gen1, checkedIn) {
+		t.Fatalf("internal/c4policy/policy_gen.go drifted from pinned faric output (re-run go generate ./cogitamus/ada/memory/c4/...)")
+	}
+}
+
+func TestPreMigrationFari4ReferenceCorpusParity(t *testing.T) {
+	const (
+		wantCorpusSHA256 = "0d4a7af52d18b00486eae7e074dee435702cbd1f0caa5c99b0ab58122020757e"
+		wantFari4Source  = "317504c87c90a5b41e450bc0e8df6210e35134473d1acbf3a0185d00791c9994"
+		wantFari4Gen     = "640d66a2cec72e29e01c00cad63613d98b26aaa24b8aa683b599c911ba3482b1"
+	)
+	raw, err := os.ReadFile("testdata/fari4_reference_vectors.json")
+	if err != nil {
+		t.Fatalf("read testdata/fari4_reference_vectors.json: %v", err)
+	}
+	sum := sha256.Sum256(raw)
+	if got := hex.EncodeToString(sum[:]); got != wantCorpusSHA256 {
+		t.Fatalf("testdata/fari4_reference_vectors.json SHA-256 = %s, want pinned %s", got, wantCorpusSHA256)
+	}
+	var corpus struct {
+		SchemaVersion     string `json:"schema_version"`
+		Fari4SourceSHA256 string `json:"fari4_source_sha256"`
+		Fari4GenSHA256    string `json:"fari4_generated_sha256"`
+		CanAdmitGlyph     []struct {
+			Enabled          bool   `json:"enabled"`
+			RepeatCount      uint64 `json:"repeat_count"`
+			MinRepeats       uint64 `json:"min_repeats"`
+			Entries          uint64 `json:"entries"`
+			Cap              uint64 `json:"cap"`
+			ApprovedCategory bool   `json:"approved_category"`
+			IsQwenPrompt     bool   `json:"is_qwen_prompt"`
+			Want             bool   `json:"want"`
+			WantErr          bool   `json:"want_err"`
+		} `json:"can_admit_glyph"`
+		CanResolveGlyph []struct {
+			SameSession bool `json:"same_session"`
+			EpochMatch  bool `json:"epoch_match"`
+			GlyphKnown  bool `json:"glyph_known"`
+			Want        bool `json:"want"`
+			WantErr     bool `json:"want_err"`
+		} `json:"can_resolve_glyph"`
+		MustEmitLiteral []struct {
+			Enabled      bool `json:"enabled"`
+			IsQwenPrompt bool `json:"is_qwen_prompt"`
+			GlyphKnown   bool `json:"glyph_known"`
+			SameSession  bool `json:"same_session"`
+			EpochMatch   bool `json:"epoch_match"`
+			Want         bool `json:"want"`
+			WantErr      bool `json:"want_err"`
+		} `json:"must_emit_literal"`
+		CanEvictLRU []struct {
+			Enabled      bool   `json:"enabled"`
+			AllowRealloc bool   `json:"allow_realloc"`
+			Entries      uint64 `json:"entries"`
+			Cap          uint64 `json:"cap"`
+			Want         bool   `json:"want"`
+			WantErr      bool   `json:"want_err"`
+		} `json:"can_evict_lru"`
+		AcceptC4Advancement []struct {
+			SessionsReplayed    uint64 `json:"sessions_replayed"`
+			RoundTripMismatches uint64 `json:"round_trip_mismatches"`
+			CrossSessionReuses  uint64 `json:"cross_session_reuses"`
+			StaleEpochReuses    uint64 `json:"stale_epoch_reuses"`
+			QwenGlyphLeaks      uint64 `json:"qwen_glyph_leaks"`
+			ColdDecoderFailures uint64 `json:"cold_decoder_failures"`
+			RepeatedSavingsBPS  uint64 `json:"repeated_savings_bps"`
+			NovelExpansionBPS   uint64 `json:"novel_expansion_bps"`
+			Want                bool   `json:"want"`
+			WantErr             bool   `json:"want_err"`
+		} `json:"accept_c4_advancement"`
+	}
+	if err := json.Unmarshal(raw, &corpus); err != nil {
+		t.Fatalf("unmarshal fari4_reference_vectors.json: %v", err)
+	}
+	if corpus.SchemaVersion != "fari4_reference_vectors/1" ||
+		corpus.Fari4SourceSHA256 != wantFari4Source ||
+		corpus.Fari4GenSHA256 != wantFari4Gen {
+		t.Fatalf("corpus provenance mismatch: schema=%q src=%s gen=%s", corpus.SchemaVersion, corpus.Fari4SourceSHA256, corpus.Fari4GenSHA256)
+	}
+	if len(corpus.CanAdmitGlyph) == 0 || len(corpus.CanResolveGlyph) == 0 || len(corpus.MustEmitLiteral) == 0 || len(corpus.CanEvictLRU) == 0 || len(corpus.AcceptC4Advancement) == 0 {
+		t.Fatalf("empty vector section in fari4_reference_vectors.json")
+	}
+
+	for i, v := range corpus.CanAdmitGlyph {
+		in := AdmitGlyphInput{
+			Enabled: v.Enabled, RepeatCount: v.RepeatCount, MinRepeats: v.MinRepeats,
+			Entries: v.Entries, Cap: v.Cap, ApprovedCategory: v.ApprovedCategory, IsQwenPrompt: v.IsQwenPrompt,
+		}
+		got, err := CanAdmitGlyph(in)
+		if (err != nil) != v.WantErr || got != v.Want {
+			t.Fatalf("can_admit_glyph[%d] (%+v) = (%v, err=%v), Fari 4 ref = (%v, err=%v)", i, in, got, err, v.Want, v.WantErr)
+		}
+	}
+	for i, v := range corpus.CanResolveGlyph {
+		in := ResolveGlyphInput{SameSession: v.SameSession, EpochMatch: v.EpochMatch, GlyphKnown: v.GlyphKnown}
+		got, err := CanResolveGlyph(in)
+		if (err != nil) != v.WantErr || got != v.Want {
+			t.Fatalf("can_resolve_glyph[%d] (%+v) = (%v, err=%v), Fari 4 ref = (%v, err=%v)", i, in, got, err, v.Want, v.WantErr)
+		}
+	}
+	for i, v := range corpus.MustEmitLiteral {
+		in := LiteralEscapeInput{
+			Enabled: v.Enabled, IsQwenPrompt: v.IsQwenPrompt, GlyphKnown: v.GlyphKnown,
+			SameSession: v.SameSession, EpochMatch: v.EpochMatch,
+		}
+		got, err := MustEmitLiteral(in)
+		if (err != nil) != v.WantErr || got != v.Want {
+			t.Fatalf("must_emit_literal[%d] (%+v) = (%v, err=%v), Fari 4 ref = (%v, err=%v)", i, in, got, err, v.Want, v.WantErr)
+		}
+	}
+	for i, v := range corpus.CanEvictLRU {
+		in := EvictLRUInput{Enabled: v.Enabled, AllowRealloc: v.AllowRealloc, Entries: v.Entries, Cap: v.Cap}
+		got, err := CanEvictLRU(in)
+		if (err != nil) != v.WantErr || got != v.Want {
+			t.Fatalf("can_evict_lru[%d] (%+v) = (%v, err=%v), Fari 4 ref = (%v, err=%v)", i, in, got, err, v.Want, v.WantErr)
+		}
+	}
+	for i, v := range corpus.AcceptC4Advancement {
+		in := AdvancementInput{
+			SessionsReplayed: v.SessionsReplayed, RoundTripMismatches: v.RoundTripMismatches,
+			CrossSessionReuses: v.CrossSessionReuses, StaleEpochReuses: v.StaleEpochReuses,
+			QwenGlyphLeaks: v.QwenGlyphLeaks, ColdDecoderFailures: v.ColdDecoderFailures,
+			RepeatedSavingsBPS: v.RepeatedSavingsBPS, NovelExpansionBPS: v.NovelExpansionBPS,
+		}
+		got, err := AcceptC4Advancement(in)
+		if (err != nil) != v.WantErr || got != v.Want {
+			t.Fatalf("accept_c4_advancement[%d] (%+v) = (%v, err=%v), Fari 4 ref = (%v, err=%v)", i, in, got, err, v.Want, v.WantErr)
+		}
 	}
 }
 
@@ -215,17 +427,17 @@ func TestColdDecoderMidStreamSyncAndReset(t *testing.T) {
 	p1 := c3.ContextPacket{
 		SessionID: "sess_cold_test",
 		Epoch:     7,
-		Text:      "Play allegro ma non troppo over route:elora/qwen3-1.7b-local and keep the voice steady across clauses.",
+		Text:      "Play allegro ma non troppo over route:local/qwen3-1.7b-local and keep the voice steady across clauses.",
 	}
 	p2 := c3.ContextPacket{
 		SessionID: "sess_cold_test",
 		Epoch:     7,
-		Text:      "Repeat allegro ma non troppo over route:elora/qwen3-1.7b-local and keep the voice steady across clauses.",
+		Text:      "Repeat allegro ma non troppo over route:local/qwen3-1.7b-local and keep the voice steady across clauses.",
 	}
 	p3 := c3.ContextPacket{
 		SessionID: "sess_cold_test",
 		Epoch:     7,
-		Text:      "Third allegro ma non troppo with route:elora/qwen3-1.7b-local to keep the voice steady across clauses.",
+		Text:      "Third allegro ma non troppo with route:local/qwen3-1.7b-local to keep the voice steady across clauses.",
 	}
 
 	for idx, p := range []c3.ContextPacket{p1, p2} {
@@ -291,7 +503,7 @@ func TestCrossSessionStaleEpochAndClosedChannelRejection(t *testing.T) {
 	pktA := c3.ContextPacket{
 		SessionID: "sess_A",
 		Epoch:     10,
-		Text:      "Use counterpoint in D minor and counterpoint in D minor on route:elora/qwen3-1.7b-local.",
+		Text:      "Use counterpoint in D minor and counterpoint in D minor on route:local/qwen3-1.7b-local.",
 	}
 	frA, err := enc.EncodeContextPacket(pktA, scA, "t1")
 	if err != nil {
@@ -595,6 +807,245 @@ func TestRunC4AndArtifactRedaction(t *testing.T) {
 	} {
 		if !strings.Contains(loaded.ReportMarkdown, section) {
 			t.Fatalf("report.md missing required section %q", section)
+		}
+	}
+}
+
+func TestFari5C4BoundaryInvalidAndRecordedParity(t *testing.T) {
+	// 1. Exact ceiling boundary checks (must succeed without error and match Go ref).
+	if got, err := CanAdmitGlyph(AdmitGlyphInput{
+		Enabled:          true,
+		RepeatCount:      MaxPolicyRepeatCount,
+		MinRepeats:       MaxPolicyRepeatCount,
+		Entries:          MaxPolicyEntryCount - 1,
+		Cap:              MaxPolicyEntryCount,
+		ApprovedCategory: true,
+		IsQwenPrompt:     false,
+	}); err != nil || !got {
+		t.Fatalf("CanAdmitGlyph at exact max valid ceiling = (%v, %v), want (true, nil)", got, err)
+	}
+	if got, err := CanEvictLRU(EvictLRUInput{
+		Enabled:      true,
+		AllowRealloc: true,
+		Entries:      MaxPolicyEntryCount,
+		Cap:          MaxPolicyEntryCount,
+	}); err != nil || !got {
+		t.Fatalf("CanEvictLRU at exact max valid ceiling = (%v, %v), want (true, nil)", got, err)
+	}
+	if got, err := AcceptC4Advancement(AdvancementInput{
+		SessionsReplayed:   MaxPolicySessionCount,
+		RepeatedSavingsBPS: MaxPolicyBasisPoints,
+		NovelExpansionBPS:  500,
+	}); err != nil || !got {
+		t.Fatalf("AcceptC4Advancement at exact max valid ceiling = (%v, %v), want (true, nil)", got, err)
+	}
+	if got, err := AcceptC4Advancement(AdvancementInput{
+		SessionsReplayed:    MaxPolicySessionCount,
+		RoundTripMismatches: MaxPolicyEntryCount,
+		CrossSessionReuses:  MaxPolicyEntryCount,
+		StaleEpochReuses:    MaxPolicyEntryCount,
+		QwenGlyphLeaks:      MaxPolicyEntryCount,
+		ColdDecoderFailures: MaxPolicyEntryCount,
+		RepeatedSavingsBPS:  MaxPolicyBasisPoints,
+		NovelExpansionBPS:   MaxPolicyBasisPoints,
+	}); err != nil || got {
+		t.Fatalf("AcceptC4Advancement at all-max counts = (%v, %v), want (false, nil)", got, err)
+	}
+
+	// 2. Out-of-bounds invalid checks on EVERY bounded argument (including false-flag inputs).
+	invalidAdmit := []AdmitGlyphInput{
+		{Enabled: true, RepeatCount: MaxPolicyRepeatCount + 1, MinRepeats: 2, Entries: 0, Cap: 256, ApprovedCategory: true},
+		{Enabled: false, RepeatCount: MaxPolicyRepeatCount + 1, MinRepeats: 2, Entries: 0, Cap: 256, IsQwenPrompt: true},
+		{Enabled: true, RepeatCount: 2, MinRepeats: MaxPolicyRepeatCount + 1, Entries: 0, Cap: 256, ApprovedCategory: true},
+		{Enabled: false, RepeatCount: 2, MinRepeats: MaxPolicyRepeatCount + 1, Entries: 0, Cap: 256},
+		{Enabled: true, RepeatCount: 2, MinRepeats: 2, Entries: MaxPolicyEntryCount + 1, Cap: 256, ApprovedCategory: true},
+		{Enabled: false, RepeatCount: 2, MinRepeats: 2, Entries: MaxPolicyEntryCount + 1, Cap: 256},
+		{Enabled: true, RepeatCount: 2, MinRepeats: 2, Entries: 0, Cap: MaxPolicyEntryCount + 1, ApprovedCategory: true},
+		{Enabled: false, RepeatCount: 2, MinRepeats: 2, Entries: 0, Cap: MaxPolicyEntryCount + 1},
+		{Enabled: true, RepeatCount: math.MaxUint64, MinRepeats: 2, Entries: 0, Cap: 256, ApprovedCategory: true},
+	}
+	for i, in := range invalidAdmit {
+		got, err := CanAdmitGlyph(in)
+		if err == nil || got {
+			t.Fatalf("invalidAdmit[%d] (%+v) = (%v, %v), want (false, non-nil err)", i, in, got, err)
+		}
+	}
+
+	invalidEvict := []EvictLRUInput{
+		{Enabled: true, AllowRealloc: true, Entries: MaxPolicyEntryCount + 1, Cap: 256},
+		{Enabled: false, AllowRealloc: false, Entries: MaxPolicyEntryCount + 1, Cap: 256},
+		{Enabled: true, AllowRealloc: true, Entries: 0, Cap: MaxPolicyEntryCount + 1},
+		{Enabled: false, AllowRealloc: false, Entries: 0, Cap: MaxPolicyEntryCount + 1},
+		{Enabled: true, AllowRealloc: true, Entries: math.MaxUint64, Cap: 256},
+	}
+	for i, in := range invalidEvict {
+		got, err := CanEvictLRU(in)
+		if err == nil || got {
+			t.Fatalf("invalidEvict[%d] (%+v) = (%v, %v), want (false, non-nil err)", i, in, got, err)
+		}
+	}
+
+	invalidAdv := []AdvancementInput{
+		{SessionsReplayed: MaxPolicySessionCount + 1, RepeatedSavingsBPS: 1500, NovelExpansionBPS: 500},
+		{SessionsReplayed: 30, RoundTripMismatches: MaxPolicyEntryCount + 1, RepeatedSavingsBPS: 1500, NovelExpansionBPS: 500},
+		{SessionsReplayed: 30, CrossSessionReuses: MaxPolicyEntryCount + 1, RepeatedSavingsBPS: 1500, NovelExpansionBPS: 500},
+		{SessionsReplayed: 30, StaleEpochReuses: MaxPolicyEntryCount + 1, RepeatedSavingsBPS: 1500, NovelExpansionBPS: 500},
+		{SessionsReplayed: 30, QwenGlyphLeaks: MaxPolicyEntryCount + 1, RepeatedSavingsBPS: 1500, NovelExpansionBPS: 500},
+		{SessionsReplayed: 30, ColdDecoderFailures: MaxPolicyEntryCount + 1, RepeatedSavingsBPS: 1500, NovelExpansionBPS: 500},
+		{SessionsReplayed: 30, RepeatedSavingsBPS: MaxPolicyBasisPoints + 1, NovelExpansionBPS: 500},
+		{SessionsReplayed: 30, RepeatedSavingsBPS: 1500, NovelExpansionBPS: MaxPolicyBasisPoints + 1},
+		{SessionsReplayed: math.MaxUint64, RepeatedSavingsBPS: 1500, NovelExpansionBPS: 500},
+	}
+	for i, in := range invalidAdv {
+		got, err := AcceptC4Advancement(in)
+		if err == nil || got {
+			t.Fatalf("invalidAdv[%d] (%+v) = (%v, %v), want (false, non-nil err)", i, in, got, err)
+		}
+	}
+
+	// 3. Seeded randomized parity across valid and out-of-range inputs for all 5 functions.
+	rng := rand.New(rand.NewSource(20261224))
+	pickRepeat := func() uint64 {
+		switch rng.Intn(7) {
+		case 0:
+			return 0
+		case 1:
+			return 1
+		case 2:
+			return 2
+		case 3:
+			return MaxPolicyRepeatCount
+		case 4:
+			return MaxPolicyRepeatCount + 1
+		default:
+			return uint64(rng.Intn(16))
+		}
+	}
+	pickEntry := func() uint64 {
+		switch rng.Intn(7) {
+		case 0:
+			return 0
+		case 1:
+			return 256
+		case 2:
+			return 4096
+		case 3:
+			return MaxPolicyEntryCount
+		case 4:
+			return MaxPolicyEntryCount + 1
+		default:
+			return uint64(rng.Intn(512))
+		}
+	}
+	pickBPS := func() uint64 {
+		switch rng.Intn(7) {
+		case 0:
+			return 0
+		case 1:
+			return 500
+		case 2:
+			return 501
+		case 3:
+			return 1499
+		case 4:
+			return 1500
+		case 5:
+			return MaxPolicyBasisPoints + 1
+		default:
+			return uint64(rng.Intn(int(MaxPolicyBasisPoints) + 1))
+		}
+	}
+	pickSessions := func() uint64 {
+		switch rng.Intn(6) {
+		case 0:
+			return 0
+		case 1:
+			return 29
+		case 2:
+			return 30
+		case 3:
+			return MaxPolicySessionCount
+		case 4:
+			return MaxPolicySessionCount + 1
+		default:
+			return uint64(rng.Intn(64))
+		}
+	}
+	pickZeroOrErr := func() uint64 {
+		switch rng.Intn(6) {
+		case 0, 1, 2:
+			return 0
+		case 3:
+			return 1
+		case 4:
+			return MaxPolicyEntryCount
+		default:
+			return MaxPolicyEntryCount + 1
+		}
+	}
+
+	for i := 0; i < 2000; i++ {
+		ain := AdmitGlyphInput{
+			Enabled:          rng.Intn(2) == 1,
+			RepeatCount:      pickRepeat(),
+			MinRepeats:       pickRepeat(),
+			Entries:          pickEntry(),
+			Cap:              pickEntry(),
+			ApprovedCategory: rng.Intn(2) == 1,
+			IsQwenPrompt:     rng.Intn(2) == 1,
+		}
+		wantAdmitErr := ain.RepeatCount > MaxPolicyRepeatCount || ain.MinRepeats > MaxPolicyRepeatCount ||
+			ain.Entries > MaxPolicyEntryCount || ain.Cap > MaxPolicyEntryCount
+		agot, aerr := CanAdmitGlyph(ain)
+		if wantAdmitErr {
+			if aerr == nil || agot {
+				t.Fatalf("rand[%d] CanAdmitGlyph(%+v) = (%v, %v), want (false, err)", i, ain, agot, aerr)
+			}
+		} else if aerr != nil || agot != CanAdmitGlyphGo(ain) {
+			t.Fatalf("rand[%d] CanAdmitGlyph(%+v) = (%v, %v), Go=%v", i, ain, agot, aerr, CanAdmitGlyphGo(ain))
+		}
+
+		ein := EvictLRUInput{
+			Enabled:      rng.Intn(2) == 1,
+			AllowRealloc: rng.Intn(2) == 1,
+			Entries:      pickEntry(),
+			Cap:          pickEntry(),
+		}
+		wantEvictErr := ein.Entries > MaxPolicyEntryCount || ein.Cap > MaxPolicyEntryCount
+		egot, eerr := CanEvictLRU(ein)
+		if wantEvictErr {
+			if eerr == nil || egot {
+				t.Fatalf("rand[%d] CanEvictLRU(%+v) = (%v, %v), want (false, err)", i, ein, egot, eerr)
+			}
+		} else if eerr != nil || egot != CanEvictLRUGo(ein) {
+			t.Fatalf("rand[%d] CanEvictLRU(%+v) = (%v, %v), Go=%v", i, ein, egot, eerr, CanEvictLRUGo(ein))
+		}
+
+		advin := AdvancementInput{
+			SessionsReplayed:    pickSessions(),
+			RoundTripMismatches: pickZeroOrErr(),
+			CrossSessionReuses:  pickZeroOrErr(),
+			StaleEpochReuses:    pickZeroOrErr(),
+			QwenGlyphLeaks:      pickZeroOrErr(),
+			ColdDecoderFailures: pickZeroOrErr(),
+			RepeatedSavingsBPS:  pickBPS(),
+			NovelExpansionBPS:   pickBPS(),
+		}
+		wantAdvErr := advin.SessionsReplayed > MaxPolicySessionCount ||
+			advin.RoundTripMismatches > MaxPolicyEntryCount ||
+			advin.CrossSessionReuses > MaxPolicyEntryCount ||
+			advin.StaleEpochReuses > MaxPolicyEntryCount ||
+			advin.QwenGlyphLeaks > MaxPolicyEntryCount ||
+			advin.ColdDecoderFailures > MaxPolicyEntryCount ||
+			advin.RepeatedSavingsBPS > MaxPolicyBasisPoints ||
+			advin.NovelExpansionBPS > MaxPolicyBasisPoints
+		advgot, adverr := AcceptC4Advancement(advin)
+		if wantAdvErr {
+			if adverr == nil || advgot {
+				t.Fatalf("rand[%d] AcceptC4Advancement(%+v) = (%v, %v), want (false, err)", i, advin, advgot, adverr)
+			}
+		} else if adverr != nil || advgot != AcceptC4AdvancementGo(advin) {
+			t.Fatalf("rand[%d] AcceptC4Advancement(%+v) = (%v, %v), Go=%v", i, advin, advgot, adverr, AcceptC4AdvancementGo(advin))
 		}
 	}
 }

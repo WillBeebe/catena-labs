@@ -5,7 +5,7 @@ package turn
 
 import "github.com/WillBeebe/catena-labs/cogitamus/ada/turn/internal/turnpolicy"
 
-//go:generate sh -c "mkdir -p internal/turnpolicy && faric go -package turnpolicy policy.fari > internal/turnpolicy/policy_gen.go"
+//go:generate sh -c "mkdir -p internal/turnpolicy && GOWORK=off go run -mod=readonly github.com/WillBeebe/fari/wire/cmd/faric app -experimental-app -profile go -target go_lib -package turnpolicy -o - policy.fari > internal/turnpolicy/policy_gen.go"
 
 const maxPolicyCount = 1_000_000_000
 
@@ -13,10 +13,10 @@ func approved(ok bool, err error) bool { return err == nil && ok }
 
 // PolicySourceSHA256 returns the exact SHA-256 digest of the compiled policy.fari source.
 func PolicySourceSHA256() string {
-	return turnpolicy.SourceSHA256
+	return turnpolicy.FariSourceDigest
 }
 
-// AdmitPreview evaluates the Fari 4 admit_preview refrain. Negative or out-of-range counts fail closed.
+// AdmitPreview evaluates the Fari 5 admit_preview pure fn. Negative or out-of-range counts fail closed.
 func AdmitPreview(
 	specEnabled bool,
 	activeDrafts, maxDrafts, attempts, maxAttempts int,
@@ -27,7 +27,7 @@ func AdmitPreview(
 		attempts > maxPolicyCount || maxAttempts > maxPolicyCount {
 		return false
 	}
-	return approved(turnpolicy.AdmitPreview(
+	res, err := turnpolicy.TryAdmitPreview(
 		specEnabled,
 		uint64(activeDrafts),
 		uint64(maxDrafts),
@@ -37,15 +37,16 @@ func AdmitPreview(
 		fenced,
 		expired,
 		wavValid,
-	))
+	)
+	return err == nil && res.Ok && res.Val
 }
 
-// CanPromote evaluates the Fari 4 can_promote refrain.
+// CanPromote evaluates the Fari 5 can_promote pure fn.
 func CanPromote(
 	draftPresent, revisionMatch, genMatch, contextMatch, modelMatch, promptMatch,
 	wavExactMatch, fenced, expired, alreadyPromoted bool,
 ) bool {
-	return approved(turnpolicy.CanPromote(
+	return approved(turnpolicy.TryCanPromote(
 		draftPresent,
 		revisionMatch,
 		genMatch,
@@ -59,9 +60,9 @@ func CanPromote(
 	))
 }
 
-// CanCommitAck evaluates the Fari 4 can_commit_ack refrain.
+// CanCommitAck evaluates the Fari 5 can_commit_ack pure fn.
 func CanCommitAck(turnFinished, playbackOK, alreadyAcked, stopped, cleared, epochMatch bool) bool {
-	return approved(turnpolicy.CanCommitAck(
+	return approved(turnpolicy.TryCanCommitAck(
 		turnFinished,
 		playbackOK,
 		alreadyAcked,
@@ -71,17 +72,18 @@ func CanCommitAck(turnFinished, playbackOK, alreadyAcked, stopped, cleared, epoc
 	))
 }
 
-// CanAcceptPresented evaluates the Fari 4 can_accept_presented refrain.
+// CanAcceptPresented evaluates the Fari 5 can_accept_presented pure fn.
 func CanAcceptPresented(isDraft, epochMatch, turnValid bool) bool {
-	return approved(turnpolicy.CanAcceptPresented(isDraft, epochMatch, turnValid))
+	return approved(turnpolicy.TryCanAcceptPresented(isDraft, epochMatch, turnValid))
 }
 
-// CanRetryAdopted evaluates the Fari 4 can_retry_adopted refrain. Negative counts fail closed.
+// CanRetryAdopted evaluates the Fari 5 can_retry_adopted pure fn. Negative or out-of-range counts fail closed.
 func CanRetryAdopted(firstEventEmitted bool, retriesUsed int) bool {
 	if retriesUsed < 0 || retriesUsed > maxPolicyCount {
 		return false
 	}
-	return approved(turnpolicy.CanRetryAdopted(firstEventEmitted, uint64(retriesUsed)))
+	res, err := turnpolicy.TryCanRetryAdopted(firstEventEmitted, uint64(retriesUsed))
+	return err == nil && res.Ok && res.Val
 }
 
 // Pure Go reference implementations retained for Go-vs-Fari equivalence tests.

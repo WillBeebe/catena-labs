@@ -40,7 +40,7 @@ var (
 	// ErrSilentRenderDisabled indicates speculative silent rendering is turned off (fallback mode).
 	ErrSilentRenderDisabled = errors.New("d3: silent speculative rendering disabled")
 
-	// ErrSilentRenderDenied indicates the Fari 4 admission guard denied a silent draft render.
+	// ErrSilentRenderDenied indicates the Fari 5 admission guard denied a silent draft render.
 	ErrSilentRenderDenied = errors.New("d3: silent render denied by Fari policy")
 
 	// ErrDraftUnavailable indicates B2's PlanDAG has no valid speakable clause at the requested revision.
@@ -1166,6 +1166,7 @@ func (c *SilentRenderController) FinalizeAndSpeak(req FinalizeRequest) (Finalize
 	// If turn was already stopped (e.g., A4 barge-in), discard any RAM buffer
 	// and emit NOTHING to UI or playback graph, with ZERO predictor mutation.
 	if tr.stopHandle.IsStopped() {
+		_, lastDraft := c.turnDraftSnapshot(tr)
 		var dec PromotionDecision
 		if c.worker != nil {
 			_, dec = c.worker.AttemptPromote(FinalClauseSpec{
@@ -1182,7 +1183,7 @@ func (c *SilentRenderController) FinalizeAndSpeak(req FinalizeRequest) (Finalize
 			EmittedText:       false,
 			Stopped:           true,
 			Decision:          dec,
-			WorkerOverheadMS:  tr.lastDraft.WorkerModelMS,
+			WorkerOverheadMS:  lastDraft.WorkerModelMS,
 			PostPredictorHash: c.predictor.StateHash(),
 			ActiveSpecialists: voice.TotalSpecialists,
 		}
@@ -1220,6 +1221,7 @@ func (c *SilentRenderController) FinalizeAndSpeak(req FinalizeRequest) (Finalize
 		if promotedBuf != nil {
 			clear(promotedBuf.PCMBytes)
 		}
+		_, lastDraft := c.turnDraftSnapshot(tr)
 		dec.Promoted = false
 		dec.Inputs.Stopped = true
 		dec.RejectReasons = append(dec.RejectReasons, "stopped_before_playback_handoff")
@@ -1230,7 +1232,7 @@ func (c *SilentRenderController) FinalizeAndSpeak(req FinalizeRequest) (Finalize
 			EmittedText:       false,
 			Stopped:           true,
 			Decision:          dec,
-			WorkerOverheadMS:  tr.lastDraft.WorkerModelMS,
+			WorkerOverheadMS:  lastDraft.WorkerModelMS,
 			PostPredictorHash: c.predictor.StateHash(),
 			ActiveSpecialists: voice.TotalSpecialists,
 		}
@@ -1329,6 +1331,7 @@ func (c *SilentRenderController) FinalizeAndSpeak(req FinalizeRequest) (Finalize
 	// Check stop one final time before mutating RealPredictor or emitting.
 	if tr.stopHandle.IsStopped() {
 		clear(pcmBytes)
+		_, lastDraft := c.turnDraftSnapshot(tr)
 		outcome := FinalizeOutcome{
 			TurnID:            req.TurnID,
 			Promoted:          false,
@@ -1336,7 +1339,7 @@ func (c *SilentRenderController) FinalizeAndSpeak(req FinalizeRequest) (Finalize
 			EmittedText:       false,
 			Stopped:           true,
 			Decision:          dec,
-			WorkerOverheadMS:  tr.lastDraft.WorkerModelMS,
+			WorkerOverheadMS:  lastDraft.WorkerModelMS,
 			PostPredictorHash: c.predictor.StateHash(),
 			ActiveSpecialists: finalPlan.ActiveSpecialists,
 		}
@@ -1349,7 +1352,8 @@ func (c *SilentRenderController) FinalizeAndSpeak(req FinalizeRequest) (Finalize
 
 	renderMS, schedMS := browserRenderModelMS(len(finalPlan.Phones), finalPlan.DurationMS, req.TurnIndex)
 	critModelMS := renderMS + schedMS
-	if c.enabled && (dec.HadBuffer || tr.attempted) {
+	draftAttempted, lastDraft := c.turnDraftSnapshot(tr)
+	if c.enabled && (dec.HadBuffer || draftAttempted) {
 		critModelMS += discardCheckOverheadMS(req.TurnIndex)
 	}
 
@@ -1368,12 +1372,18 @@ func (c *SilentRenderController) FinalizeAndSpeak(req FinalizeRequest) (Finalize
 		Decision:            dec,
 		CriticalPathModelMS: critModelMS,
 		CriticalPathWallMS:  wallMS,
-		WorkerOverheadMS:    tr.lastDraft.WorkerModelMS,
+		WorkerOverheadMS:    lastDraft.WorkerModelMS,
 		PostPredictorHash:   postSnap.StateHash(),
 		ActiveSpecialists:   finalPlan.ActiveSpecialists,
 	}
-	c.recordTrace(tr, req.Revision, outcome, tr.lastDraft.PCMByteLen)
+	c.recordTrace(tr, req.Revision, outcome, lastDraft.PCMByteLen)
 	return outcome, nil
+}
+
+func (c *SilentRenderController) turnDraftSnapshot(tr *activeTurnRecord) (bool, SilentDraftReceipt) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return tr.attempted, tr.lastDraft
 }
 
 func (c *SilentRenderController) emitAuthorized(turnID string, revision int, promoted bool, pcmByteLen int, pcmSHA, text string) {

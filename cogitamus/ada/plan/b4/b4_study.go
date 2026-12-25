@@ -969,7 +969,7 @@ func RunB4(seed int64, codeRev string) (B4Result, replay.ExperimentArtifact, err
 				"Blind human preference and perceptual naturalness of mid-phrase contradiction pivots remain pending human rater completion.",
 			},
 			NextEligibleIDs:     []string{},
-			ReproductionCommand: "GOTMPDIR=/tmp/gotmp go test -race -mod=readonly -count=1 -v ./lab/ada/plan/b4/...",
+			ReproductionCommand: "GOTMPDIR=/tmp/gotmp go test -race -mod=readonly -count=1 -v ./cogitamus/ada/plan/b4/...",
 			RollbackCommand:     "Use b4.HardStopRestartFallback() (ModeHardStopRestart) to enforce explicit hard stop plus fresh final answer.",
 		},
 	}

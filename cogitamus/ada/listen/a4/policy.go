@@ -1,20 +1,20 @@
 // Package a4 implements Ada Track A Wave 4 (A4 · Let the user interrupt / Barge-in):
 // consented full-duplex barge-in comparing manual interrupt (fallback),
-// echo-canceled VAD, and a Fari-4-governed speech-confirmed duck-then-stop
+// echo-canceled VAD, and a Fari-5-governed speech-confirmed duck-then-stop
 // policy consuming A3's EndpointController, D3's PlaybackStopHandle, and F2's
 // continuous-mode capture/indicator/track-teardown contract.
 package a4
 
 import "github.com/WillBeebe/catena-labs/cogitamus/ada/listen/a4/internal/a4policy"
 
-//go:generate sh -c "mkdir -p internal/a4policy && faric go -package a4policy policy.fari > internal/a4policy/policy_gen.go"
+//go:generate sh -c "mkdir -p internal/a4policy && GOWORK=off go run -mod=readonly github.com/WillBeebe/fari/wire/cmd/faric app -experimental-app -profile go -target go_lib -package a4policy -o - policy.fari > internal/a4policy/policy_gen.go.tmp && mv internal/a4policy/policy_gen.go.tmp internal/a4policy/policy_gen.go"
 
 const (
 	maxFariMillionths = 1_000_000
 	maxFariFrames     = 1_000
 	maxFariCount      = 1_000_000_000
 
-	// Locked Fari 4 barge-in & echo-rejection thresholds (matching policy.fari).
+	// Locked Fari 5 barge-in & echo-rejection thresholds (matching policy.fari).
 	HardEchoLockCorrPPM      = 850_000 // Hard speaker-echo lock when output is unmuted
 	EchoRejectCorrPPM        = 650_000 // Speaker-echo rejection floor unless double-talk SNR dominates
 	DoubleTalkOverrideSNRPPM = 650_000 // Minimum residual SNR required to override moderate-high echo correlation
@@ -23,8 +23,8 @@ const (
 	ConfirmSpeechMinFrames   = 3       // Minimum consecutive 20 ms speech frames to confirm StopPlayback
 )
 
-// BargeInAction is the closed decision action emitted by the Fari 4
-// decide_bargein refrain on each 20 ms frame.
+// BargeInAction is the closed decision action emitted by the Fari 5
+// decide_bargein pure fn on each 20 ms frame.
 type BargeInAction string
 
 const (
@@ -36,10 +36,10 @@ const (
 // PolicySourceSHA256 returns the exact SHA-256 digest of the compiled
 // policy.fari source.
 func PolicySourceSHA256() string {
-	return a4policy.SourceSHA256
+	return a4policy.FariSourceDigest
 }
 
-// BargeInInput holds the exact inputs to the Fari 4 decide_bargein refrain.
+// BargeInInput holds the exact inputs to the Fari 5 decide_bargein pure fn.
 type BargeInInput struct {
 	FullDuplexConsented bool
 	ActiveMicIndicator  bool
@@ -52,17 +52,17 @@ type BargeInInput struct {
 }
 
 func fromFariAction(a a4policy.BargeInAction) BargeInAction {
-	switch a {
-	case a4policy.BargeInActionDuck:
+	switch a.Tag {
+	case "Duck":
 		return ActionDuck
-	case a4policy.BargeInActionStopPlayback:
+	case "StopPlayback":
 		return ActionStopPlayback
 	default:
 		return ActionNoAction
 	}
 }
 
-// DecideBargeIn evaluates the compiled Fari 4 decide_bargein state machine.
+// DecideBargeIn evaluates the compiled Fari 5 decide_bargein state machine.
 // Any out-of-range or negative integer input fails closed to ActionNoAction.
 func DecideBargeIn(in BargeInInput) BargeInAction {
 	if in.EchoCorrelationPPM < 0 || in.EchoCorrelationPPM > maxFariMillionths ||
@@ -70,7 +70,7 @@ func DecideBargeIn(in BargeInInput) BargeInAction {
 		in.SpeechConfirmFrames < 0 || in.SpeechConfirmFrames > maxFariFrames {
 		return ActionNoAction
 	}
-	res, err := a4policy.DecideBargein(
+	res, err := a4policy.TryDecideBargein(
 		in.FullDuplexConsented,
 		in.ActiveMicIndicator,
 		in.PlaybackActive,
@@ -86,11 +86,11 @@ func DecideBargeIn(in BargeInInput) BargeInAction {
 	return fromFariAction(res)
 }
 
-// CanCommitInterruptedMemory evaluates the compiled Fari 4
+// CanCommitInterruptedMemory evaluates the compiled Fari 5
 // can_commit_interrupted_memory guard ensuring interrupted or unacknowledged
 // playback never writes a phantom memory entry.
 func CanCommitInterruptedMemory(turnStopped, playbackAcknowledgedFinal, userConfirmedExchange bool) bool {
-	ok, err := a4policy.CanCommitInterruptedMemory(
+	ok, err := a4policy.TryCanCommitInterruptedMemory(
 		turnStopped,
 		playbackAcknowledgedFinal,
 		userConfirmedExchange,
@@ -98,7 +98,7 @@ func CanCommitInterruptedMemory(turnStopped, playbackAcknowledgedFinal, userConf
 	return err == nil && ok
 }
 
-// AdvancementInput captures the exact integer metrics passed to the Fari 4
+// AdvancementInput captures the exact integer metrics passed to the Fari 5
 // accept_a4_advancement gate.
 type AdvancementInput struct {
 	RealInterruptsTotal            int
@@ -110,7 +110,7 @@ type AdvancementInput struct {
 	LeakedTracks                   int
 }
 
-// AcceptA4Advancement evaluates the compiled Fari 4 accept_a4_advancement gate.
+// AcceptA4Advancement evaluates the compiled Fari 5 accept_a4_advancement gate.
 // Any negative or out-of-range metric fails closed to false.
 func AcceptA4Advancement(in AdvancementInput) bool {
 	if in.RealInterruptsTotal < 0 || in.RealInterruptsTotal > maxFariCount ||
@@ -122,7 +122,7 @@ func AcceptA4Advancement(in AdvancementInput) bool {
 		in.LeakedTracks < 0 || in.LeakedTracks > maxFariCount {
 		return false
 	}
-	ok, err := a4policy.AcceptA4Advancement(
+	ok, err := a4policy.TryAcceptA4Advancement(
 		uint64(in.RealInterruptsTotal),
 		uint64(in.RealInterruptsStoppedWithin250),
 		uint64(in.EchoFalseStops),

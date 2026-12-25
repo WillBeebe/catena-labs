@@ -1,14 +1,33 @@
-fari 4
+fari 5
+export application e4policy
+
+profile
+    name "ada_runtime_e4_policy"
+    max_loop_steps 128
+    max_alloc_bytes 4096
+    max_call_depth 8
+    allow_float64 false
+end
+
 # Ada 07 Track E Wave 4 (E4 · Learn when to speculate) hard-coded safety,
 # endpoint, privacy, high-load, deterministic off-switch, and advancement gate
 # policy. Online contextual bandit learning, Wave-3 subsystem integration
 # (A3/B3/C3/D3/E3), chronological replay, and bootstrap statistics stay in Go.
+# Numeric inputs enforce the legacy Fari 4 Range<...> ceilings fail-closed.
 
-type Count = Range<0,1000000000>
-type BasisPoints = Range<0,100000>
-type Millis = Range<0,60000>
+pure fn in_count_range(v: UInt64) -> Bool
+    v <= 1000000000u64
+end
 
-choice SpecAction
+pure fn in_basis_points_range(v: UInt64) -> Bool
+    v <= 100000u64
+end
+
+pure fn in_millis_range(v: UInt64) -> Bool
+    v <= 60000u64
+end
+
+export choice SpecAction
     Defer
     ASROnly
     Plan
@@ -23,22 +42,22 @@ end
 # - under_high_load=true disables SilentRender (honoring E3 eager-render ban),
 #   downgrading SilentRender requests to low-cost ASROnly.
 # - Otherwise returns the requested SpecAction unchanged.
-export refrain validate_action(
+export pure fn validate_action(
     learning_enabled: Bool,
     endpoint_safe: Bool,
     privacy_safe: Bool,
     under_high_load: Bool,
     requested_action: SpecAction
-) -> SpecAction ! {}
-    return match learning_enabled | endpoint_safe | privacy_safe | under_high_load | requested_action
-        false | _     | _     | _     | _            -> Defer
-        true  | false | _     | _     | _            -> Defer
-        true  | true  | false | _     | _            -> Defer
-        true  | true  | true  | true  | SilentRender -> ASROnly
-        true  | true  | true  | _     | Defer        -> Defer
-        true  | true  | true  | _     | ASROnly      -> ASROnly
-        true  | true  | true  | _     | Plan         -> Plan
-        true  | true  | true  | false | SilentRender -> SilentRender
+) -> SpecAction
+    if !learning_enabled || !endpoint_safe || !privacy_safe then
+        Defer
+    else
+        match requested_action
+            Defer -> Defer
+            ASROnly -> ASROnly
+            Plan -> Plan
+            SilentRender -> if under_high_load then ASROnly else SilentRender end
+        end
     end
 end
 
@@ -48,12 +67,12 @@ end
 # - Paired 95% cluster bootstrap interval strictly above zero (ci_above_zero)
 # - Equal or lower mean compute relative to best fixed policy (compute_ok)
 # - No delay regression over 75 ms in any prespecified slice (max_slice_regression_ms <= 75)
-export refrain accept_e4_advancement(
-    safety_violations: Count,
-    median_gain_bps: BasisPoints,
+export pure fn accept_e4_advancement(
+    safety_violations: UInt64,
+    median_gain_bps: UInt64,
     ci_above_zero: Bool,
     compute_ok: Bool,
-    max_slice_regression_ms: Millis
-) -> Bool ! {}
-    return safety_violations == 0 and median_gain_bps >= 1000 and ci_above_zero and compute_ok and max_slice_regression_ms <= 75
+    max_slice_regression_ms: UInt64
+) -> Bool
+    in_count_range(safety_violations) && in_basis_points_range(median_gain_bps) && in_millis_range(max_slice_regression_ms) && safety_violations == 0u64 && median_gain_bps >= 1000u64 && ci_above_zero && compute_ok && max_slice_regression_ms <= 75u64
 end

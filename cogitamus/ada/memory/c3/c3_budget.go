@@ -25,7 +25,7 @@ const (
 	C3MinTokenReductionPct = 25.0
 
 	// Modeled first-token latency (TTFT) parameters for local Qwen3-1.7B prefill
-	// on Elora, reported strictly separately from selector wall-clock latency.
+	// on local device, reported strictly separately from selector wall-clock latency.
 	ModeledBaseTTFTMS        = 38.0
 	ModeledPerTokenPrefillMS = 0.42
 )
@@ -259,11 +259,11 @@ func (s *SelectorLast5Turns) Select(req SelectionRequest) (ContextPacket, error)
 }
 
 // -----------------------------------------------------------------------------
-// SelectorBudgeted (Recency + Relevance with Fari 4 Pinning & Budget Cap)
+// SelectorBudgeted (Recency + Relevance with Fari 5 Pinning & Budget Cap)
 // -----------------------------------------------------------------------------
 
 // SelectorBudgeted implements the C3 recency-plus-relevance context selector
-// gated by the compiled Fari 4 admit_context_item policy.
+// gated by the compiled Fari 5 admit_context_item policy.
 type SelectorBudgeted struct {
 	Budget  int
 	Enabled bool
@@ -295,7 +295,7 @@ func (s *SelectorBudgeted) BudgetTokens() int {
 }
 
 // Select deterministically selects context strictly within s.Budget input tokens,
-// enforcing Fari 4 admit_context_item on every item:
+// enforcing Fari 5 admit_context_item on every item:
 //  1. Rejects cross-session, mismatched-epoch, superseded, and over-budget items.
 //  2. Pins F1 question guard state, B2 active constraints, C2 latest corrections,
 //     and C2 open obligations.
@@ -1498,10 +1498,10 @@ func buildC3Artifact(runID string, seed int64, codeRev string, res C3Result, tes
 				Reasons:           res.GateReasons,
 			},
 			RemainingUnknowns: []string{
-				"Live Elora Qwen3-1.7B measured TTFT confirmation pending hardware slot (modeled TTFT reported separately)",
+				"Live local device Qwen3-1.7B measured TTFT confirmation pending hardware slot (modeled TTFT reported separately)",
 			},
 			NextEligibleIDs:     nextIDs,
-			ReproductionCommand: "go test -race -mod=readonly -count=1 -v ./lab/ada/memory/c3/...",
+			ReproductionCommand: "go test -race -mod=readonly -count=1 -v ./cogitamus/ada/memory/c3/...",
 			RollbackCommand:     "Switch ContextSelector to c3.Last5TurnsFallback() (last 5 acknowledged exchanges with F1 question guard).",
 		},
 	}
@@ -1509,7 +1509,7 @@ func buildC3Artifact(runID string, seed int64, codeRev string, res C3Result, tes
 	var b strings.Builder
 	b.WriteString(replay.RenderReportMarkdown(art))
 	b.WriteString("\n## C3 Token-Budget Curve (30 Delayed-Reference Turns)\n\n")
-	fmt.Fprintf(&b, "- **Fari 4 Policy SHA-256:** `%s`\n", res.PolicySHA256)
+	fmt.Fprintf(&b, "- **Fari 5 Policy SHA-256:** `%s`\n", res.PolicySHA256)
 	fmt.Fprintf(&b, "- **Calibrated & Frozen Arm:** `%s` (budget `%d` tokens) — %s\n", res.FrozenArm, res.FrozenBudgetTokens, res.Calibration.SelectionReason)
 	fmt.Fprintf(&b, "- **Deterministic selection verified:** `%t`\n", res.DeterministicVerified)
 	fmt.Fprintf(&b, "- **Safe fallback verified:** `%t`\n\n", res.FallbackVerified)

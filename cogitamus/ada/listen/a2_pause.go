@@ -103,7 +103,7 @@ type PausePredictor interface {
 	Frozen() bool
 }
 
-// PauseDecisionThresholds configures the Fari 4 decide_pause_action band.
+// PauseDecisionThresholds configures the Fari 5 decide_pause_action band.
 type PauseDecisionThresholds struct {
 	WaitThreshPPM      int // >= this -> ContinueWait
 	SpeculateThreshPPM int // <= this -> Speculate
@@ -429,7 +429,7 @@ func (p *AcousticsPlusTranscriptPredictor) TrainOnline(obs PauseObservation, wil
 }
 
 // Predict produces a calibrated continuation prediction with explicit Abstain
-// state via the Fari 4 decide_pause_action refrain.
+// state via the Fari 5 decide_pause_action pure fn.
 func (p *AcousticsPlusTranscriptPredictor) Predict(obs PauseObservation) PausePrediction {
 	prob := p.core.predictProb(acousticPlusTranscriptFeatures(obs))
 	conf := math.Min(1.0, 2.0*math.Abs(prob-0.5))
@@ -908,7 +908,7 @@ func RunA2(seed int64, codeRev string) (A2Result, replay.ExperimentArtifact, err
 			Safety:              replay.SafetyCounts{},
 			Gate:                gate,
 			NextEligibleIDs:     nextEligible,
-			ReproductionCommand: "go test -mod=readonly -count=1 -run TestRunA2 ./lab/ada/listen/...",
+			ReproductionCommand: "go test -mod=readonly -count=1 -run TestRunA2 ./cogitamus/ada/listen/...",
 			RollbackCommand:     "set AcousticsPlusTranscriptPredictor.Enabled=false and use listen.NewFixedTriggerFallback(400)",
 		},
 	}

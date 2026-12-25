@@ -467,11 +467,11 @@ func writeJSONError(w http.ResponseWriter, status int, code, msg string) {
 	writeJSON(w, status, apiError{Error: msg, Code: code})
 }
 
-// RelayConfig configures the local-to-Elora RelayHandler boundary.
+// RelayConfig configures the browser-to-local-host RelayHandler boundary.
 type RelayConfig struct {
 	AllowedHosts   []string
 	AllowedOrigins []string
-	PrivateModels  []string // models permitted on the private Elora route (e.g. "elora", "local", "qwen3-1.7b")
+	PrivateModels  []string // models permitted on the private local route (e.g. "private", "local", "qwen3-1.7b")
 	MaxBodyBytes   int64
 	Timeout        time.Duration
 }
@@ -481,16 +481,16 @@ func DefaultRelayConfig() RelayConfig {
 	return RelayConfig{
 		AllowedHosts:   []string{"localhost", "127.0.0.1", "[::1]", "example.com"},
 		AllowedOrigins: []string{"http://localhost", "http://127.0.0.1", "https://localhost"},
-		PrivateModels:  []string{"elora", "local", DefaultQwenModelID},
+		PrivateModels:  []string{"private", "local", DefaultQwenModelID},
 		MaxBodyBytes:   DefaultMaxBodyBytes,
 		Timeout:        5 * time.Second,
 	}
 }
 
-// RelayHandler models the private relay between browser host and Elora backend:
+// RelayHandler models the private relay between browser host and local backend:
 // enforces host/origin/content-type/body-size/route allowlists, forwards only
 // allowlisted fields (preserving version/revision/arm/epoch/intent/is_draft),
-// remaps "elora" -> "local", never forwards partial audio to hosted models, and
+// remaps "private" -> "local", never forwards partial audio to hosted models, and
 // supports deterministic transport timeout/error injection for offline tests.
 type RelayHandler struct {
 	upstream      http.Handler
@@ -512,7 +512,7 @@ func NewRelayHandler(upstream http.Handler, cfg RelayConfig) *RelayHandler {
 		cfg.Timeout = 5 * time.Second
 	}
 	if len(cfg.PrivateModels) == 0 {
-		cfg.PrivateModels = []string{"elora", "local", DefaultQwenModelID}
+		cfg.PrivateModels = []string{"private", "local", DefaultQwenModelID}
 	}
 	hosts := make(map[string]bool, len(cfg.AllowedHosts))
 	for _, h := range cfg.AllowedHosts {
@@ -631,7 +631,7 @@ func (rh *RelayHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// 6. Model validation and "elora" -> "local" remapping; NEVER forward partial audio to hosted models!
+	// 6. Model validation and "private" -> "local" remapping; NEVER forward partial audio to hosted models!
 	if rawModel, hasModel := filtered["model"]; hasModel {
 		modelStr, ok := rawModel.(string)
 		if !ok {
@@ -645,7 +645,7 @@ func (rh *RelayHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		if lowModel == "elora" {
+		if lowModel == "private" {
 			filtered["model"] = "local"
 		}
 	}

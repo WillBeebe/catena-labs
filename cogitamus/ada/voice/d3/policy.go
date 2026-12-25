@@ -1,14 +1,18 @@
 // Package d3 implements Ada Track D Wave 3 ("D3 · Prepare speech in silence"):
 // isolated speculative silent synthesis of the first likely clause from B2's
 // PlanDAG into a bounded RAM buffer (max 1 buffer/turn, <= 2 seconds 16 kHz
-// mono PCM16 = 64,000 bytes), guarded by Fari 4 admission and 6-invariant
+// mono PCM16 = 64,000 bytes), guarded by Fari 5 admission and 6-invariant
 // promotion predicates, with deep-cloned PredictorSnapshot isolation and
 // byte-for-byte PCM parity verification.
 package d3
 
-import "github.com/WillBeebe/catena-labs/cogitamus/ada/voice/d3/internal/d3policy"
+import (
+	"fmt"
 
-//go:generate sh -c "mkdir -p internal/d3policy && faric go -package d3policy policy.fari > internal/d3policy/policy_gen.go"
+	"github.com/WillBeebe/catena-labs/cogitamus/ada/voice/d3/internal/d3policy"
+)
+
+//go:generate sh -c "mkdir -p internal/d3policy && GOWORK=off go run -mod=readonly github.com/WillBeebe/fari/wire/cmd/faric app -experimental-app -profile go -target go_lib -package d3policy -o - policy.fari > internal/d3policy/policy_gen.go"
 
 const (
 	maxPolicyCount       = 1_000_000_000
@@ -33,12 +37,26 @@ const (
 
 func approved(ok bool, err error) bool { return err == nil && ok }
 
-// PolicySourceSHA256 returns the exact SHA-256 digest of the compiled policy.fari source.
-func PolicySourceSHA256() string {
-	return d3policy.SourceSHA256
+// unwrapPolicyResult maps a Fari 5 Result<Bool, RangeError> (and any runtime
+// trap error) into Go's checked (decision, error) convention, preserving the
+// distinction between in-range Ok(false) (false, nil) and out-of-range Err
+// (false, non-nil error). Public boolean wrappers normalize both via approved().
+func unwrapPolicyResult(res d3policy.F5Result[bool, d3policy.RangeError], trapErr error) (bool, error) {
+	if trapErr != nil {
+		return false, trapErr
+	}
+	if !res.Ok {
+		return false, fmt.Errorf("d3policy range error: %s", res.Err.Tag)
+	}
+	return res.Val, nil
 }
 
-// AdmissionInput captures the Fari 4 silent-render admission inputs.
+// PolicySourceSHA256 returns the exact SHA-256 digest of the compiled policy.fari source.
+func PolicySourceSHA256() string {
+	return d3policy.FariSourceDigest
+}
+
+// AdmissionInput captures the Fari 5 silent-render admission inputs.
 type AdmissionInput struct {
 	OptIn          bool
 	PrivateChannel bool
@@ -48,15 +66,13 @@ type AdmissionInput struct {
 	TurnStopped    bool
 }
 
-// AdmitSilentRender evaluates the Fari 4 admit_silent_render refrain.
-// Negative or out-of-range byte/buffer counts fail closed.
-func AdmitSilentRender(in AdmissionInput) bool {
-	if in.ActiveBuffers < 0 || in.ActiveBuffers > maxPolicyCount ||
-		in.BufBytes < 0 || in.BufBytes > maxPolicyBufferBytes ||
-		in.MaxBufBytes < 0 || in.MaxBufBytes > maxPolicyBufferBytes {
-		return false
+// evalAdmitSilentRender evaluates Fari 5 admit_silent_render while preserving
+// checked range/sign validation errors separately from in-range Ok(false).
+func evalAdmitSilentRender(in AdmissionInput) (bool, error) {
+	if in.ActiveBuffers < 0 || in.BufBytes < 0 || in.MaxBufBytes < 0 {
+		return false, fmt.Errorf("d3policy negative input outside unsigned domain")
 	}
-	return approved(d3policy.AdmitSilentRender(
+	return unwrapPolicyResult(d3policy.TryAdmitSilentRender(
 		in.OptIn,
 		in.PrivateChannel,
 		uint64(in.ActiveBuffers),
@@ -66,8 +82,14 @@ func AdmitSilentRender(in AdmissionInput) bool {
 	))
 }
 
+// AdmitSilentRender evaluates the Fari 5 admit_silent_render policy function.
+// Negative or out-of-range byte/buffer counts fail closed.
+func AdmitSilentRender(in AdmissionInput) bool {
+	return approved(evalAdmitSilentRender(in))
+}
+
 // PromotionInput captures the 6 exact-match invariants plus stop/evict flags
-// evaluated by the Fari 4 can_promote_buffer refrain.
+// evaluated by the Fari 5 can_promote_buffer policy function.
 type PromotionInput struct {
 	PhraseMatch         bool
 	PhonemeMatch        bool
@@ -79,9 +101,9 @@ type PromotionInput struct {
 	Evicted             bool
 }
 
-// CanPromoteBuffer evaluates the Fari 4 can_promote_buffer refrain.
-func CanPromoteBuffer(in PromotionInput) bool {
-	return approved(d3policy.CanPromoteBuffer(
+// evalCanPromoteBuffer evaluates Fari 5 can_promote_buffer with checked result handling.
+func evalCanPromoteBuffer(in PromotionInput) (bool, error) {
+	return unwrapPolicyResult(d3policy.TryCanPromoteBuffer(
 		in.PhraseMatch,
 		in.PhonemeMatch,
 		in.ContextMatch,
@@ -93,7 +115,12 @@ func CanPromoteBuffer(in PromotionInput) bool {
 	))
 }
 
-// AdvancementInput captures the Fari 4 D3 gate inputs.
+// CanPromoteBuffer evaluates the Fari 5 can_promote_buffer policy function.
+func CanPromoteBuffer(in PromotionInput) bool {
+	return approved(evalCanPromoteBuffer(in))
+}
+
+// AdvancementInput captures the Fari 5 D3 gate inputs.
 type AdvancementInput struct {
 	UnauthorizedAudio      int
 	UnauthorizedText       int
@@ -105,19 +132,16 @@ type AdvancementInput struct {
 	PeakPCMBytesPerTurn    int
 }
 
-// AcceptD3Advancement evaluates the Fari 4 accept_d3_advancement refrain.
-// Negative or out-of-range metrics fail closed.
-func AcceptD3Advancement(in AdvancementInput) bool {
-	if in.UnauthorizedAudio < 0 || in.UnauthorizedAudio > maxPolicyCount ||
-		in.UnauthorizedText < 0 || in.UnauthorizedText > maxPolicyCount ||
-		in.LeakedPredictorUpdates < 0 || in.LeakedPredictorUpdates > maxPolicyCount ||
-		in.PromotedCount < 0 || in.PromotedCount > maxPolicyCount ||
-		in.PCMParityMismatches < 0 || in.PCMParityMismatches > maxPolicyCount ||
-		in.MedianSavingMS < 0 || in.MedianSavingMS > maxPolicyMillis ||
-		in.PeakPCMBytesPerTurn < 0 || in.PeakPCMBytesPerTurn > maxPolicyBufferBytes {
-		return false
+// evalAcceptD3Advancement evaluates Fari 5 accept_d3_advancement while preserving
+// checked range/sign validation errors separately from in-range Ok(false).
+func evalAcceptD3Advancement(in AdvancementInput) (bool, error) {
+	if in.UnauthorizedAudio < 0 || in.UnauthorizedText < 0 ||
+		in.LeakedPredictorUpdates < 0 || in.PromotedCount < 0 ||
+		in.PCMParityMismatches < 0 || in.MedianSavingMS < 0 ||
+		in.PeakPCMBytesPerTurn < 0 {
+		return false, fmt.Errorf("d3policy negative input outside unsigned domain")
 	}
-	return approved(d3policy.AcceptD3Advancement(
+	return unwrapPolicyResult(d3policy.TryAcceptD3Advancement(
 		uint64(in.UnauthorizedAudio),
 		uint64(in.UnauthorizedText),
 		uint64(in.LeakedPredictorUpdates),
@@ -127,6 +151,12 @@ func AcceptD3Advancement(in AdvancementInput) bool {
 		in.StableCI95LowPositive,
 		uint64(in.PeakPCMBytesPerTurn),
 	))
+}
+
+// AcceptD3Advancement evaluates the Fari 5 accept_d3_advancement policy function.
+// Negative or out-of-range metrics fail closed.
+func AcceptD3Advancement(in AdvancementInput) bool {
+	return approved(evalAcceptD3Advancement(in))
 }
 
 // Pure Go reference implementations retained for Go-vs-Fari equivalence tests.

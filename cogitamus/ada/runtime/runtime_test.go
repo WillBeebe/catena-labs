@@ -125,8 +125,8 @@ func TestRunE1(t *testing.T) {
 	if !res.Gate.Passed || res.Gate.Decision != replay.DecisionAdvance {
 		t.Fatalf("expected E1 deterministic gate to pass: %+v", res.Gate)
 	}
-	if !res.Gate.LiveEloraCheckPending || len(art.Summary.PendingChecks) == 0 {
-		t.Fatalf("expected live Elora 12-pair check to be honestly marked pending")
+	if !res.Gate.LiveInferenceCheckPending || len(art.Summary.PendingChecks) == 0 {
+		t.Fatalf("expected live inference 12-pair check to be honestly marked pending")
 	}
 
 	// Verify real reclamation, slot reuse, cancellation, and backpressure events exist in timeline.

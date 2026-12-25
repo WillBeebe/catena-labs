@@ -242,18 +242,18 @@ func TestRunConfirmABBA60TurnsAndGate(t *testing.T) {
 		t.Errorf("expected top-level decision=%q on synthetic dry-run, got %q", DecisionInconclusive, art.Summary.Decision)
 	}
 	hasHumanPending := false
-	hasSafariPending := false
+	hasBrowserPending := false
 	for _, p := range art.Summary.PendingChecks {
 		low := strings.ToLower(p)
 		if strings.Contains(low, "human") {
 			hasHumanPending = true
 		}
-		if strings.Contains(low, "safari") {
-			hasSafariPending = true
+		if strings.Contains(low, "browser") && strings.Contains(low, "10-turn") {
+			hasBrowserPending = true
 		}
 	}
-	if !hasHumanPending || !hasSafariPending {
-		t.Errorf("expected PendingChecks to list both human recordings and Safari hardware check; got %v", art.Summary.PendingChecks)
+	if !hasHumanPending || !hasBrowserPending {
+		t.Errorf("expected PendingChecks to list both human recordings and 10-turn browser hardware check; got %v", art.Summary.PendingChecks)
 	}
 
 	// X1 boundary diagnostics must appear in report.md.

@@ -323,8 +323,8 @@ func (p *BoundedHypothesisPlanner) MaxSlots() int { return MaxLLMSlots }
 // PeakConcurrentSlots returns the highest concurrent LLM slots observed by this planner.
 func (p *BoundedHypothesisPlanner) PeakConcurrentSlots() int { return p.slotGuard.PeakConcurrent() }
 
-// SelectStrategy queries the A2 PausePredictor and evaluates the compiled Fari 4
-// choose_strategy refrain.
+// SelectStrategy queries the A2 PausePredictor and evaluates the compiled Fari 5
+// choose_strategy function.
 func (p *BoundedHypothesisPlanner) SelectStrategy(obs listen.PauseObservation, slotBusy, lateNegationRisk bool) (Strategy, listen.PausePrediction) {
 	pred := p.pausePred.Predict(obs)
 	if p.forceArm == ArmSingleDraft {

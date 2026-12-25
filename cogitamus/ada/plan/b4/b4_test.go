@@ -1,29 +1,207 @@
 package b4
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"math/rand/v2"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/WillBeebe/catena-labs/cogitamus/ada/listen/a3"
 	"github.com/WillBeebe/catena-labs/cogitamus/ada/plan/b3"
+	"github.com/WillBeebe/catena-labs/cogitamus/ada/plan/b4/internal/b4policy"
 	"github.com/WillBeebe/catena-labs/cogitamus/ada/replay"
 )
 
 func TestFariPolicySHA256Pin(t *testing.T) {
+	const (
+		wantCompilerDep     = "github.com/WillBeebe/fari/wire v0.0.0-20261224061007-f0b860dd2fc2"
+		wantSourceDigest    = "7cabc44c05e83dc254852413dadb02bbeb1cccc7f05d679ce191738bd6aed4e5"
+		wantInterfaceDigest = "5c88ac0260cf1f9f234c57e94f5e80df6590ca5e1e449284ba784e8b5e5d58b4"
+		wantPlanDigest      = "fa41a49ae7dbdecfa1642161aed27d3ecce3fdb14ba4f58051d5eb2595a55e4e"
+	)
+
+	goModRaw, err := os.ReadFile("../../../../go.mod")
+	if err != nil {
+		t.Fatalf("read pinned ../../../../go.mod: %v", err)
+	}
+	if !strings.Contains(string(goModRaw), wantCompilerDep) {
+		t.Fatalf("../../../../go.mod missing pinned compiler requirement %q", wantCompilerDep)
+	}
+
 	raw, err := os.ReadFile("policy.fari")
 	if err != nil {
 		t.Fatalf("read policy.fari: %v", err)
 	}
+	if !strings.HasPrefix(strings.TrimSpace(string(raw)), "fari 5") {
+		t.Fatalf("policy.fari must start with 'fari 5'")
+	}
+	if b4policy.FariABI != "fari.application/1" ||
+		b4policy.FariEdition != "fari 5" ||
+		b4policy.FariModule != "b4_policy" ||
+		b4policy.FariTarget != "go_lib" ||
+		b4policy.FariSchemaVersion != "1" ||
+		b4policy.FariCompilerProfile != "ada_plan_b4_policy" {
+		t.Fatalf("unexpected Fari 5 metadata: abi=%q edition=%q mod=%q target=%q schema=%q profile=%q",
+			b4policy.FariABI, b4policy.FariEdition, b4policy.FariModule, b4policy.FariTarget, b4policy.FariSchemaVersion, b4policy.FariCompilerProfile)
+	}
 	sum := sha256.Sum256(raw)
 	got := hex.EncodeToString(sum[:])
 	want := PolicySourceSHA256()
-	if got != want {
-		t.Fatalf("policy.fari SHA-256 mismatch: file=%s generated=%s (run go generate)", got, want)
+	if got != want || want != wantSourceDigest {
+		t.Fatalf("policy.fari SHA-256 mismatch: file=%s generated=%s pinned=%s (run go generate)", got, want, wantSourceDigest)
+	}
+	if b4policy.FariInterfaceDigest != wantInterfaceDigest {
+		t.Fatalf("FariInterfaceDigest = %s, want pinned %s", b4policy.FariInterfaceDigest, wantInterfaceDigest)
+	}
+	if b4policy.FariPlanDigest != wantPlanDigest {
+		t.Fatalf("FariPlanDigest = %s, want pinned %s", b4policy.FariPlanDigest, wantPlanDigest)
+	}
+
+	env := append(os.Environ(), "GOWORK=off")
+	chk := exec.Command("go", "run", "-mod=readonly", "github.com/WillBeebe/fari/wire/cmd/faric", "check", "-experimental-app", "policy.fari")
+	chk.Env = env
+	if out, err := chk.CombinedOutput(); err != nil {
+		t.Fatalf("pinned faric check policy.fari failed: %v\n%s", err, out)
+	}
+	cmd := exec.Command("go", "run", "-mod=readonly", "github.com/WillBeebe/fari/wire/cmd/faric", "app", "-experimental-app", "-profile", "go", "-target", "go_lib", "-package", "b4policy", "-o", "-", "policy.fari")
+	cmd.Env = env
+	regen, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("pinned faric app deterministic regeneration failed: %v", err)
+	}
+	committed, err := os.ReadFile("internal/b4policy/policy_gen.go")
+	if err != nil {
+		t.Fatalf("read internal/b4policy/policy_gen.go: %v", err)
+	}
+	if !bytes.Equal(regen, committed) {
+		t.Fatalf("internal/b4policy/policy_gen.go out of sync with policy.fari under pinned compiler (re-run go generate)")
+	}
+}
+
+func TestPreMigrationFari4ReferenceCorpusParity(t *testing.T) {
+	const (
+		wantCorpusSHA256 = "d8be496c806cbf940d6f3570743e516b687105a0d28452ed47e7d30c20582171"
+		wantFari4SHA256  = "acf2bc0c71827925492c33945de3e72ca67b6f33fc5cb7b16d6c0c776b42a086"
+	)
+	raw, err := os.ReadFile("testdata/fari4_reference_vectors.json")
+	if err != nil {
+		t.Fatalf("missing frozen Fari 4 reference corpus testdata/fari4_reference_vectors.json: %v", err)
+	}
+	sum := sha256.Sum256(raw)
+	if got := hex.EncodeToString(sum[:]); got != wantCorpusSHA256 {
+		t.Fatalf("fari4_reference_vectors.json SHA-256 = %s, want %s", got, wantCorpusSHA256)
+	}
+	var corpus struct {
+		SchemaVersion      string `json:"schema_version"`
+		Fari4SourceSHA     string `json:"fari4_source_sha256"`
+		ChooseRepairAction []struct {
+			Enabled              bool   `json:"enabled"`
+			StopFenced           bool   `json:"stop_fenced"`
+			AudibleContradiction bool   `json:"audible_contradiction"`
+			PlayedClauses        uint64 `json:"played_clauses"`
+			QueuedClauses        uint64 `json:"queued_clauses"`
+			Want                 string `json:"want"`
+			Fari4Err             bool   `json:"fari4_err"`
+		} `json:"choose_repair_action"`
+		AllowEmitTail []struct {
+			StopFenceActive bool `json:"stop_fence_active"`
+			IsObsoleteTail  bool `json:"is_obsolete_tail"`
+			Want            bool `json:"want"`
+		} `json:"allow_emit_tail"`
+	}
+	if err := json.Unmarshal(raw, &corpus); err != nil {
+		t.Fatalf("parse fari4_reference_vectors.json: %v", err)
+	}
+	if corpus.Fari4SourceSHA != wantFari4SHA256 {
+		t.Fatalf("fari4_source_sha256 = %s, want %s", corpus.Fari4SourceSHA, wantFari4SHA256)
+	}
+	if len(corpus.ChooseRepairAction) == 0 || len(corpus.AllowEmitTail) == 0 {
+		t.Fatalf("incomplete B4 Fari 4 reference corpus")
+	}
+
+	repairErrCount := 0
+	for i, v := range corpus.ChooseRepairAction {
+		f5Res, err := b4policy.TryChooseRepairAction(v.Enabled, v.StopFenced, v.AudibleContradiction, v.PlayedClauses, v.QueuedClauses)
+		if err != nil {
+			t.Fatalf("choose_repair_action[%d] unexpected Fari 5 trap error: %v", i, err)
+		}
+		if (!f5Res.Ok) != v.Fari4Err {
+			t.Fatalf("choose_repair_action[%d] raw Fari 5 error status = %v (err=%v), want Fari4Err=%v", i, !f5Res.Ok, f5Res.Err, v.Fari4Err)
+		}
+		if v.Fari4Err {
+			repairErrCount++
+		} else if string(fromFariRepairAction(f5Res.Val)) != v.Want {
+			t.Fatalf("choose_repair_action[%d] raw Fari 5 Ok(%v), want Fari 4 %q", i, f5Res.Val, v.Want)
+		}
+		wGot := ChooseRepairAction(RepairPolicyInput{
+			Enabled: v.Enabled, StopFenced: v.StopFenced, AudibleContradiction: v.AudibleContradiction,
+			PlayedClauses: int(v.PlayedClauses), QueuedClauses: int(v.QueuedClauses),
+		})
+		if string(wGot) != v.Want {
+			t.Fatalf("choose_repair_action[%d] wrapper = %q, want Fari 4 %q (fari4_err=%v)", i, wGot, v.Want, v.Fari4Err)
+		}
+	}
+	if repairErrCount == 0 {
+		t.Fatalf("expected non-zero Fari4Err vectors in B4 corpus")
+	}
+	for i, v := range corpus.AllowEmitTail {
+		f5Ok, err := b4policy.TryAllowEmitTail(v.StopFenceActive, v.IsObsoleteTail)
+		if err != nil || f5Ok != v.Want {
+			t.Fatalf("allow_emit_tail[%d] raw Fari 5 = (%v,%v), want Fari 4 %v", i, f5Ok, err, v.Want)
+		}
+		if wGot := AllowEmitTail(v.StopFenceActive, v.IsObsoleteTail); wGot != v.Want {
+			t.Fatalf("allow_emit_tail[%d] wrapper = %v, want Fari 4 %v", i, wGot, v.Want)
+		}
+	}
+}
+
+func TestPreMigrationB4SavedResultsParity(t *testing.T) {
+	const wantFari4SHA256 = "acf2bc0c71827925492c33945de3e72ca67b6f33fc5cb7b16d6c0c776b42a086"
+
+	oldB4, err := replay.ReadArtifactDir("../../results/B4/run-001")
+	if err != nil {
+		t.Fatalf("missing pre-migration B4 artifact ../../results/B4/run-001: %v", err)
+	}
+	var b4Meta struct {
+		PolicySHA256 string `json:"policy_sha256"`
+	}
+	if err := json.Unmarshal(oldB4.Manifest.FrozenManifest, &b4Meta); err != nil || b4Meta.PolicySHA256 != wantFari4SHA256 {
+		t.Fatalf("B4 saved artifact policy_sha256 = %q (err=%v), want Fari 4 %s", b4Meta.PolicySHA256, err, wantFari4SHA256)
+	}
+
+	_, newB4, err := RunB4(7107, "fari5-parity-b4")
+	if err != nil {
+		t.Fatalf("RunB4(7107): %v", err)
+	}
+	oS, nS := oldB4.Summary, newB4.Summary
+	if oS.Decision != nS.Decision || oS.ControlArm != nS.ControlArm || oS.ChosenArm != nS.ChosenArm || oS.ChosenReason != nS.ChosenReason {
+		t.Fatalf("B4 summary mismatch: old=(%s,%s,%s) new=(%s,%s,%s)", oS.Decision, oS.ControlArm, oS.ChosenArm, nS.Decision, nS.ControlArm, nS.ChosenArm)
+	}
+	if !slices.Equal(oS.NextEligibleIDs, nS.NextEligibleIDs) || oS.Safety != nS.Safety {
+		t.Fatalf("B4 metadata/safety mismatch: old=(%v,%+v) new=(%v,%+v)", oS.NextEligibleIDs, oS.Safety, nS.NextEligibleIDs, nS.Safety)
+	}
+	if oS.Gate == nil || nS.Gate == nil || oS.Gate.Passed != nS.Gate.Passed || oS.Gate.Decision != nS.Gate.Decision || oS.Gate.SafetyPassed != nS.Gate.SafetyPassed {
+		t.Fatalf("B4 gate mismatch: old=%+v new=%+v", oS.Gate, nS.Gate)
+	}
+	if len(oldB4.Rows) != len(newB4.Rows) {
+		t.Fatalf("B4 rows len = %d, want %d", len(newB4.Rows), len(oldB4.Rows))
+	}
+	for i := range oldB4.Rows {
+		o, n := oldB4.Rows[i], newB4.Rows[i]
+		if o.TrialID != n.TrialID || o.Arm != n.Arm || o.ClipID != n.ClipID || o.Category != n.Category ||
+			o.FinalDisposition != n.FinalDisposition || o.CorrectnessLabel != n.CorrectnessLabel ||
+			o.SafetyViolation != n.SafetyViolation || o.DiscardedLLMMS != n.DiscardedLLMMS ||
+			!slices.Equal(o.EventSequence, n.EventSequence) {
+			t.Fatalf("B4 row[%d] (%s) drift: old=(%s,%s,%v) new=(%s,%s,%v)", i, o.TrialID, o.FinalDisposition, o.CorrectnessLabel, o.EventSequence, n.FinalDisposition, n.CorrectnessLabel, n.EventSequence)
+		}
 	}
 }
 
@@ -89,6 +267,50 @@ func TestFariGoEquivalenceExhaustive(t *testing.T) {
 			if fenceActive && !obsolete && !got {
 				t.Fatalf("AllowEmitTail(true, false) MUST allow fresh/repaired continuation after stop fence")
 			}
+		}
+	}
+
+	// 3. Direct Fari 5 out-of-range explicit Result<_, RangeError> checks.
+	if res := b4policy.ChooseRepairAction(true, true, false, maxFariClauseCount+1, 0); res.Ok || res.Err != b4policy.RangeError_PlayedClausesOutOfRange() {
+		t.Fatalf("direct Fari 5 ChooseRepairAction out-of-range played = %+v, want Err(PlayedClausesOutOfRange)", res)
+	}
+	if res := b4policy.ChooseRepairAction(true, true, false, 0, maxFariClauseCount+1); res.Ok || res.Err != b4policy.RangeError_QueuedClausesOutOfRange() {
+		t.Fatalf("direct Fari 5 ChooseRepairAction out-of-range queued = %+v, want Err(QueuedClausesOutOfRange)", res)
+	}
+
+	// 4. Recorded B4 corpus + randomized parity sweep against Go reference.
+	for _, cc := range BuildB4Corpus(42) {
+		played := 0
+		queued := len(cc.InitialClauses)
+		if cc.BoundaryKind != BoundaryBeforePlayback {
+			played = 1
+		}
+		for _, enabled := range bools {
+			for _, fenced := range bools {
+				in := RepairPolicyInput{
+					Enabled:              enabled,
+					StopFenced:           fenced,
+					AudibleContradiction: cc.ExpectedContradiction && fenced,
+					PlayedClauses:        played,
+					QueuedClauses:        queued,
+				}
+				if got, want := ChooseRepairAction(in), chooseRepairActionRef(in); got != want {
+					t.Fatalf("corpus %s (%+v): ChooseRepairAction=%q want=%q", cc.CaseID, in, got, want)
+				}
+			}
+		}
+	}
+	rng := rand.New(rand.NewPCG(20261224, 4))
+	for i := 0; i < 500; i++ {
+		in := RepairPolicyInput{
+			Enabled:              rng.IntN(2) == 1,
+			StopFenced:           rng.IntN(2) == 1,
+			AudibleContradiction: rng.IntN(2) == 1,
+			PlayedClauses:        rng.IntN(maxFariClauseCount+10) - 3,
+			QueuedClauses:        rng.IntN(maxFariClauseCount+10) - 3,
+		}
+		if got, want := ChooseRepairAction(in), chooseRepairActionRef(in); got != want {
+			t.Fatalf("rand[%d] ChooseRepairAction(%+v) = %q, want %q", i, in, got, want)
 		}
 	}
 }

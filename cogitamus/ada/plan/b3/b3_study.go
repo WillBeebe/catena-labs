@@ -934,7 +934,7 @@ func RunB3(seed int64, codeRev string) (B3Result, replay.ExperimentArtifact, err
 				"Live Qwen3 token-generation timing variance under real Elora slot load pending private-slot confirmation.",
 			},
 			NextEligibleIDs:     nextIDs,
-			ReproductionCommand: "GOTMPDIR=/tmp/gotmp go test -race -mod=readonly -count=1 -v ./lab/ada/plan/b3/...",
+			ReproductionCommand: "GOTMPDIR=/tmp/gotmp go test -race -mod=readonly -count=1 -v ./cogitamus/ada/plan/b3/...",
 			RollbackCommand:     "Use b3.SingleJobFallback() to disable dual-sketch branching and revert to single-job/defer.",
 		},
 	}

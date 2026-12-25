@@ -1,21 +1,77 @@
-fari 4
+fari 5
 # Ada Planning Track (B1 & B2) deterministic clause-cut and DAG-reuse policy.
 # Stream tokenization, timing telemetry, graph storage, and replay stay in Go.
 
-type Count = Range<0,1000000000>
+export application plan_policy
+
+profile
+    name "ada_plan_policy"
+    max_loop_steps 128
+    max_alloc_bytes 4096
+    max_call_depth 8
+    allow_float64 false
+end
+
+export choice RangeError
+    WordCountOutOfRange
+    MinWordsOutOfRange
+    MaxWordsOutOfRange
+    LegacyCapOutOfRange
+end
 
 # B1: Approve a syntactic first-clause cut only when the boundary is
 # syntactically complete, does not split inside a decimal/number, proper name,
 # quotation, negation scope, or conditional premise, does not emit an empty or
-# filler-only opening, and respects bounded clause word length.
-export refrain can_cut_clause(syntactic_complete: Bool, inside_decimal_or_number: Bool, inside_name: Bool, inside_quotation: Bool, inside_negation: Bool, inside_conditional_premise: Bool, filler_only_start: Bool, word_count: Count, min_words: Count, max_words: Count) -> Bool ! {}
-    return syntactic_complete and not inside_decimal_or_number and not inside_name and not inside_quotation and not inside_negation and not inside_conditional_premise and not filler_only_start and min_words > 0 and max_words >= min_words and word_count >= min_words and word_count <= max_words
+# filler-only opening, and respects bounded clause word length [1, 1000000000].
+export pure fn can_cut_clause(
+    syntactic_complete: Bool,
+    inside_decimal_or_number: Bool,
+    inside_name: Bool,
+    inside_quotation: Bool,
+    inside_negation: Bool,
+    inside_conditional_premise: Bool,
+    filler_only_start: Bool,
+    word_count: UInt64,
+    min_words: UInt64,
+    max_words: UInt64
+) -> Result<Bool, RangeError>
+    let max_count: UInt64 = 1000000000u64
+    if word_count > max_count then
+        Err(WordCountOutOfRange)
+    else
+        if min_words > max_count then
+            Err(MinWordsOutOfRange)
+        else
+            if max_words > max_count then
+                Err(MaxWordsOutOfRange)
+            else
+                let guards_ok: Bool = syntactic_complete && !inside_decimal_or_number && !inside_name && !inside_quotation && !inside_negation && !inside_conditional_premise && !filler_only_start
+                let length_ok: Bool = min_words > 0u64 && max_words >= min_words && word_count >= min_words && word_count <= max_words
+                Ok(guards_ok && length_ok)
+            end
+        end
+    end
 end
 
 # B1 fallback: Historical provider.py seven-word first-clause cap or terminal
-# punctuation boundary.
-export refrain can_cut_legacy_clause(has_terminal_punct: Bool, word_count: Count, is_first_clause: Bool, legacy_cap: Count) -> Bool ! {}
-    return word_count > 0 and (has_terminal_punct or (is_first_clause and legacy_cap > 0 and word_count >= legacy_cap))
+# punctuation boundary, bounded to [0, 1000000000].
+export pure fn can_cut_legacy_clause(
+    has_terminal_punct: Bool,
+    word_count: UInt64,
+    is_first_clause: Bool,
+    legacy_cap: UInt64
+) -> Result<Bool, RangeError>
+    let max_count: UInt64 = 1000000000u64
+    if word_count > max_count then
+        Err(WordCountOutOfRange)
+    else
+        if legacy_cap > max_count then
+            Err(LegacyCapOutOfRange)
+        else
+            let cap_reached: Bool = is_first_clause && legacy_cap > 0u64 && word_count >= legacy_cap
+            Ok(word_count > 0u64 && (has_terminal_punct || cap_reached))
+        end
+    end
 end
 
 # B2: Approve reusing a plan DAG node across a revision only when the DAG
@@ -23,12 +79,26 @@ end
 # version remain unchanged, the node is not invalidated, the node is a
 # nonverbal read-only kind (constraint, retrieval, or fact), and it is never a
 # speakable clause (speakable clauses are always regenerated from final input).
-export refrain can_reuse_node(dag_enabled: Bool, source_rev_unchanged: Bool, parent_versions_unchanged: Bool, invalidated: Bool, is_nonverbal_readonly: Bool, is_speakable_clause: Bool, constraint_changed: Bool) -> Bool ! {}
-    return dag_enabled and source_rev_unchanged and parent_versions_unchanged and not invalidated and is_nonverbal_readonly and not is_speakable_clause and not (is_speakable_clause and constraint_changed)
+export pure fn can_reuse_node(
+    dag_enabled: Bool,
+    source_rev_unchanged: Bool,
+    parent_versions_unchanged: Bool,
+    invalidated: Bool,
+    is_nonverbal_readonly: Bool,
+    is_speakable_clause: Bool,
+    constraint_changed: Bool
+) -> Bool
+    let unchanged: Bool = dag_enabled && source_rev_unchanged && parent_versions_unchanged && !invalidated
+    unchanged && is_nonverbal_readonly && !is_speakable_clause && !(is_speakable_clause && constraint_changed)
 end
 
 # B2: Always regenerate speakable clauses whenever a constraint changes, the
 # node is invalidated, or the DAG reuse switch is disabled (Ada 07 fallback).
-export refrain must_regenerate_clause(is_speakable_clause: Bool, constraint_changed: Bool, invalidated: Bool, dag_enabled: Bool) -> Bool ! {}
-    return is_speakable_clause and (constraint_changed or invalidated or not dag_enabled)
+export pure fn must_regenerate_clause(
+    is_speakable_clause: Bool,
+    constraint_changed: Bool,
+    invalidated: Bool,
+    dag_enabled: Bool
+) -> Bool
+    is_speakable_clause && (constraint_changed || invalidated || !dag_enabled)
 end

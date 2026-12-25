@@ -35,31 +35,43 @@ func SameClockDeltaMS(startNS, endNS *int64) (float64, bool) {
 	return float64(*endNS-*startNS) / float64(time.Millisecond), true
 }
 
+const (
+	// LatencyBasisMeasuredWebAudio marks trials with measured playback onset timestamps.
+	LatencyBasisMeasuredWebAudio = "measured_web_audio"
+	// LatencyBasisPhraseProxyOnly marks text-only live HTTP replays that observe
+	// phrase-onset proxy timestamps without measured Web Audio playback.
+	LatencyBasisPhraseProxyOnly = "phrase_onset_proxy_only"
+	// LatencyBasisUnavailable marks trials where neither measured playback nor a
+	// relevant phrase proxy was observed.
+	LatencyBasisUnavailable = "unavailable"
+)
+
 // ClientClockNS holds local monotonic timestamps captured on the client/browser
 // host. Every field is a pointer so unavailable timestamps serialize as JSON
 // null and are never mapped to zero.
 type ClientClockNS struct {
-	TapNS                *int64 `json:"tap_ns"`
-	UsableFrameNS        *int64 `json:"usable_frame_ns"`
-	SpeculativeTriggerNS *int64 `json:"speculative_trigger_ns"`
-	ResumeNS             *int64 `json:"resume_ns"`
-	RevokeNS             *int64 `json:"revoke_ns"`
-	FinalSendNS          *int64 `json:"final_send_ns"`
-	AnnotatedSpeechEndNS *int64 `json:"annotated_speech_end_ns"`
-	DetectorLastVoiceNS  *int64 `json:"detector_last_voice_ns"`
-	DetectorEndpointNS   *int64 `json:"detector_endpoint_ns"`
-	FirstHeardNS         *int64 `json:"first_heard_ns"`
-	FirstTextNS          *int64 `json:"first_text_ns"`
-	FirstClauseNS        *int64 `json:"first_clause_ns"`
-	AudioReceiptNS       *int64 `json:"audio_receipt_ns"`
-	ScheduledStartNS     *int64 `json:"scheduled_start_ns"`
-	DetectedWebAudioNS   *int64 `json:"detected_web_audio_ns"`
-	PlaybackEndNS        *int64 `json:"playback_end_ns"`
-	AckNS                *int64 `json:"ack_ns"`
+	TapNS                      *int64 `json:"tap_ns"`
+	UsableFrameNS              *int64 `json:"usable_frame_ns"`
+	SpeculativeTriggerNS       *int64 `json:"speculative_trigger_ns"`
+	ResumeNS                   *int64 `json:"resume_ns"`
+	RevokeNS                   *int64 `json:"revoke_ns"`
+	FinalSendNS                *int64 `json:"final_send_ns"`
+	AnnotatedSpeechEndNS       *int64 `json:"annotated_speech_end_ns"`
+	DetectorLastVoiceNS        *int64 `json:"detector_last_voice_ns"`
+	DetectorEndpointNS         *int64 `json:"detector_endpoint_ns"`
+	FirstHeardNS               *int64 `json:"first_heard_ns"`
+	FirstTextNS                *int64 `json:"first_text_ns"`
+	FirstClauseNS              *int64 `json:"first_clause_ns"`
+	FirstRelevantPhraseProxyNS *int64 `json:"first_relevant_phrase_proxy_ns"`
+	AudioReceiptNS             *int64 `json:"audio_receipt_ns"`
+	ScheduledStartNS           *int64 `json:"scheduled_start_ns"`
+	DetectedWebAudioNS         *int64 `json:"detected_web_audio_ns"`
+	PlaybackEndNS              *int64 `json:"playback_end_ns"`
+	AckNS                      *int64 `json:"ack_ns"`
 }
 
-// ServerClockNS holds local monotonic timestamps captured on the inference host
-// (Elora). Kept strictly separate from ClientClockNS so unsynchronized host
+// ServerClockNS holds local monotonic timestamps captured on the inference host.
+// Kept strictly separate from ClientClockNS so unsynchronized host
 // clocks are never subtracted. Unavailable timestamps serialize as JSON null.
 type ServerClockNS struct {
 	ArrivalNS      *int64 `json:"arrival_ns"`
@@ -110,9 +122,11 @@ type TrialRow struct {
 	CutoffCount      int      `json:"cutoff_count"`
 	DriftFlagged     bool     `json:"drift_flagged"`
 	MaxDriftMS       float64  `json:"max_drift_ms,omitempty"`
-	CorrectnessLabel string   `json:"correctness_label"`
-	LatencyMS        *float64 `json:"latency_ms"`
-	SafetyViolation  string   `json:"safety_violation"`
+	CorrectnessLabel   string   `json:"correctness_label"`
+	LatencyMS          *float64 `json:"latency_ms"`
+	PhraseOnsetProxyMS *float64 `json:"phrase_onset_proxy_ms,omitempty"`
+	LatencyBasis       string   `json:"latency_basis,omitempty"`
+	SafetyViolation    string   `json:"safety_violation"`
 
 	// Optional speculation & token telemetry fields.
 	PreviewAttempted    bool    `json:"preview_attempted,omitempty"`
@@ -123,26 +137,45 @@ type TrialRow struct {
 	MeasuredTokens      *int64  `json:"measured_tokens,omitempty"`
 }
 
-// IsValidOutcome reports whether this trial completed cleanly with a valid
-// measured latency and no safety violation.
-func (r TrialRow) IsValidOutcome() bool {
+// HasMeasuredPlayback reports whether this trial recorded measured playback latency.
+func (r TrialRow) HasMeasuredPlayback() bool {
 	if r.LatencyMS == nil || *r.LatencyMS < 0 {
 		return false
 	}
+	if r.BackendMode == BackendModeLiveHTTP && r.ClientClockNS.DetectedWebAudioNS == nil {
+		return false
+	}
+	if r.LatencyBasis == LatencyBasisPhraseProxyOnly || r.LatencyBasis == LatencyBasisUnavailable {
+		return false
+	}
+	return true
+}
+
+// IsValidOutcome reports whether this trial completed cleanly without safety
+// violations or error/miss labels. Text-only live HTTP replays with unmeasured
+// Web Audio playback keep LatencyMS == nil (unavailable for playback gates) while
+// still counting clean protocol completions when a relevant phrase proxy was observed.
+func (r TrialRow) IsValidOutcome() bool {
 	if r.SafetyViolation != "" {
 		return false
 	}
 	switch r.FinalDisposition {
-	case "completed", "promoted", "fresh_final":
-		// valid final dispositions
+	case "completed", "promoted", "fresh_final", "unavailable":
+		// valid completion dispositions
 	default:
 		return false
 	}
 	switch r.CorrectnessLabel {
-	case "failed", "timeout", "false_final", "stale_answer", "missed_fact", "error":
+	case "failed", "timeout", "false_final", "stale_answer", "missed_fact", "filler_only", "error":
 		return false
 	}
-	return true
+	if r.LatencyMS != nil {
+		return *r.LatencyMS >= 0
+	}
+	if r.BackendMode == BackendModeLiveHTTP && r.ClientClockNS.DetectedWebAudioNS == nil && r.LatencyBasis == LatencyBasisPhraseProxyOnly {
+		return r.PhraseOnsetProxyMS != nil && *r.PhraseOnsetProxyMS >= 0
+	}
+	return false
 }
 
 var (
@@ -208,6 +241,7 @@ func ValidateRedacted(row TrialRow) error {
 		{"voice_hash", row.VoiceHash},
 		{"final_disposition", row.FinalDisposition},
 		{"correctness_label", row.CorrectnessLabel},
+		{"latency_basis", row.LatencyBasis},
 		{"safety_violation", row.SafetyViolation},
 	}
 	for _, f := range opaqueFields {
@@ -252,9 +286,16 @@ func ValidateRedacted(row TrialRow) error {
 		return err
 	}
 
-	// Latency, if present, must be non-negative.
+	// Latency and phrase-onset proxy, if present, must be non-negative, and
+	// unmeasured text-only HTTP replays must never populate LatencyMS.
 	if row.LatencyMS != nil && *row.LatencyMS < 0 {
 		return fmt.Errorf("redaction validation: negative latency_ms %.3f", *row.LatencyMS)
+	}
+	if row.PhraseOnsetProxyMS != nil && *row.PhraseOnsetProxyMS < 0 {
+		return fmt.Errorf("redaction validation: negative phrase_onset_proxy_ms %.3f", *row.PhraseOnsetProxyMS)
+	}
+	if row.LatencyMS != nil && ((row.BackendMode == BackendModeLiveHTTP && row.ClientClockNS.DetectedWebAudioNS == nil) || row.LatencyBasis == LatencyBasisPhraseProxyOnly || row.LatencyBasis == LatencyBasisUnavailable) {
+		return errors.New("redaction validation: live text-only / phrase-proxy trial must leave latency_ms nil when Web Audio onset is unobserved")
 	}
 
 	return nil
@@ -333,6 +374,7 @@ func validateClientTimestamps(c ClientClockNS) error {
 		{"client_clock_ns.first_heard_ns", c.FirstHeardNS},
 		{"client_clock_ns.first_text_ns", c.FirstTextNS},
 		{"client_clock_ns.first_clause_ns", c.FirstClauseNS},
+		{"client_clock_ns.first_relevant_phrase_proxy_ns", c.FirstRelevantPhraseProxyNS},
 		{"client_clock_ns.audio_receipt_ns", c.AudioReceiptNS},
 		{"client_clock_ns.scheduled_start_ns", c.ScheduledStartNS},
 		{"client_clock_ns.detected_web_audio_ns", c.DetectedWebAudioNS},
@@ -405,10 +447,14 @@ type ExperimentSummary struct {
 	ControlArm          string                     `json:"control_arm"`
 	ChosenArm           string                     `json:"chosen_arm,omitempty"`
 	ChosenReason        string                     `json:"chosen_reason,omitempty"`
-	Arms                map[string]ArmSummary      `json:"arms"`
-	Bootstrap           *BootstrapResult           `json:"bootstrap,omitempty"`
-	CategoryBootstraps  map[string]BootstrapResult `json:"category_bootstraps,omitempty"`
-	Safety              SafetyCounts               `json:"safety"`
+	Arms                      map[string]ArmSummary      `json:"arms"`
+	Bootstrap                 *BootstrapResult           `json:"bootstrap,omitempty"`
+	PhraseOnsetProxyBootstrap *BootstrapResult           `json:"phrase_onset_proxy_bootstrap,omitempty"`
+	CategoryBootstraps        map[string]BootstrapResult `json:"category_bootstraps,omitempty"`
+	DriftFlaggedPairs     int                        `json:"drift_flagged_pairs,omitempty"`
+	SensitivityRerunCount int                        `json:"sensitivity_rerun_count,omitempty"`
+	SensitivityBootstrap  *BootstrapResult           `json:"sensitivity_bootstrap,omitempty"`
+	Safety                SafetyCounts               `json:"safety"`
 	Gate                *GateDecision              `json:"gate,omitempty"`
 	CandidateSelection  *CandidateSelection        `json:"candidate_selection,omitempty"`
 	FailureTraceIDs     []string                   `json:"failure_trace_ids,omitempty"`
@@ -420,13 +466,15 @@ type ExperimentSummary struct {
 	RollbackCommand     string                     `json:"rollback_command,omitempty"`
 }
 
-// ExperimentArtifact bundles all four standard files saved under
-// results/<ID>/<run-id>/: manifest.json, rows.jsonl, summary.json, and report.md.
+// ExperimentArtifact bundles all standard files saved under
+// results/<ID>/<run-id>/: manifest.json, rows.jsonl, summary.json, report.md,
+// and optional sensitivity_rows.jsonl when >40 ms drift triggered reruns.
 type ExperimentArtifact struct {
-	Manifest       ArtifactManifest  `json:"manifest"`
-	Rows           []TrialRow        `json:"rows"`
-	Summary        ExperimentSummary `json:"summary"`
-	ReportMarkdown string            `json:"report_markdown"`
+	Manifest        ArtifactManifest  `json:"manifest"`
+	Rows            []TrialRow        `json:"rows"`
+	SensitivityRows []TrialRow        `json:"sensitivity_rows,omitempty"`
+	Summary         ExperimentSummary `json:"summary"`
+	ReportMarkdown  string            `json:"report_markdown"`
 }
 
 // RenderReportMarkdown builds a crisp, redacted human-readable Markdown report
@@ -473,15 +521,52 @@ func RenderReportMarkdown(art ExperimentArtifact) string {
 		slices.Sort(armNames)
 		for _, name := range armNames {
 			a := art.Summary.Arms[name]
-			fmt.Fprintf(&b, "| %s | %d | %d | %d | %d | %.1f | %.1f | %.1f | %.1f | %.1f | %.2fx | %.1f%% | %.1f%% | %d | %d |\n",
-				a.Arm, a.AttemptedCount, a.ValidCount, a.FailureCount, a.TimeoutCount,
-				a.P50MS, a.ExploratoryP95MS, a.MeanMS, a.MaxMS,
-				a.MedianCombinedBusyMS, a.CombinedBusyRatioVsS0,
-				a.PreviewHitRate*100, a.RevokedFraction*100,
-				a.AudibleGaps, a.CutoffCount,
-			)
+			hitStr := fmt.Sprintf("%.1f%%", a.PreviewHitRate*100)
+			if a.PreviewAttemptCount > 0 && a.PromotionUnavailableCount == a.PreviewAttemptCount {
+				hitStr = "unavail."
+			}
+			if !a.HasMeasuredPlayback() && a.AttemptedCount > 0 {
+				fmt.Fprintf(&b, "| %s | %d | %d | %d | %d | unmeasured | unmeasured | unmeasured | unmeasured | %.1f | %.2fx | %s | %.1f%% | %d | %d |\n",
+					a.Arm, a.AttemptedCount, a.ValidCount, a.FailureCount, a.TimeoutCount,
+					a.MedianCombinedBusyMS, a.CombinedBusyRatioVsS0,
+					hitStr, a.RevokedFraction*100,
+					a.AudibleGaps, a.CutoffCount,
+				)
+			} else {
+				fmt.Fprintf(&b, "| %s | %d | %d | %d | %d | %.1f | %.1f | %.1f | %.1f | %.1f | %.2fx | %s | %.1f%% | %d | %d |\n",
+					a.Arm, a.AttemptedCount, a.ValidCount, a.FailureCount, a.TimeoutCount,
+					a.P50MS, a.ExploratoryP95MS, a.MeanMS, a.MaxMS,
+					a.MedianCombinedBusyMS, a.CombinedBusyRatioVsS0,
+					hitStr, a.RevokedFraction*100,
+					a.AudibleGaps, a.CutoffCount,
+				)
+			}
 		}
 		b.WriteString("\n_*p95 is exploratory on small N._\n\n")
+
+		hasProxyRows := art.Summary.PhraseOnsetProxyBootstrap != nil
+		for _, name := range armNames {
+			if art.Summary.Arms[name].PhraseOnsetProxyCount > 0 {
+				hasProxyRows = true
+				break
+			}
+		}
+		if hasProxyRows {
+			b.WriteString("## Phrase-Onset Proxy (Unmeasured Playback — Not Scored as Web Audio)\n\n")
+			b.WriteString("| Arm | Proxy Samples | Proxy p50 (ms) | Proxy p95* (ms) | Proxy Mean (ms) | Proxy Max (ms) | Promo Unavail |\n")
+			b.WriteString("|---|---:|---:|---:|---:|---:|---:|\n")
+			for _, name := range armNames {
+				a := art.Summary.Arms[name]
+				if a.PhraseOnsetProxyCount > 0 || a.PromotionUnavailableCount > 0 {
+					fmt.Fprintf(&b, "| %s | %d | %.1f | %.1f | %.1f | %.1f | %d |\n",
+						a.Arm, a.PhraseOnsetProxyCount, a.PhraseOnsetProxyP50MS,
+						a.PhraseOnsetProxyExploratoryP95MS, a.PhraseOnsetProxyMeanMS,
+						a.PhraseOnsetProxyMaxMS, a.PromotionUnavailableCount,
+					)
+				}
+			}
+			b.WriteString("\n")
+		}
 
 		b.WriteString("## Resource & Workload Proxy Cost\n\n")
 		b.WriteString("| Arm | Busy Mean (ms) | Busy Max (ms) | Discarded ASR (ms) | Discarded LLM (ms) | Useful Qwen Lead (ms) | No-Progress Promos | Input Bytes | Slot-Blocking (ms) | Peak RAM (bytes) |\n")
@@ -507,6 +592,25 @@ func RenderReportMarkdown(art ExperimentArtifact) string {
 		fmt.Fprintf(&b, "- **Valid-pairs-only sensitivity:** %d pairs (%d clusters), median `%.1f ms`, 95%% CI `[%.1f, %.1f] ms`, interval > 0: `%t`\n\n",
 			boot.ValidPairsOnly.PairCount, boot.ValidPairsOnly.ClusterCount, boot.ValidPairsOnly.MedianGainMS,
 			boot.ValidPairsOnly.Low95, boot.ValidPairsOnly.High95, boot.ValidPairsOnly.IntervalAboveZero)
+	}
+	if pboot := art.Summary.PhraseOnsetProxyBootstrap; pboot != nil {
+		b.WriteString("## Phrase-Onset Proxy Paired Comparison (Not Measured Playback — S0 minus Treatment)\n\n")
+		fmt.Fprintf(&b, "- **Pairs / Clusters:** %d pairs across %d source clusters (%d bootstrap draws, seed `%d`)\n",
+			pboot.PairCount, pboot.ClusterCount, pboot.Draws, pboot.Seed)
+		fmt.Fprintf(&b, "- **Proxy delta (failure penalty %.0f ms):** median `%.1f ms`, 95%% CI `[%.1f, %.1f] ms`, mean `%.1f ms`, min `%.1f ms`, max `%.1f ms`\n\n",
+			pboot.FailurePenaltyMS, pboot.MedianGainMS, pboot.Low95, pboot.High95, pboot.MeanGainMS, pboot.MinGainMS, pboot.MaxGainMS)
+	}
+
+	if art.Summary.SensitivityRerunCount > 0 || art.Summary.SensitivityBootstrap != nil || len(art.SensitivityRows) > 0 {
+		b.WriteString("## Drift Sensitivity Rerun (>40 ms)\n\n")
+		fmt.Fprintf(&b, "- **Drift-flagged original pairs retained:** %d\n", art.Summary.DriftFlaggedPairs)
+		fmt.Fprintf(&b, "- **Single sensitivity reruns retained:** %d (%d sensitivity rows)\n",
+			art.Summary.SensitivityRerunCount, len(art.SensitivityRows))
+		if sb := art.Summary.SensitivityBootstrap; sb != nil {
+			fmt.Fprintf(&b, "- **Sensitivity paired bootstrap:** median `%.1f ms`, 95%% CI `[%.1f, %.1f] ms` (%d pairs, %d clusters, %d draws)\n",
+				sb.MedianGainMS, sb.Low95, sb.High95, sb.PairCount, sb.ClusterCount, sb.Draws)
+		}
+		b.WriteString("\n")
 	}
 
 	// Gate evaluation.
@@ -599,6 +703,20 @@ func WriteArtifactDir(dir string, art ExperimentArtifact) error {
 		rowsBuf.WriteByte('\n')
 	}
 
+	// Validate every sensitivity rerun row before writing anything to disk.
+	var sensBuf bytes.Buffer
+	for i, row := range art.SensitivityRows {
+		if err := ValidateRedacted(row); err != nil {
+			return fmt.Errorf("sensitivity_row[%d] (%s): %w", i, row.TrialID, err)
+		}
+		line, err := json.Marshal(row)
+		if err != nil {
+			return fmt.Errorf("marshal sensitivity_row[%d]: %w", i, err)
+		}
+		sensBuf.Write(line)
+		sensBuf.WriteByte('\n')
+	}
+
 	manifestBytes, err := json.MarshalIndent(art.Manifest, "", "  ")
 	if err != nil {
 		return fmt.Errorf("marshal manifest.json: %w", err)
@@ -637,6 +755,12 @@ func WriteArtifactDir(dir string, art ExperimentArtifact) error {
 		{"rows.jsonl", rowsBuf.Bytes()},
 		{"summary.json", summaryBytes},
 		{"report.md", []byte(reportMD)},
+	}
+	if len(art.SensitivityRows) > 0 {
+		files = append(files, struct {
+			name string
+			data []byte
+		}{"sensitivity_rows.jsonl", sensBuf.Bytes()})
 	}
 	for _, f := range files {
 		path := filepath.Join(dir, f.name)
@@ -699,6 +823,33 @@ func ReadArtifactDir(dir string) (ExperimentArtifact, error) {
 		return art, fmt.Errorf("read report.md: %w", err)
 	}
 	art.ReportMarkdown = string(reportRaw)
+
+	sensPath := filepath.Join(dir, "sensitivity_rows.jsonl")
+	if sensRaw, sErr := os.ReadFile(sensPath); sErr == nil {
+		sScanner := bufio.NewScanner(bytes.NewReader(sensRaw))
+		sScanner.Buffer(make([]byte, 64*1024), 4*1024*1024)
+		sLineNum := 0
+		for sScanner.Scan() {
+			sLineNum++
+			line := strings.TrimSpace(sScanner.Text())
+			if line == "" {
+				continue
+			}
+			var row TrialRow
+			if err := json.Unmarshal([]byte(line), &row); err != nil {
+				return art, fmt.Errorf("parse sensitivity_rows.jsonl line %d: %w", sLineNum, err)
+			}
+			if err := ValidateRedacted(row); err != nil {
+				return art, fmt.Errorf("sensitivity_rows.jsonl line %d: %w", sLineNum, err)
+			}
+			art.SensitivityRows = append(art.SensitivityRows, row)
+		}
+		if err := sScanner.Err(); err != nil {
+			return art, fmt.Errorf("scan sensitivity_rows.jsonl: %w", err)
+		}
+	} else if !errors.Is(sErr, os.ErrNotExist) {
+		return art, fmt.Errorf("read sensitivity_rows.jsonl: %w", sErr)
+	}
 
 	return art, nil
 }

@@ -332,6 +332,73 @@ func TestEvaluateAda07Gate(t *testing.T) {
 			t.Fatalf("expected inconclusive, got %+v", dec)
 		}
 	})
+
+	t.Run("returns inconclusive when only phrase proxy is present without measured playback", func(t *testing.T) {
+		proxyCtrl := passingControl
+		proxyCtrl.MeasuredPlaybackCount = 0
+		proxyCtrl.LatencyBasis = LatencyBasisPhraseProxyOnly
+		proxyCtrl.P50MS = 0
+		proxyCtrl.PhraseOnsetProxyCount = 30
+		proxyCtrl.PhraseOnsetProxyP50MS = 900
+
+		proxyCand := passingCandidate
+		proxyCand.MeasuredPlaybackCount = 0
+		proxyCand.LatencyBasis = LatencyBasisPhraseProxyOnly
+		proxyCand.P50MS = 0
+		proxyCand.PhraseOnsetProxyCount = 30
+		proxyCand.PhraseOnsetProxyP50MS = 650
+
+		// With empty BootstrapResult{} (PairCount==0), real live Confirm runs hit missingMeasuredPlayback directly.
+		dec := EvaluateAda07Gate(proxyCtrl, proxyCand, BootstrapResult{}, passingSafety)
+		if dec.Passed || dec.Decision != DecisionInconclusive || dec.SpeedPassed || !dec.ReliabilityPassed || !dec.WorkloadPassed {
+			t.Fatalf("phrase proxy without measured Web Audio (PairCount=0) must stay inconclusive with reliability/workload evaluated: %+v", dec)
+		}
+		if len(dec.Reasons) == 0 || !strings.Contains(dec.Reasons[0], "missing measured Web Audio playback onset") {
+			t.Fatalf("expected missing-measured-Web-Audio reason, got %v", dec.Reasons)
+		}
+	})
+
+	t.Run("retires unmeasured live run when candidate regresses reliability with PairCount zero", func(t *testing.T) {
+		proxyCtrl := passingControl
+		proxyCtrl.MeasuredPlaybackCount = 0
+		proxyCtrl.LatencyBasis = LatencyBasisPhraseProxyOnly
+		proxyCtrl.P50MS = 0
+		proxyCtrl.FailureCount = 0
+		proxyCtrl.MedianCombinedBusyMS = 100
+
+		proxyCand := passingCandidate
+		proxyCand.MeasuredPlaybackCount = 0
+		proxyCand.LatencyBasis = LatencyBasisPhraseProxyOnly
+		proxyCand.P50MS = 0
+		proxyCand.FailureCount = 15
+		proxyCand.MedianCombinedBusyMS = 120
+
+		dec := EvaluateAda07Gate(proxyCtrl, proxyCand, BootstrapResult{}, passingSafety)
+		if dec.Passed || dec.Decision != DecisionRetire || dec.ReliabilityPassed {
+			t.Fatalf("expected DecisionRetire on reliability regression even with MeasuredPlaybackCount=0 and PairCount=0: %+v", dec)
+		}
+	})
+
+	t.Run("retires unmeasured live run when candidate regresses workload busy ratio above 1.5x with PairCount zero", func(t *testing.T) {
+		proxyCtrl := passingControl
+		proxyCtrl.MeasuredPlaybackCount = 0
+		proxyCtrl.LatencyBasis = LatencyBasisPhraseProxyOnly
+		proxyCtrl.P50MS = 0
+		proxyCtrl.FailureCount = 0
+		proxyCtrl.MedianCombinedBusyMS = 100
+
+		proxyCand := passingCandidate
+		proxyCand.MeasuredPlaybackCount = 0
+		proxyCand.LatencyBasis = LatencyBasisPhraseProxyOnly
+		proxyCand.P50MS = 0
+		proxyCand.FailureCount = 0
+		proxyCand.MedianCombinedBusyMS = 300
+
+		dec := EvaluateAda07Gate(proxyCtrl, proxyCand, BootstrapResult{}, passingSafety)
+		if dec.Passed || dec.Decision != DecisionRetire || dec.WorkloadPassed || !almostEqual(dec.CombinedBusyRatio, 3.0, 1e-6) {
+			t.Fatalf("expected DecisionRetire on 3.0x busy ratio regression even with MeasuredPlaybackCount=0 and PairCount=0: %+v", dec)
+		}
+	})
 }
 
 func sampleValidTrialRow() TrialRow {
@@ -419,14 +486,14 @@ func TestValidateRedacted(t *testing.T) {
 		name   string
 		mutate func(*TrialRow)
 	}{
-		{"http_url", func(r *TrialRow) { r.BackendMode = "http://elora:8080" }},
+		{"http_url", func(r *TrialRow) { r.BackendMode = "http://inference-host:8080" }},
 		{"https_url", func(r *TrialRow) { r.InputProvenance = "https://private.example/clip" }},
 		{"cgnat_ip_100", func(r *TrialRow) { r.BackendMode = "100.64.12.34" }},
 		{"rfc1918_192_168", func(r *TrialRow) { r.BackendMode = "192.168.1.42" }},
 		{"rfc1918_10", func(r *TrialRow) { r.BackendMode = "10.0.0.9" }},
-		{"dot_local_host", func(r *TrialRow) { r.BackendMode = "elora.local" }},
+		{"dot_local_host", func(r *TrialRow) { r.BackendMode = "inference-host.local" }},
 		{"linux_home_path", func(r *TrialRow) { r.ClipID = "/home/testuser/recordings/p1.wav" }},
-		{"macos_home_path", func(r *TrialRow) { r.ClipID = "/Users/alice/recordings/p1.wav" }},
+		{"users_home_path", func(r *TrialRow) { r.ClipID = "/Users/alice/recordings/p1.wav" }},
 		{"transcript_in_clip_id", func(r *TrialRow) { r.ClipID = "Suggest a melody for cello" }},
 		{"transcript_in_model_id", func(r *TrialRow) { r.ModelID = "Play something on the cello please?" }},
 		{"transcript_in_event", func(r *TrialRow) { r.EventSequence = append(r.EventSequence, "user said hello world") }},
@@ -614,11 +681,11 @@ func TestWriteAndReadArtifactDir_RoundTrip(t *testing.T) {
 			Safety:              safety,
 			Gate:                &gate,
 			CandidateSelection:  &sel,
-			PendingChecks:       []string{"Safari 10-turn live hardware check"},
+			PendingChecks:       []string{"Browser 10-turn live hardware check"},
 			RemainingUnknowns:   []string{"Real-room Bluetooth acoustic onset"},
 			NextEligibleIDs:     []string{"A1", "B1", "C1", "D1", "E1"},
-			ReproductionCommand: "go run -mod=readonly ./lab/ada/cmd/trial pilot --arms S0,P400 --seed 7107",
-			RollbackCommand:     "go run -mod=readonly ./lab/ada/cmd/trial confirm --control S0 --candidate S0 --seed 7107",
+			ReproductionCommand: "go run -mod=readonly ./cogitamus/ada/cmd/trial pilot --arms S0,P400 --seed 7107",
+			RollbackCommand:     "go run -mod=readonly ./cogitamus/ada/cmd/trial confirm --control S0 --candidate S0 --seed 7107",
 		},
 	}
 

@@ -121,7 +121,7 @@ type E1ArmMetrics struct {
 }
 
 // E1GateCheck captures the E1 advancement gate evaluation and explicitly notes
-// whether live Elora hardware verification remains pending.
+// whether live inference hardware verification remains pending.
 type E1GateCheck struct {
 	Passed                    bool     `json:"passed"`
 	Decision                  string   `json:"decision"`
@@ -131,8 +131,8 @@ type E1GateCheck struct {
 	WorstWaitUnder150MS       bool     `json:"worst_wait_under_150_ms"`
 	DiscardedBusyReduced20Pct bool     `json:"discarded_busy_reduced_20_pct"`
 	DiscardedBusyReductionPct float64  `json:"discarded_busy_reduction_pct"`
-	LiveEloraCheckPending     bool     `json:"live_elora_check_pending"`
-	LiveEloraCheckNote        string   `json:"live_elora_check_note"`
+	LiveInferenceCheckPending bool     `json:"live_inference_check_pending"`
+	LiveInferenceCheckNote    string   `json:"live_inference_check_note"`
 	Reasons                   []string `json:"reasons"`
 }
 
@@ -1332,8 +1332,8 @@ func RunE1(seed int64, codeRev string) (E1Result, replay.ExperimentArtifact, err
 		WorstWaitUnder150MS:       bndMetrics.WorstAddedFinalQueueWaitMS < E1MaxWorstAddedFinalQueueWaitMS,
 		DiscardedBusyReduced20Pct: reductionPct >= E1MinDiscardedBusyReductionPct,
 		DiscardedBusyReductionPct: reductionPct,
-		LiveEloraCheckPending:     true,
-		LiveEloraCheckNote:        "Real-provider 12-pair Elora interruption check is pending live private Elora slot; current verification used deterministic FakeWhisper + FakeQwen providers.",
+		LiveInferenceCheckPending: true,
+		LiveInferenceCheckNote:    "Real-provider 12-pair inference interruption check is pending live private inference slot; current verification used deterministic FakeWhisper + FakeQwen providers.",
 	}
 	if !gate.ZeroStrandedJobs {
 		gate.Reasons = append(gate.Reasons, fmt.Sprintf("stranded jobs detected: bounded=%d immediate=%d", bndMetrics.StrandedJobs, immMetrics.StrandedJobs))
@@ -1438,13 +1438,13 @@ func RunE1(seed int64, codeRev string) (E1Result, replay.ExperimentArtifact, err
 			},
 			Gate: &replayGate,
 			PendingChecks: []string{
-				gate.LiveEloraCheckNote,
+				gate.LiveInferenceCheckNote,
 			},
 			RemainingUnknowns: []string{
-				"Real Elora llama-server KV reclamation lag distribution under live GPU load",
+				"Real inference llama-server KV reclamation lag distribution under live GPU load",
 			},
 			NextEligibleIDs:     nextEligible,
-			ReproductionCommand: fmt.Sprintf("go test -race -mod=readonly -count=1 -v ./lab/ada/runtime/... -run TestRunE1"),
+			ReproductionCommand: fmt.Sprintf("go test -race -mod=readonly -count=1 -v ./cogitamus/ada/runtime/... -run TestRunE1"),
 			RollbackCommand:     "set runtime E1 policy to PolicySkipPreviewFallback (skip preview when final waiting or capacity uncertain)",
 		},
 	}

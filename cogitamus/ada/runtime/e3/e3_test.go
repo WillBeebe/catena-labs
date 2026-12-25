@@ -95,10 +95,10 @@ func TestExactRenderQuantumCalculations(t *testing.T) {
 		wantFrm  int
 		wantMS   float64
 	}{
-		{"worklet_48k_128", SafariWorklet48kProfile(), 48000, 128, 128.0 / 48000.0 * 1000.0},
-		{"worklet_44k1_128", SafariWorklet44k1Profile(), 44100, 128, 128.0 / 44100.0 * 1000.0},
-		{"scriptproc_48k_2048", SafariScriptProcessor48kProfile(), 48000, 2048, 2048.0 / 48000.0 * 1000.0},
-		{"scriptproc_44k1_4096", SafariScriptProcessor44k1Profile(), 44100, 4096, 4096.0 / 44100.0 * 1000.0},
+		{"worklet_48k_128", Worklet48kProfile(), 48000, 128, 128.0 / 48000.0 * 1000.0},
+		{"worklet_44k1_128", Worklet44k1Profile(), 44100, 128, 128.0 / 44100.0 * 1000.0},
+		{"scriptproc_48k_2048", ScriptProcessor48kProfile(), 48000, 2048, 2048.0 / 48000.0 * 1000.0},
+		{"scriptproc_44k1_4096", ScriptProcessor44k1Profile(), 44100, 4096, 4096.0 / 44100.0 * 1000.0},
 	}
 
 	for _, tc := range cases {
@@ -135,7 +135,7 @@ func TestExactRenderQuantumCalculations(t *testing.T) {
 }
 
 func TestBoundedQueuesEagerAllowedAndFallbackParity(t *testing.T) {
-	worklet := SafariWorklet48kProfile()
+	worklet := Worklet48kProfile()
 	caps := LaneCaps{Capture: 4, Cancel: 2, AudioRender: 2, Plan: 2, UI: 2}
 
 	bnd := NewBrowserScheduler(ModeBoundedPriority, worklet, caps)
@@ -232,7 +232,7 @@ func TestLongParagraphAndMidTurnCancelStress(t *testing.T) {
 		t.Fatal("missing long_paragraph or mid_turn_cancel turn under cpu_load")
 	}
 
-	for _, prof := range []AudioBackendProfile{SafariWorklet48kProfile(), SafariScriptProcessor48kProfile()} {
+	for _, prof := range []AudioBackendProfile{Worklet48kProfile(), ScriptProcessor48kProfile()} {
 		t.Run("long_paragraph_"+prof.Name, func(t *testing.T) {
 			leg := SimulateTurn(ModeLegacyWorker, prof, longCPU, 42)
 			bnd := SimulateTurn(ModeBoundedPriority, prof, longCPU, 42)
@@ -314,7 +314,7 @@ func TestRunE3SeparateBackendsGatesAndRedaction(t *testing.T) {
 			res.PayloadSizing.D2ParagraphMixedBytes, res.PayloadSizing.D2ParagraphMillionBytes)
 	}
 
-	// Verify BOTH Safari AudioWorklet AND ScriptProcessor fallback separately.
+	// Verify BOTH browser AudioWorklet AND ScriptProcessor fallback separately.
 	for _, bench := range []BackendBenchmark{res.AudioWorklet, res.ScriptProcessor} {
 		if bench.BoundedPriority.TurnCount != 30 || bench.LegacyWorker.TurnCount != 30 || bench.FallbackCapped.TurnCount != 30 {
 			t.Fatalf("%s expected 30 turns per mode", bench.BackendKind)
@@ -347,23 +347,23 @@ func TestRunE3SeparateBackendsGatesAndRedaction(t *testing.T) {
 		}
 	}
 
-	// Verify combined E3 gate & honest pending real Safari browser device check.
+	// Verify combined E3 gate & honest pending real browser audio device check.
 	if !res.Gate.Passed || res.Gate.Decision != replay.DecisionAdvance {
 		t.Fatalf("expected E3 simulation gate advance, got passed=%t decision=%s reasons=%v",
 			res.Gate.Passed, res.Gate.Decision, res.Gate.Reasons)
 	}
-	if res.Gate.SafariDeviceCheckStatus != "pending" {
-		t.Fatalf("expected SafariDeviceCheckStatus=pending, got %q", res.Gate.SafariDeviceCheckStatus)
+	if res.Gate.BrowserDeviceCheckStatus != "pending" {
+		t.Fatalf("expected BrowserDeviceCheckStatus=pending, got %q", res.Gate.BrowserDeviceCheckStatus)
 	}
 	foundPending := false
 	for _, p := range art.Summary.PendingChecks {
-		if strings.Contains(strings.ToLower(p), "safari") && strings.Contains(strings.ToLower(p), "pending") {
+		if strings.Contains(strings.ToLower(p), "browser") && strings.Contains(strings.ToLower(p), "pending") {
 			foundPending = true
 			break
 		}
 	}
 	if !foundPending {
-		t.Fatalf("art.Summary.PendingChecks missing honest pending Safari device check: %v", art.Summary.PendingChecks)
+		t.Fatalf("art.Summary.PendingChecks missing honest pending browser device check: %v", art.Summary.PendingChecks)
 	}
 
 	// Verify artifact write/read round-trip and redaction compliance.
@@ -391,7 +391,7 @@ func TestRunE3SeparateBackendsGatesAndRedaction(t *testing.T) {
 		}
 	}
 
-	t.Logf("E3 SUMMARY: decision=%s safari_device_check=%s", res.Gate.Decision, res.Gate.SafariDeviceCheckStatus)
+	t.Logf("E3 SUMMARY: decision=%s browser_device_check=%s", res.Gate.Decision, res.Gate.BrowserDeviceCheckStatus)
 	t.Logf("  AudioWorklet (128@48k=2.667ms, 128@44.1k=2.902ms):")
 	t.Logf("    legacy:   drops=%d gaps=%d audio_miss=%d plan11_miss=%d load_p95=%.3fms cancel_p50=%.3fms peak_ram=%dB",
 		res.AudioWorklet.LegacyWorker.DroppedCaptureFrames, res.AudioWorklet.LegacyWorker.AudioGaps,

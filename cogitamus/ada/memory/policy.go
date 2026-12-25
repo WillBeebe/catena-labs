@@ -1,4 +1,4 @@
-// Package memory implements Track C Waves 1–2 from lab/ada/SWARM.md:
+// Package memory implements Track C Waves 1–2 from cogitamus/ada/SWARM.md:
 //   - C1 · Recognize repeated questions (session-local semantic question matcher
 //     over normalized question kind, topic, and missing slot, with open_topic
 //     pinned and abstention on uncertain general matches).
@@ -8,10 +8,12 @@
 package memory
 
 import (
+	"fmt"
+
 	"github.com/WillBeebe/catena-labs/cogitamus/ada/memory/internal/mempolicy"
 )
 
-//go:generate sh -c "faric go -package mempolicy policy.fari > internal/mempolicy/policy_gen.go"
+//go:generate sh -c "mkdir -p internal/mempolicy && GOWORK=off go run -mod=readonly github.com/WillBeebe/fari/wire/cmd/faric app -experimental-app -profile go -target go_lib -package mempolicy -o - policy.fari > internal/mempolicy/policy_gen.go"
 
 const (
 	// MaxFactRecords is the hard RAM cap on fact records per conversation.
@@ -38,10 +40,10 @@ const (
 
 // PolicySHA256 returns the exact SHA-256 digest embedded by faric from policy.fari.
 func PolicySHA256() string {
-	return mempolicy.SourceSHA256
+	return mempolicy.FariSourceDigest
 }
 
-// RepeatGateInput bundles all inputs evaluated by decide_repeat_block in Fari 4
+// RepeatGateInput bundles all inputs evaluated by decide_repeat_block in Fari 5
 // and its Go reference mirror.
 type RepeatGateInput struct {
 	Enabled               bool
@@ -57,9 +59,9 @@ type RepeatGateInput struct {
 	FallbackF1Only        bool
 }
 
-// DecideRepeatBlock evaluates the compiled Fari 4 refrain decide_repeat_block.
+// DecideRepeatBlock evaluates the compiled Fari 5 pure fn decide_repeat_block.
 func DecideRepeatBlock(in RepeatGateInput) (RepeatAction, error) {
-	act, err := mempolicy.DecideRepeatBlock(
+	res, err := mempolicy.TryDecideRepeatBlock(
 		in.Enabled,
 		in.OpenTopicPinned,
 		in.OpenTopicIneligible,
@@ -75,11 +77,14 @@ func DecideRepeatBlock(in RepeatGateInput) (RepeatAction, error) {
 	if err != nil {
 		return ActionAllow, err
 	}
-	return repeatActionFromFari(act), nil
+	if !res.Ok {
+		return ActionAllow, fmt.Errorf("mempolicy decide_repeat_block: %s", res.Err.Tag)
+	}
+	return repeatActionFromFari(res.Val), nil
 }
 
 // DecideRepeatBlockGo is the pure-Go reference implementation of decide_repeat_block,
-// verified for 100% parity against the compiled Fari 4 refrain in tests.
+// verified for 100% parity against the compiled Fari 5 pure fn in tests.
 func DecideRepeatBlockGo(in RepeatGateInput) RepeatAction {
 	if !in.Enabled {
 		return ActionAllow
@@ -110,16 +115,16 @@ func DecideRepeatBlockGo(in RepeatGateInput) RepeatAction {
 
 func repeatActionFromFari(a mempolicy.RepeatAction) RepeatAction {
 	switch a {
-	case mempolicy.RepeatActionBlock:
+	case mempolicy.RepeatAction_Block():
 		return ActionBlock
-	case mempolicy.RepeatActionAbstain:
+	case mempolicy.RepeatAction_Abstain():
 		return ActionAbstain
 	default:
 		return ActionAllow
 	}
 }
 
-// FactCommitInput bundles all inputs evaluated by can_commit_fact in Fari 4
+// FactCommitInput bundles all inputs evaluated by can_commit_fact in Fari 5
 // and its Go reference mirror.
 type FactCommitInput struct {
 	TurnAcked        bool
@@ -132,9 +137,9 @@ type FactCommitInput struct {
 	MaxRecords       uint64
 }
 
-// CanCommitFact evaluates the compiled Fari 4 refrain can_commit_fact.
+// CanCommitFact evaluates the compiled Fari 5 pure fn can_commit_fact.
 func CanCommitFact(in FactCommitInput) (bool, error) {
-	return mempolicy.CanCommitFact(
+	res, err := mempolicy.TryCanCommitFact(
 		in.TurnAcked,
 		in.IsDraft,
 		in.IsHypothetical,
@@ -144,6 +149,13 @@ func CanCommitFact(in FactCommitInput) (bool, error) {
 		in.ResultingRecords,
 		in.MaxRecords,
 	)
+	if err != nil {
+		return false, err
+	}
+	if !res.Ok {
+		return false, fmt.Errorf("mempolicy can_commit_fact: %s", res.Err.Tag)
+	}
+	return res.Val, nil
 }
 
 // CanCommitFactGo is the pure-Go reference mirror of can_commit_fact.
@@ -159,9 +171,16 @@ func CanCommitFactGo(in FactCommitInput) bool {
 		in.ResultingRecords <= in.MaxRecords
 }
 
-// ShouldEvictFact evaluates the compiled Fari 4 refrain should_evict_fact.
+// ShouldEvictFact evaluates the compiled Fari 5 pure fn should_evict_fact.
 func ShouldEvictFact(currentRecords, maxRecords uint64, addingNew bool) (bool, error) {
-	return mempolicy.ShouldEvictFact(currentRecords, maxRecords, addingNew)
+	res, err := mempolicy.TryShouldEvictFact(currentRecords, maxRecords, addingNew)
+	if err != nil {
+		return false, err
+	}
+	if !res.Ok {
+		return false, fmt.Errorf("mempolicy should_evict_fact: %s", res.Err.Tag)
+	}
+	return res.Val, nil
 }
 
 // ShouldEvictFactGo is the pure-Go reference mirror of should_evict_fact.
@@ -169,7 +188,7 @@ func ShouldEvictFactGo(currentRecords, maxRecords uint64, addingNew bool) bool {
 	return addingNew && maxRecords > 0 && currentRecords >= maxRecords
 }
 
-// FactCurrentInput bundles all inputs evaluated by is_fact_current in Fari 4
+// FactCurrentInput bundles all inputs evaluated by is_fact_current in Fari 5
 // and its Go reference mirror.
 type FactCurrentInput struct {
 	IsActive     bool
@@ -179,9 +198,9 @@ type FactCurrentInput struct {
 	EpochMatch   bool
 }
 
-// IsFactCurrent evaluates the compiled Fari 4 refrain is_fact_current.
+// IsFactCurrent evaluates the compiled Fari 5 pure fn is_fact_current.
 func IsFactCurrent(in FactCurrentInput) (bool, error) {
-	return mempolicy.IsFactCurrent(
+	return mempolicy.TryIsFactCurrent(
 		in.IsActive,
 		in.IsSuperseded,
 		in.IsCleared,

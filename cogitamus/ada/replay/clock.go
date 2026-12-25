@@ -259,6 +259,17 @@ func (s *PacedSchedule) Interval() time.Duration {
 	return s.interval
 }
 
+// NowNS reads the current monotonic timestamp from the schedule's single-host clock.
+func (s *PacedSchedule) NowNS() int64 {
+	s.mu.Lock()
+	fn := s.nowFn
+	s.mu.Unlock()
+	if fn == nil {
+		return 0
+	}
+	return fn()
+}
+
 // Start pins the schedule origin t0 to the current monotonic clock reading if
 // not already started, and returns t0 in nanoseconds.
 func (s *PacedSchedule) Start() int64 {

@@ -82,7 +82,7 @@ type FinalClauseSpec struct {
 	Stopped           bool
 }
 
-// PromotionDecision records the Fari 4 can_promote_buffer evaluation result.
+// PromotionDecision records the Fari 5 can_promote_buffer evaluation result.
 type PromotionDecision struct {
 	Promoted         bool           `json:"promoted"`
 	HadBuffer        bool           `json:"had_buffer"`
@@ -253,7 +253,7 @@ func (w *SpeculativeVoiceWorker) processJob(req SilentDraftRequest) SilentDraftR
 		return rec
 	}
 
-	// Pre-render Fari 4 admission check (opt_in, private_channel, active_buffers==0,
+	// Pre-render Fari 5 admission check (opt_in, private_channel, active_buffers==0,
 	// buf_bytes<=max_buf_bytes<=64000, not turn_stopped).
 	w.mu.Lock()
 	w.totalRequests++
@@ -455,7 +455,7 @@ func (w *SpeculativeVoiceWorker) EvictTurn(turnID, reason string) (evicted bool)
 	return false
 }
 
-// AttemptPromote checks the Fari 4 can_promote_buffer predicate across ALL 6
+// AttemptPromote checks the Fari 5 can_promote_buffer predicate across ALL 6
 // invariants plus stop/evict flags atomically under the worker lock.
 // On approval, the buffer is removed from worker RAM and returned for handoff.
 // On ANY failure, any held RAM buffer is immediately wiped and discarded.

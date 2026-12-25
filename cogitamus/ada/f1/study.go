@@ -89,16 +89,16 @@ func RunStudy(seed int64) (StudyResult, error) {
 	res := StudyResult{
 		ExperimentID:      "F1",
 		Seed:              seed,
-		PolicySHA256:      f1policy.SourceSHA256,
+		PolicySHA256:      f1policy.FariSourceDigest,
 		ControlMetrics:    ArmMetrics{Arm: "S0-control-disabled"},
 		TreatmentMetrics:  ArmMetrics{Arm: "F1-enabled"},
 		LiveModelDecision: "inconclusive",
 		RemainingUnknowns: []string{
 			"3 live-model spot checks pending live inference slot",
-			"Browser and Safari end-to-end relay delivery pending coordinator integration",
+			"Browser end-to-end relay delivery pending coordinator integration",
 			"Broader paraphrase coverage beyond deterministic English matcher deferred to C1",
 		},
-		RollbackCommand: "Set GuardConfig{Enabled: false} to disable F1 filtering while preserving S0 baseline; revert lab/ada/f1 if needed.",
+		RollbackCommand: "Set GuardConfig{Enabled: false} to disable F1 filtering while preserving S0 baseline; revert cogitamus/ada/f1 if needed.",
 	}
 
 	addScenario := func(name string, passed bool, detail string) {

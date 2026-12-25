@@ -43,9 +43,9 @@ func cmdStudy(args []string, stdout, stderr io.Writer) int {
 	idFlag := fs.String("id", "ALL", "study ID(s) comma-separated, or ALL")
 	manifestPath := fs.String("manifest", defaultManifestPath, "path to Ada 07 manifest.json")
 	seed := fs.Int64("seed", 7107, "deterministic base seed")
-	codeRev := fs.String("rev", "430425f", "code revision tag for manifests")
+	codeRev := fs.String("rev", "", "code revision tag for manifests (defaults to current git HEAD)")
 	outRoot := fs.String("out", "", "optional results root (writes <out>/<ID>/<run-id>/)")
-	runID := fs.String("run-id", "run-001", "run directory leaf name under <out>/<ID>/")
+	runID := fs.String("run-id", "run-002", "run directory leaf name under <out>/<ID>/")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -56,13 +56,17 @@ func cmdStudy(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
+	resolvedManifest := resolveManifestPath(*manifestPath)
+	rev := resolveCodeRevision(*codeRev, resolvedManifest)
+
 	var lockedArm capture.Arm = capture.ArmP300
 	for _, id := range ids {
-		art, chosen, err := runSingleStudy(id, *manifestPath, *seed, *codeRev, lockedArm)
+		art, chosen, err := runSingleStudy(id, resolvedManifest, *seed, rev, lockedArm)
 		if err != nil {
 			fmt.Fprintf(stderr, "study %s failed: %v\n", id, err)
 			return 1
 		}
+		stampArtifactRevision(&art, rev)
 		if id == "07-pilot" && chosen != "" && capture.ValidArm(chosen) {
 			lockedArm = chosen
 		}
@@ -77,8 +81,8 @@ func cmdStudy(args []string, stdout, stderr io.Writer) int {
 				return 1
 			}
 		}
-		fmt.Fprintf(stdout, "[%-10s] decision=%-12s rows=%-4d pending=%d\n",
-			id, art.Summary.Decision, len(art.Rows), len(art.Summary.PendingChecks))
+		fmt.Fprintf(stdout, "[%-10s] rev=%-12s decision=%-12s rows=%-4d pending=%d\n",
+			id, art.Manifest.CodeRevision, art.Summary.Decision, len(art.Rows), len(art.Summary.PendingChecks))
 	}
 	return 0
 }
@@ -136,8 +140,9 @@ func runSingleStudy(id, manifestPath string, seed int64, codeRev string, lockedA
 		if err != nil {
 			return replay.ExperimentArtifact{}, "", err
 		}
+		res.CodeRevision = codeRev
 		art := replay.ConvertOfflineToArtifact(res)
-		art.Manifest.CodeRevision = codeRev
+		stampArtifactRevision(&art, codeRev)
 		return art, "", nil
 	case "07-pilot":
 		art, sel, err := replay.RunPilotWithOptions(replay.PilotOptions{

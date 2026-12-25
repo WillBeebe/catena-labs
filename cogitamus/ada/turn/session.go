@@ -20,7 +20,7 @@ const (
 	// DefaultPromptFingerprint identifies the frozen Ada 07 reply policy/settings.
 	DefaultPromptFingerprint = "ada07-prompt-v1"
 
-	// MaxSessionHistory preserves five acknowledged exchanges in RAM (matches Elora).
+	// MaxSessionHistory preserves five acknowledged exchanges in RAM (matches local host).
 	MaxSessionHistory = f1.MaxAcknowledgedHistory
 
 	// DefaultMaxConsecutiveDraftFailures degrades a session to S0 after repeated failures.
@@ -97,7 +97,7 @@ func DefaultEngineConfig() EngineConfig {
 		SpeculationEnabled:          true,
 		Arm:                         capture.ArmP300,
 		Model:                       DefaultQwenModelID,
-		AllowedModels:               []string{DefaultQwenModelID, "local", "elora"},
+		AllowedModels:               []string{DefaultQwenModelID, "local", "private"},
 		PromptFingerprint:           DefaultPromptFingerprint,
 		MaxWAVBytes:                 capture.DefaultMaxWAVBytes,
 		MaxActiveDrafts:             MaxActiveDrafts,
@@ -256,7 +256,7 @@ type ClearResponse struct {
 	Generation uint64 `json:"generation"`
 }
 
-// TurnTelemetry records redacted Elora and browser-side timing and resource
+// TurnTelemetry records redacted local-host and browser-side timing and resource
 // counters for one turn. Unavailable timestamps are nil and never mapped to 0.
 // Raw transcripts, audio hashes, and private addresses are excluded.
 type TurnTelemetry struct {
@@ -293,7 +293,7 @@ type TurnTelemetry struct {
 	PlaybackEndNS        *int64 `json:"playback_end_ns,omitempty"`
 	AckNS                *int64 `json:"ack_ns,omitempty"`
 
-	// Elora-side monotonic timestamps (nil when unavailable).
+	// Local-host monotonic timestamps (nil when unavailable).
 	PreviewArrivalNS   *int64 `json:"preview_arrival_ns,omitempty"`
 	PreviewQueueNS     *int64 `json:"preview_queue_ns,omitempty"`
 	PreviewASRStartNS  *int64 `json:"preview_asr_start_ns,omitempty"`
@@ -421,7 +421,7 @@ func NewEngine(cfg EngineConfig) *Engine {
 	if len(cfg.AllowedModels) == 0 {
 		allowed[cfg.Model] = true
 		allowed["local"] = true
-		allowed["elora"] = true
+		allowed["private"] = true
 	} else {
 		for _, m := range cfg.AllowedModels {
 			allowed[m] = true
@@ -622,7 +622,7 @@ func (e *Engine) resolveModel(model string) (string, error) {
 	if m == "" {
 		return e.cfg.Model, nil
 	}
-	if m == "elora" || m == "local" {
+	if m == "private" || m == "local" {
 		return e.cfg.Model, nil
 	}
 	if !e.allowedModels[m] {

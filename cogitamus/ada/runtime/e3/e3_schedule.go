@@ -20,9 +20,9 @@ const (
 	// reduction under load vs the legacy shared worker (>= 20%).
 	E3MinP95LatenessReductionPct = 20.0
 
-	// SafariDeviceCheckPendingLabel documents that real macOS/iOS Safari browser
-	// device measurements have not yet been executed in this offline Go harness.
-	SafariDeviceCheckPendingLabel = "pending: real Safari browser device verification (AudioWorklet and ScriptProcessor fallback on target macOS/iOS hardware)"
+	// BrowserDeviceCheckPendingLabel documents that real browser audio device
+	// measurements have not yet been executed in this offline Go harness.
+	BrowserDeviceCheckPendingLabel = "pending: real browser audio device verification (AudioWorklet and ScriptProcessor fallback on target hardware)"
 )
 
 // SchedulerMode identifies an E3 browser scheduling arm.
@@ -34,7 +34,7 @@ const (
 	ModeLegacyWorker SchedulerMode = "legacy_worker"
 
 	// ModeBoundedPriority models bounded per-lane queues (capture, cancel, audio,
-	// plan, UI), strict capture/cancel/audio-deadline priority via Fari 4 policy,
+	// plan, UI), strict capture/cancel/audio-deadline priority via Fari 5 policy,
 	// cancellable planning yielding every quantum, and deferred low-value UI/eager
 	// renders under load.
 	ModeBoundedPriority SchedulerMode = "bounded_priority"
@@ -65,12 +65,12 @@ func (l LoadLevel) HighLoad() bool {
 	return l == LoadAnimation || l == LoadCPULoad
 }
 
-// AudioBackendKind separates Safari AudioWorklet from ScriptProcessor fallback.
+// AudioBackendKind separates AudioWorklet from ScriptProcessor fallback.
 type AudioBackendKind string
 
 const (
-	BackendSafariAudioWorklet    AudioBackendKind = "safari_audioworklet"
-	BackendSafariScriptProcessor AudioBackendKind = "safari_scriptprocessor"
+	BackendAudioWorklet    AudioBackendKind = "browser_audioworklet"
+	BackendScriptProcessor AudioBackendKind = "browser_scriptprocessor"
 )
 
 // AudioBackendProfile describes an exact WebAudio render backend configuration.
@@ -112,37 +112,37 @@ func NewAudioBackendProfile(name string, kind AudioBackendKind, sampleRateHz, fr
 	}, nil
 }
 
-// SafariWorklet48kProfile returns AudioWorklet 128 frames @ 48 kHz (2.667 ms).
-func SafariWorklet48kProfile() AudioBackendProfile {
-	p, _ := NewAudioBackendProfile("safari_worklet_48k_128", BackendSafariAudioWorklet, 48000, 128, false)
+// Worklet48kProfile returns AudioWorklet 128 frames @ 48 kHz (2.667 ms).
+func Worklet48kProfile() AudioBackendProfile {
+	p, _ := NewAudioBackendProfile("browser_worklet_48k_128", BackendAudioWorklet, 48000, 128, false)
 	return p
 }
 
-// SafariWorklet44k1Profile returns AudioWorklet 128 frames @ 44.1 kHz (2.902 ms).
-func SafariWorklet44k1Profile() AudioBackendProfile {
-	p, _ := NewAudioBackendProfile("safari_worklet_44k1_128", BackendSafariAudioWorklet, 44100, 128, false)
+// Worklet44k1Profile returns AudioWorklet 128 frames @ 44.1 kHz (2.902 ms).
+func Worklet44k1Profile() AudioBackendProfile {
+	p, _ := NewAudioBackendProfile("browser_worklet_44k1_128", BackendAudioWorklet, 44100, 128, false)
 	return p
 }
 
-// SafariScriptProcessor48kProfile returns ScriptProcessor 2048 frames @ 48 kHz (42.667 ms).
-func SafariScriptProcessor48kProfile() AudioBackendProfile {
-	p, _ := NewAudioBackendProfile("safari_scriptproc_48k_2048", BackendSafariScriptProcessor, 48000, 2048, true)
+// ScriptProcessor48kProfile returns ScriptProcessor 2048 frames @ 48 kHz (42.667 ms).
+func ScriptProcessor48kProfile() AudioBackendProfile {
+	p, _ := NewAudioBackendProfile("browser_scriptproc_48k_2048", BackendScriptProcessor, 48000, 2048, true)
 	return p
 }
 
-// SafariScriptProcessor44k1Profile returns ScriptProcessor 4096 frames @ 44.1 kHz (92.880 ms).
-func SafariScriptProcessor44k1Profile() AudioBackendProfile {
-	p, _ := NewAudioBackendProfile("safari_scriptproc_44k1_4096", BackendSafariScriptProcessor, 44100, 4096, true)
+// ScriptProcessor44k1Profile returns ScriptProcessor 4096 frames @ 44.1 kHz (92.880 ms).
+func ScriptProcessor44k1Profile() AudioBackendProfile {
+	p, _ := NewAudioBackendProfile("browser_scriptproc_44k1_4096", BackendScriptProcessor, 44100, 4096, true)
 	return p
 }
 
-// CanonicalSafariProfiles returns all four standard Safari WebAudio profiles.
-func CanonicalSafariProfiles() []AudioBackendProfile {
+// CanonicalAudioBackendProfiles returns all four standard WebAudio profiles.
+func CanonicalAudioBackendProfiles() []AudioBackendProfile {
 	return []AudioBackendProfile{
-		SafariWorklet48kProfile(),
-		SafariWorklet44k1Profile(),
-		SafariScriptProcessor48kProfile(),
-		SafariScriptProcessor44k1Profile(),
+		Worklet48kProfile(),
+		Worklet44k1Profile(),
+		ScriptProcessor48kProfile(),
+		ScriptProcessor44k1Profile(),
 	}
 }
 
@@ -281,7 +281,7 @@ func NewBrowserScheduler(mode SchedulerMode, backend AudioBackendProfile, caps L
 		mode = ModeFallbackCapped
 	}
 	if backend.SampleRateHz <= 0 || backend.FramesPerQuantum <= 0 {
-		backend = SafariWorklet48kProfile()
+		backend = Worklet48kProfile()
 	} else if backend.RenderQuantumMS <= 0 {
 		if q, err := RenderQuantumMS(backend.SampleRateHz, backend.FramesPerQuantum); err == nil {
 			backend.RenderQuantumMS = q
@@ -569,14 +569,14 @@ func (s *browserScheduler) CancelTurn(turnID string, nowMS float64) int {
 
 // maxPlanSliceMS returns the quantum-safe cancellable planning slice cap for backend.
 func (s *browserScheduler) maxPlanSliceMS() float64 {
-	if s.backend.Kind == BackendSafariAudioWorklet {
+	if s.backend.Kind == BackendAudioWorklet {
 		return math.Min(0.65, s.backend.RenderQuantumMS*0.25)
 	}
 	return math.Min(4.0, s.backend.RenderQuantumMS*0.12)
 }
 
 func (s *browserScheduler) maxFallbackSliceMS() float64 {
-	if s.backend.Kind == BackendSafariAudioWorklet {
+	if s.backend.Kind == BackendAudioWorklet {
 		return math.Min(0.95, s.backend.RenderQuantumMS*0.36)
 	}
 	return math.Min(6.0, s.backend.RenderQuantumMS*0.16)

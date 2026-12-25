@@ -319,7 +319,7 @@ func (idx *FactIndex) InterruptTurn(sessionID string, epoch uint64, turnID strin
 	return nil
 }
 
-// AckTurn commits staged facts for turnID ONLY when Fari 4 can_commit_fact allows it.
+// AckTurn commits staged facts for turnID ONLY when Fari 5 can_commit_fact allows it.
 // Duplicate ACKs are idempotent no-ops; drafts, hypotheticals, interrupted turns,
 // wrong sessions, and stale epochs never commit.
 func (idx *FactIndex) AckTurn(sessionID string, epoch uint64, turnID string, isDraft bool) (int, error) {
@@ -350,7 +350,7 @@ func (idx *FactIndex) AckTurn(sessionID string, epoch uint64, turnID string, isD
 	for _, req := range staged {
 		isHyp := req.IsHypothetical || IsHypotheticalUtterance(req.Utterance)
 		if isHyp {
-			// Gate through Fari 4 to confirm denial.
+			// Gate through Fari 5 to confirm denial.
 			allowed, _ := CanCommitFact(FactCommitInput{
 				TurnAcked:        true,
 				IsDraft:          req.IsDraft,
@@ -538,7 +538,7 @@ func (idx *FactIndex) Clear() uint64 {
 }
 
 // Recall returns the single current active FactRecord for questionKey gated by
-// Fari 4 is_fact_current. Returns (FactRecord{}, false) for unanswered,
+// Fari 5 is_fact_current. Returns (FactRecord{}, false) for unanswered,
 // retracted, superseded, cleared, or missing keys.
 func (idx *FactIndex) Recall(questionKey string) (FactRecord, bool) {
 	idx.mu.RLock()
@@ -1640,10 +1640,10 @@ func buildC2Artifact(runID string, seed int64, codeRev string, res C2Result, row
 				Reasons:           res.GateReasons,
 			},
 			RemainingUnknowns: []string{
-				"Live LLM extraction of implicit user corrections pending C3/Elora end-to-end slot",
+				"Live LLM extraction of implicit user corrections pending C3/local device end-to-end slot",
 			},
 			NextEligibleIDs:     nextIDs,
-			ReproductionCommand: "go test -race -mod=readonly -count=1 -v ./lab/ada/memory/...",
+			ReproductionCommand: "go test -race -mod=readonly -count=1 -v ./cogitamus/ada/memory/...",
 			RollbackCommand:     "Disable FactIndex injection and retain F1 opener latch plus 5-exchange acknowledged history.",
 		},
 	}
@@ -1651,7 +1651,7 @@ func buildC2Artifact(runID string, seed int64, codeRev string, res C2Result, row
 	var b strings.Builder
 	b.WriteString(replay.RenderReportMarkdown(art))
 	b.WriteString("\n## C2 Fact Revision Metrics\n\n")
-	fmt.Fprintf(&b, "- **Fari 4 Policy SHA-256:** `%s`\n", res.PolicySHA256)
+	fmt.Fprintf(&b, "- **Fari 5 Policy SHA-256:** `%s`\n", res.PolicySHA256)
 	fmt.Fprintf(&b, "- **Latest facts recalled:** `%d/%d` (5-turn baseline `%d/%d`, gate `>= 19/20`)\n",
 		res.TreatmentLatestFactsRecalled, res.ConversationCount,
 		res.BaselineLatestFactsRecalled, res.ConversationCount)

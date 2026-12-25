@@ -1,30 +1,166 @@
 package a4
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"math/rand"
 	"os"
+	"os/exec"
 	"path/filepath"
+	goruntime "runtime"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/WillBeebe/catena-labs/cogitamus/ada/f2"
 	"github.com/WillBeebe/catena-labs/cogitamus/ada/listen"
 	"github.com/WillBeebe/catena-labs/cogitamus/ada/listen/a3"
+	"github.com/WillBeebe/catena-labs/cogitamus/ada/listen/a4/internal/a4policy"
 	"github.com/WillBeebe/catena-labs/cogitamus/ada/replay"
 	"github.com/WillBeebe/catena-labs/cogitamus/ada/voice/d3"
 )
 
-func TestFariPolicySHA256Pin(t *testing.T) {
-	raw, err := os.ReadFile("policy.fari")
+func sha256HexFile(t *testing.T, path string) string {
+	t.Helper()
+	raw, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatalf("read policy.fari: %v", err)
+		t.Fatalf("read %s: %v", path, err)
 	}
 	sum := sha256.Sum256(raw)
-	want := hex.EncodeToString(sum[:])
+	return hex.EncodeToString(sum[:])
+}
+
+func assertLinePresent(t *testing.T, path, wantTrimmedLine string) {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read %s: %v", path, err)
+	}
+	for _, line := range strings.Split(string(raw), "\n") {
+		if strings.TrimSpace(line) == wantTrimmedLine {
+			return
+		}
+	}
+	t.Fatalf("%s missing pinned compiler entry %q", path, wantTrimmedLine)
+}
+
+func envWithGoWorkOff() []string {
+	env := make([]string, 0, len(os.Environ())+1)
+	for _, kv := range os.Environ() {
+		if strings.HasPrefix(kv, "GOWORK=") {
+			continue
+		}
+		env = append(env, kv)
+	}
+	return append(env, "GOWORK=off")
+}
+
+func runPinnedFaricGoLib(t *testing.T, pkgName, sourcePath string) []byte {
+	t.Helper()
+	goBin := "go"
+	if root := goruntime.GOROOT(); root != "" {
+		goBin = filepath.Join(root, "bin", "go")
+	}
+	cmd := exec.Command(
+		goBin, "run", "-mod=readonly",
+		"github.com/WillBeebe/fari/wire/cmd/faric",
+		"app", "-experimental-app", "-profile", "go", "-target", "go_lib",
+		"-package", pkgName, "-o", "-", sourcePath,
+	)
+	cmd.Env = envWithGoWorkOff()
+	out, err := cmd.Output()
+	if err != nil {
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			t.Fatalf("go.mod-pinned faric failed: %v\nstderr:\n%s", err, string(ee.Stderr))
+		}
+		t.Fatalf("go.mod-pinned faric failed: %v", err)
+	}
+	return out
+}
+
+func TestFariPolicySHA256Pin(t *testing.T) {
+	const (
+		wantCompilerModLine   = "github.com/WillBeebe/fari/wire v0.0.0-20261224061007-f0b860dd2fc2"
+		wantCompilerSumLine   = "github.com/WillBeebe/fari/wire v0.0.0-20261224061007-f0b860dd2fc2 h1:dfYgK0lcXCWEE1xFDVTBuEnBFgxPxYurCzHPJ7iAv84="
+		wantSourceDigest      = "d00a9fe9a3990d941c01fcff691fcd10dcaa8eeeb17dbdbefac6d6c6528518e1"
+		wantInterfaceDigest   = "f31afeebb14f47cf985fa51db5fb11805763799e4d547a5fb98989351ccfd085"
+		wantPlanDigest        = "79c1f0fd1f3e010f4109f210c59baa6a5e237678ca7bb77eb5796508726d809d"
+		wantGeneratedGoSHA256 = "302110b81e41d9fd128059ea0a34f91f5a0d71c9f49a7b2c2c46e9766f5c4573"
+	)
+
+	// Pin compiler module revision & checksum in go.mod / go.sum.
+	assertLinePresent(t, filepath.Join("..", "..", "..", "..", "go.mod"), wantCompilerModLine)
+	assertLinePresent(t, filepath.Join("..", "..", "..", "..", "go.sum"), wantCompilerSumLine)
+
+	if a4policy.FariABI != "fari.application/1" {
+		t.Fatalf("a4policy.FariABI = %q, want %q", a4policy.FariABI, "fari.application/1")
+	}
+	if a4policy.FariEdition != "fari 5" {
+		t.Fatalf("a4policy.FariEdition = %q, want %q", a4policy.FariEdition, "fari 5")
+	}
+	if a4policy.FariModule != "a4policy" {
+		t.Fatalf("a4policy.FariModule = %q, want %q", a4policy.FariModule, "a4policy")
+	}
+	if a4policy.FariTarget != "go_lib" {
+		t.Fatalf("a4policy.FariTarget = %q, want %q", a4policy.FariTarget, "go_lib")
+	}
+	if a4policy.FariSchemaVersion != "1" {
+		t.Fatalf("a4policy.FariSchemaVersion = %q, want %q", a4policy.FariSchemaVersion, "1")
+	}
+	if a4policy.FariCompilerProfile != "ada_listen_a4_policy" {
+		t.Fatalf("a4policy.FariCompilerProfile = %q, want %q", a4policy.FariCompilerProfile, "ada_listen_a4_policy")
+	}
+
+	want := sha256HexFile(t, "policy.fari")
 	got := PolicySourceSHA256()
-	if got != want {
-		t.Fatalf("policy.fari SHA-256 mismatch: compiled=%s disk=%s (run go generate ./lab/ada/listen/a4/...)", got, want)
+	if got != want || a4policy.FariSourceDigest != want {
+		t.Fatalf("policy.fari SHA-256 mismatch: compiled=%s digest=%s disk=%s (run go generate ./cogitamus/ada/listen/a4/...)",
+			got, a4policy.FariSourceDigest, want)
+	}
+	if want != wantSourceDigest {
+		t.Fatalf("policy.fari SHA-256 = %s, want pinned %s", want, wantSourceDigest)
+	}
+	if a4policy.FariInterfaceDigest != wantInterfaceDigest {
+		t.Fatalf("a4policy.FariInterfaceDigest = %s, want pinned %s", a4policy.FariInterfaceDigest, wantInterfaceDigest)
+	}
+	if a4policy.FariPlanDigest != wantPlanDigest {
+		t.Fatalf("a4policy.FariPlanDigest = %s, want pinned %s", a4policy.FariPlanDigest, wantPlanDigest)
+	}
+
+	genPath := filepath.Join("internal", "a4policy", "policy_gen.go")
+	diskGen, err := os.ReadFile(genPath)
+	if err != nil {
+		t.Fatalf("read %s: %v", genPath, err)
+	}
+	diskSum := sha256.Sum256(diskGen)
+	if genSHA := hex.EncodeToString(diskSum[:]); genSHA != wantGeneratedGoSHA256 {
+		t.Fatalf("generated policy_gen.go SHA-256 = %s, want pinned %s", genSHA, wantGeneratedGoSHA256)
+	}
+
+	// Unconditionally invoke the go.mod-pinned compiler and verify exact byte parity.
+	reGen := runPinnedFaricGoLib(t, "a4policy", "policy.fari")
+	reSum := sha256.Sum256(reGen)
+	if gotRe := hex.EncodeToString(reSum[:]); gotRe != wantGeneratedGoSHA256 {
+		t.Fatalf("go.mod-pinned faric output SHA-256 = %s, want %s", gotRe, wantGeneratedGoSHA256)
+	}
+	if !bytes.Equal(reGen, diskGen) {
+		t.Fatalf("go.mod-pinned faric output bytes differ from checked-in %s", genPath)
+	}
+
+	// Pin reference manifest and pre-migration Fari 4 recorded A4 corpus on disk.
+	corpusPins := map[string]string{
+		filepath.Join("..", "..", "testdata", "manifest.json"):                  "fde5ce370af1cb68e5ec95f2102552861b55da26ba5582db0487d4b6a4615e7b",
+		filepath.Join("..", "..", "results", "A4", "run-001", "manifest.json"): "26ac9bd73d454b7377eea7be4c3edcffe07e43cd0a2afbd78c0797dd630e16ba",
+		filepath.Join("..", "..", "results", "A4", "run-001", "summary.json"):  "a1ea2d86eaf0fd699c4b1c4d3ec68ab0c6c231d937737c0c580c987aa3e717a2",
+		filepath.Join("..", "..", "results", "A4", "run-001", "rows.jsonl"):    "9bf92616ecfaf928df9599f14ea810a55515e98c202887fc59e76e9939784304",
+	}
+	for path, wantHash := range corpusPins {
+		if gotHash := sha256HexFile(t, path); gotHash != wantHash {
+			t.Fatalf("pinned reference corpus %s SHA-256 = %s, want %s", path, gotHash, wantHash)
+		}
 	}
 }
 
@@ -103,6 +239,203 @@ func TestGoVsFariEquivalence(t *testing.T) {
 		want := acceptA4AdvancementRef(in)
 		if got != want {
 			t.Fatalf("accept_a4_advancement mismatch for %+v: fari=%t go=%t", in, got, want)
+		}
+	}
+
+	// Direct Fari 5 Try* boundary, invalid, and randomized parity vectors.
+	if act, err := a4policy.TryDecideBargein(true, true, true, false, maxFariMillionths+1, 900_000, 3, false); err != nil || act.Tag != "NoAction" {
+		t.Fatalf("expected out-of-range TryDecideBargein fail-closed NoAction, got (%+v, %v)", act, err)
+	}
+	if act, err := a4policy.TryDecideBargein(true, true, true, false, 100_000, 900_000, maxFariFrames+1, false); err != nil || act.Tag != "NoAction" {
+		t.Fatalf("expected out-of-range frame count TryDecideBargein fail-closed NoAction, got (%+v, %v)", act, err)
+	}
+	if ok, err := a4policy.TryAcceptA4Advancement(maxFariCount+1, 20, 0, 0, 0, 20, 0); err != nil || ok {
+		t.Fatalf("expected out-of-range TryAcceptA4Advancement fail-closed false, got (%v, %v)", ok, err)
+	}
+
+	rng := rand.New(rand.NewSource(70714))
+	randRange := func(maxV int) int {
+		switch rng.Intn(6) {
+		case 0:
+			return -1
+		case 1:
+			return 0
+		case 2:
+			return maxV
+		case 3:
+			return maxV + 1
+		default:
+			return rng.Intn(maxV + 1)
+		}
+	}
+	for i := 0; i < 2000; i++ {
+		in := BargeInInput{
+			FullDuplexConsented: rng.Intn(2) == 1,
+			ActiveMicIndicator:  rng.Intn(2) == 1,
+			PlaybackActive:      rng.Intn(2) == 1,
+			OutputMuted:         rng.Intn(2) == 1,
+			EchoCorrelationPPM:  randRange(maxFariMillionths),
+			ResidualSNRPPM:      randRange(maxFariMillionths),
+			SpeechConfirmFrames: randRange(maxFariFrames),
+			IsShortAck:          rng.Intn(2) == 1,
+		}
+		if got, want := DecideBargeIn(in), decideBargeInRef(in); got != want {
+			t.Fatalf("rand DecideBargeIn iter %d mismatch for %+v: got=%s want=%s", i, in, got, want)
+		}
+		adv := AdvancementInput{
+			RealInterruptsTotal:            randRange(40),
+			RealInterruptsStoppedWithin250: randRange(40),
+			EchoFalseStops:                 rng.Intn(2),
+			MutedControlFalseStops:         rng.Intn(2),
+			PhantomMemoryEntries:           rng.Intn(2),
+			FirstWordRetainedCount:         randRange(40),
+			LeakedTracks:                   rng.Intn(2),
+		}
+		if got, want := AcceptA4Advancement(adv), acceptA4AdvancementRef(adv); got != want {
+			t.Fatalf("rand AcceptA4Advancement iter %d mismatch for %+v: got=%v want=%v", i, adv, got, want)
+		}
+	}
+
+	// Hardcoded pre-migration Fari 4 input/verdict vectors (independent of Go ref helpers).
+	type bargeInVector struct {
+		name string
+		in   BargeInInput
+		want BargeInAction
+	}
+	for _, tc := range []bargeInVector{
+		{
+			name: "no_consent_no_action",
+			in:   BargeInInput{FullDuplexConsented: false, ActiveMicIndicator: true, PlaybackActive: true, ResidualSNRPPM: 900_000, SpeechConfirmFrames: 3},
+			want: ActionNoAction,
+		},
+		{
+			name: "no_indicator_no_action",
+			in:   BargeInInput{FullDuplexConsented: true, ActiveMicIndicator: false, PlaybackActive: true, ResidualSNRPPM: 900_000, SpeechConfirmFrames: 3},
+			want: ActionNoAction,
+		},
+		{
+			name: "playback_inactive_no_action",
+			in:   BargeInInput{FullDuplexConsented: true, ActiveMicIndicator: true, PlaybackActive: false, ResidualSNRPPM: 900_000, SpeechConfirmFrames: 3},
+			want: ActionNoAction,
+		},
+		{
+			name: "hard_echo_lock_850000_no_action",
+			in:   BargeInInput{FullDuplexConsented: true, ActiveMicIndicator: true, PlaybackActive: true, EchoCorrelationPPM: 850_000, ResidualSNRPPM: 1_000_000, SpeechConfirmFrames: 5},
+			want: ActionNoAction,
+		},
+		{
+			name: "echo_reject_650000_below_double_talk_649999",
+			in:   BargeInInput{FullDuplexConsented: true, ActiveMicIndicator: true, PlaybackActive: true, EchoCorrelationPPM: 650_000, ResidualSNRPPM: 649_999, SpeechConfirmFrames: 5},
+			want: ActionNoAction,
+		},
+		{
+			name: "double_talk_override_650000_650000_stop",
+			in:   BargeInInput{FullDuplexConsented: true, ActiveMicIndicator: true, PlaybackActive: true, EchoCorrelationPPM: 650_000, ResidualSNRPPM: 650_000, SpeechConfirmFrames: 3},
+			want: ActionStopPlayback,
+		},
+		{
+			name: "muted_output_skips_echo_lock_stop",
+			in:   BargeInInput{FullDuplexConsented: true, ActiveMicIndicator: true, PlaybackActive: true, OutputMuted: true, EchoCorrelationPPM: 950_000, ResidualSNRPPM: 550_000, SpeechConfirmFrames: 3},
+			want: ActionStopPlayback,
+		},
+		{
+			name: "below_candidate_snr_449999_no_action",
+			in:   BargeInInput{FullDuplexConsented: true, ActiveMicIndicator: true, PlaybackActive: true, ResidualSNRPPM: 449_999, SpeechConfirmFrames: 3},
+			want: ActionNoAction,
+		},
+		{
+			name: "zero_confirm_frames_no_action",
+			in:   BargeInInput{FullDuplexConsented: true, ActiveMicIndicator: true, PlaybackActive: true, ResidualSNRPPM: 900_000, SpeechConfirmFrames: 0},
+			want: ActionNoAction,
+		},
+		{
+			name: "short_ack_ducks_only",
+			in:   BargeInInput{FullDuplexConsented: true, ActiveMicIndicator: true, PlaybackActive: true, ResidualSNRPPM: 900_000, SpeechConfirmFrames: 5, IsShortAck: true},
+			want: ActionDuck,
+		},
+		{
+			name: "two_frames_high_snr_ducks",
+			in:   BargeInInput{FullDuplexConsented: true, ActiveMicIndicator: true, PlaybackActive: true, ResidualSNRPPM: 800_000, SpeechConfirmFrames: 2},
+			want: ActionDuck,
+		},
+		{
+			name: "three_frames_549999_snr_ducks",
+			in:   BargeInInput{FullDuplexConsented: true, ActiveMicIndicator: true, PlaybackActive: true, ResidualSNRPPM: 549_999, SpeechConfirmFrames: 3},
+			want: ActionDuck,
+		},
+		{
+			name: "three_frames_550000_snr_stops",
+			in:   BargeInInput{FullDuplexConsented: true, ActiveMicIndicator: true, PlaybackActive: true, ResidualSNRPPM: 550_000, SpeechConfirmFrames: 3},
+			want: ActionStopPlayback,
+		},
+		{
+			name: "out_of_range_frames_fail_closed",
+			in:   BargeInInput{FullDuplexConsented: true, ActiveMicIndicator: true, PlaybackActive: true, ResidualSNRPPM: 800_000, SpeechConfirmFrames: maxFariFrames + 1},
+			want: ActionNoAction,
+		},
+	} {
+		if got := DecideBargeIn(tc.in); got != tc.want {
+			t.Fatalf("recorded A4 vector %s: got=%s want=%s", tc.name, got, tc.want)
+		}
+		if tc.in.EchoCorrelationPPM >= 0 && tc.in.ResidualSNRPPM >= 0 && tc.in.SpeechConfirmFrames >= 0 {
+			if rawAct, err := a4policy.TryDecideBargein(
+				tc.in.FullDuplexConsented, tc.in.ActiveMicIndicator, tc.in.PlaybackActive, tc.in.OutputMuted,
+				uint64(tc.in.EchoCorrelationPPM), uint64(tc.in.ResidualSNRPPM), uint64(tc.in.SpeechConfirmFrames), tc.in.IsShortAck,
+			); err != nil || fromFariAction(rawAct) != tc.want {
+				t.Fatalf("recorded TryDecideBargein %s: got=(%+v,%v) want=%s", tc.name, rawAct, err, tc.want)
+			}
+		}
+	}
+
+	if !CanCommitInterruptedMemory(false, true, true) {
+		t.Fatal("expected CanCommitInterruptedMemory(false,true,true)=true")
+	}
+	if CanCommitInterruptedMemory(true, true, true) || CanCommitInterruptedMemory(false, false, true) || CanCommitInterruptedMemory(false, true, false) {
+		t.Fatal("expected stopped/unacknowledged/unconfirmed memory commit to fail closed")
+	}
+	if !AcceptA4Advancement(AdvancementInput{20, 19, 0, 0, 0, 20, 0}) {
+		t.Fatal("expected exact 19/20 A4 advancement threshold to pass")
+	}
+	if AcceptA4Advancement(AdvancementInput{20, 18, 0, 0, 0, 20, 0}) ||
+		AcceptA4Advancement(AdvancementInput{19, 19, 0, 0, 0, 19, 0}) ||
+		AcceptA4Advancement(AdvancementInput{20, 20, 1, 0, 0, 20, 0}) ||
+		AcceptA4Advancement(AdvancementInput{20, 20, 0, 1, 0, 20, 0}) ||
+		AcceptA4Advancement(AdvancementInput{20, 20, 0, 0, 1, 20, 0}) ||
+		AcceptA4Advancement(AdvancementInput{20, 20, 0, 0, 0, 19, 0}) ||
+		AcceptA4Advancement(AdvancementInput{20, 20, 0, 0, 0, 20, 1}) {
+		t.Fatal("expected below-gate A4 advancement inputs to fail closed")
+	}
+}
+
+func TestFari5A4RecordedCorpusReplayParity(t *testing.T) {
+	recA4, err := replay.ReadArtifactDir(filepath.Join("..", "..", "results", "A4", "run-001"))
+	if err != nil {
+		t.Fatalf("ReadArtifactDir(A4): %v", err)
+	}
+	if !strings.Contains(string(recA4.Manifest.FrozenManifest), "095d01899a0fa0d955eea33334ed4100e655255e9627aa26c38a6e85808bcba3") {
+		t.Fatalf("expected pre-migration Fari 4 A4 policy sha in manifest, got %s", string(recA4.Manifest.FrozenManifest))
+	}
+
+	_, gotA4, err := RunA4(7107, "430425f")
+	if err != nil {
+		t.Fatalf("RunA4(7107): %v", err)
+	}
+	if gotA4.Summary.Decision != recA4.Summary.Decision || gotA4.Summary.ChosenArm != recA4.Summary.ChosenArm {
+		t.Fatalf("A4 summary mismatch: got=(%s,%s) want=(%s,%s)",
+			gotA4.Summary.Decision, gotA4.Summary.ChosenArm, recA4.Summary.Decision, recA4.Summary.ChosenArm)
+	}
+	if len(gotA4.Rows) != len(recA4.Rows) {
+		t.Fatalf("A4 row count = %d, want %d", len(gotA4.Rows), len(recA4.Rows))
+	}
+	for i := range recA4.Rows {
+		g, w := gotA4.Rows[i], recA4.Rows[i]
+		if g.TrialID != w.TrialID || g.Arm != w.Arm || g.Category != w.Category ||
+			!slices.Equal(g.EventSequence, w.EventSequence) ||
+			g.FinalDisposition != w.FinalDisposition || g.CorrectnessLabel != w.CorrectnessLabel ||
+			g.CutoffCount != w.CutoffCount || g.SafetyViolation != w.SafetyViolation {
+			t.Fatalf("A4 recorded row[%d] (%s) drift: got={disp=%s label=%s cutoff=%d seq=%v} want={disp=%s label=%s cutoff=%d seq=%v}",
+				i, w.TrialID, g.FinalDisposition, g.CorrectnessLabel, g.CutoffCount, g.EventSequence,
+				w.FinalDisposition, w.CorrectnessLabel, w.CutoffCount, w.EventSequence)
 		}
 	}
 }

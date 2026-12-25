@@ -5,11 +5,14 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"math"
+	"math/rand"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/WillBeebe/catena-labs/cogitamus/ada/capture/internal/capolicy"
 )
 
 func testConfig(arm Arm, sampleRate int, mode CaptureMode) Config {
@@ -664,14 +667,20 @@ func TestAudioHelpersAndWAVValidation(t *testing.T) {
 }
 
 func TestGoVsFariPolicyEquivalence(t *testing.T) {
-	// Verify compiled policy_gen.go SHA-256 matches policy.fari on disk.
+	// Verify compiled policy_gen.go FariSourceDigest matches policy.fari on disk.
 	rawPolicy, err := os.ReadFile("policy.fari")
 	if err != nil {
 		t.Fatalf("read policy.fari: %v", err)
 	}
+	if capolicy.FariEdition != "fari 5" {
+		t.Fatalf("capolicy.FariEdition = %q, want %q", capolicy.FariEdition, "fari 5")
+	}
+	if capolicy.FariCompilerProfile != "ada_capture_policy" {
+		t.Fatalf("capolicy.FariCompilerProfile = %q, want %q", capolicy.FariCompilerProfile, "ada_capture_policy")
+	}
 	sum := sha256.Sum256(rawPolicy)
-	if got, want := PolicySourceSHA256(), hex.EncodeToString(sum[:]); got != want {
-		t.Fatalf("policy_gen.go SourceSHA256=%s does not match policy.fari SHA256=%s (run go generate)", got, want)
+	if got, want := PolicySourceSHA256(), hex.EncodeToString(sum[:]); got != want || capolicy.FariSourceDigest != want {
+		t.Fatalf("policy_gen.go FariSourceDigest=%s (wrapper=%s) does not match policy.fari SHA256=%s (run go generate)", capolicy.FariSourceDigest, got, want)
 	}
 
 	bools := []bool{false, true}
@@ -748,6 +757,78 @@ func TestGoVsFariPolicyEquivalence(t *testing.T) {
 					}
 				}
 			}
+		}
+	}
+
+	// 5. Direct Fari 5 vs legacy Fari 4 boundary & randomized vectors.
+	rng := rand.New(rand.NewSource(70701))
+	maxCap := 1_000_000_000
+	boundVals := []int{-1, 0, 1, 4, 5, 300, 550, 560, maxCap, maxCap + 1}
+	for _, vf := range boundVals {
+		for _, sil := range []int{-1, 0, 300, maxCap, maxCap + 1} {
+			gotGo := CanPreview(true, true, true, vf, sil, 300, 0, 2, false, false)
+			want := canPreviewRef(true, true, true, vf, sil, 300, 0, 2, false, false)
+			if gotGo != want {
+				t.Fatalf("boundary CanPreview(vf=%d,sil=%d)=%v want %v", vf, sil, gotGo, want)
+			}
+			if vf >= 0 && sil >= 0 {
+				gotDirect, err := capolicy.TryCanPreview(true, true, true, uint64(vf), uint64(sil), 300, 0, 2, false, false)
+				if err != nil {
+					t.Fatalf("direct TryCanPreview(vf=%d,sil=%d) trap: %v", vf, sil, err)
+				}
+				if vf > maxCap {
+					if gotDirect.Ok || gotDirect.Err != capolicy.RangeError_CountOutOfRange() {
+						t.Fatalf("direct TryCanPreview(vf=%d,sil=%d)=%+v want Err(CountOutOfRange)", vf, sil, gotDirect)
+					}
+				} else if sil > maxCap {
+					if gotDirect.Ok || gotDirect.Err != capolicy.RangeError_MillisOutOfRange() {
+						t.Fatalf("direct TryCanPreview(vf=%d,sil=%d)=%+v want Err(MillisOutOfRange)", vf, sil, gotDirect)
+					}
+				} else if !gotDirect.Ok || gotDirect.Val != want {
+					t.Fatalf("direct TryCanPreview(vf=%d,sil=%d)=%+v want Ok(%v)", vf, sil, gotDirect, want)
+				}
+			}
+		}
+	}
+	for _, sil := range []int{0, 550, 560, maxCap, maxCap + 1} {
+		want := endpointReachedRef(true, sil, 550)
+		got, err := capolicy.TryEndpointReached(true, uint64(sil), 550)
+		if err != nil {
+			t.Fatalf("direct TryEndpointReached(sil=%d) trap: %v", sil, err)
+		}
+		if sil > maxCap {
+			if got.Ok || got.Err != capolicy.RangeError_MillisOutOfRange() {
+				t.Fatalf("direct TryEndpointReached(sil=%d)=%+v want Err(MillisOutOfRange)", sil, got)
+			}
+		} else if !got.Ok || got.Val != want {
+			t.Fatalf("direct TryEndpointReached(sil=%d)=%+v want Ok(%v)", sil, got, want)
+		}
+	}
+	for i := 0; i < 2000; i++ {
+		b := func() bool { return rng.Intn(2) == 1 }
+		n := func() int {
+			switch rng.Intn(5) {
+			case 0:
+				return -rng.Intn(10) - 1
+			case 1:
+				return 0
+			case 2:
+				return maxCap
+			case 3:
+				return maxCap + 1 + rng.Intn(100)
+			default:
+				return rng.Intn(1000)
+			}
+		}
+		enabled, consented, active := b(), b(), b()
+		previewActive, ackPending := b(), b()
+		vf, sil, trig, att, maxAtt := n(), n(), n(), n(), n()
+		if got, want := CanPreview(enabled, consented, active, vf, sil, trig, att, maxAtt, previewActive, ackPending),
+			canPreviewRef(enabled, consented, active, vf, sil, trig, att, maxAtt, previewActive, ackPending); got != want {
+			t.Fatalf("rand CanPreview iter %d mismatch: got=%v want=%v", i, got, want)
+		}
+		if got, want := EndpointReached(active, sil, trig), endpointReachedRef(active, sil, trig); got != want {
+			t.Fatalf("rand EndpointReached iter %d mismatch: got=%v want=%v", i, got, want)
 		}
 	}
 }

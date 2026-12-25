@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"math/rand"
 	"os"
 	"strings"
 	"testing"
@@ -14,13 +15,19 @@ import (
 )
 
 func TestFariSourcePinAndCorpusAgreement(t *testing.T) {
+	if f2policy.FariEdition != "fari 5" {
+		t.Fatalf("f2policy.FariEdition = %q, want %q", f2policy.FariEdition, "fari 5")
+	}
+	if f2policy.FariCompilerProfile != "ada_f2_policy" {
+		t.Fatalf("f2policy.FariCompilerProfile = %q, want %q", f2policy.FariCompilerProfile, "ada_f2_policy")
+	}
 	src, err := os.ReadFile("policy.fari")
 	if err != nil {
 		t.Fatalf("read policy.fari: %v", err)
 	}
 	gotHash := fmt.Sprintf("%x", sha256.Sum256(src))
-	if gotHash != f2policy.SourceSHA256 {
-		t.Fatalf("policy.fari sha256 mismatch: got %s want %s (run go generate ./lab/ada/f2)", gotHash, f2policy.SourceSHA256)
+	if gotHash != f2policy.FariSourceDigest || f2.PolicySourceSHA256() != gotHash {
+		t.Fatalf("policy.fari sha256 mismatch: got %s want %s wrapper=%s (run go generate ./cogitamus/ada/f2)", gotHash, f2policy.FariSourceDigest, f2.PolicySourceSHA256())
 	}
 
 	// Verify Go wrappers and compiled Fari refrains agree on the exact same fixture corpus.
@@ -35,12 +42,12 @@ func TestFariSourcePinAndCorpusAgreement(t *testing.T) {
 									for _, confirmed := range []int{0, 1, 2, 3} {
 										want := live && enabled && unmuted && running && advancing && confirmed >= 2 && nonZero && !canceled && epochMatch
 										gotGo := f2.CanConfirmReady(live, enabled, unmuted, running, advancing, confirmed, 2, nonZero, canceled, epochMatch)
-										gotFari, err := f2policy.CanConfirmReady(live, enabled, unmuted, running, advancing, uint64(confirmed), 2, nonZero, canceled, epochMatch)
+										gotFari, err := f2policy.TryCanConfirmReady(live, enabled, unmuted, running, advancing, uint64(confirmed), 2, nonZero, canceled, epochMatch)
 										if err != nil {
 											t.Fatalf("f2policy.CanConfirmReady error: %v", err)
 										}
-										if gotGo != want || gotFari != want {
-											t.Fatalf("CanConfirmReady mismatch: go=%v fari=%v want=%v", gotGo, gotFari, want)
+										if gotGo != want || !gotFari.Ok || gotFari.Val != want {
+											t.Fatalf("CanConfirmReady mismatch: go=%v fari=%+v want=%v", gotGo, gotFari, want)
 										}
 									}
 								}
@@ -67,7 +74,7 @@ func TestFariSourcePinAndCorpusAgreement(t *testing.T) {
 							for _, epoch := range []bool{false, true} {
 								want := enabled && !muted && ready && live && !canceled && !denied && epoch
 								gotGo := f2.CanPlayReadyTone(enabled, muted, ready, live, canceled, denied, epoch)
-								gotFari, err := f2policy.CanPlayReadyTone(enabled, muted, ready, live, canceled, denied, epoch)
+								gotFari, err := f2policy.TryCanPlayReadyTone(enabled, muted, ready, live, canceled, denied, epoch)
 								if err != nil {
 									t.Fatalf("f2policy.CanPlayReadyTone error: %v", err)
 								}
@@ -90,7 +97,7 @@ func TestFariSourcePinAndCorpusAgreement(t *testing.T) {
 					for _, permLost := range []bool{false, true} {
 						want := tabHidden || permLost || (singleDone && !(cont && consent))
 						gotGo := f2.ShouldReleaseTracks(singleDone, cont, consent, false, tabHidden, false, false, permLost, false, false)
-						gotFari, err := f2policy.ShouldReleaseTracks(singleDone, cont, consent, false, tabHidden, false, false, permLost, false, false)
+						gotFari, err := f2policy.TryShouldReleaseTracks(singleDone, cont, consent, false, tabHidden, false, false, permLost, false, false)
 						if err != nil {
 							t.Fatalf("f2policy.ShouldReleaseTracks error: %v", err)
 						}
@@ -111,7 +118,7 @@ func TestFariSourcePinAndCorpusAgreement(t *testing.T) {
 					for _, epoch := range []bool{false, true} {
 						want := hasSpeech && !echoOnly && ready && !canceled && epoch
 						gotGo := f2.CanSubmitTurn(hasSpeech, echoOnly, ready, canceled, epoch)
-						gotFari, err := f2policy.CanSubmitTurn(hasSpeech, echoOnly, ready, canceled, epoch)
+						gotFari, err := f2policy.TryCanSubmitTurn(hasSpeech, echoOnly, ready, canceled, epoch)
 						if err != nil {
 							t.Fatalf("f2policy.CanSubmitTurn error: %v", err)
 						}
@@ -518,7 +525,7 @@ func TestRunStudyProofSuiteAndGates(t *testing.T) {
 		t.Fatalf("expected 5 startup categories reported, got %d", len(res.CategoryMetrics))
 	}
 	if len(res.HardwareChecks) == 0 {
-		t.Fatal("expected pending Safari/hardware checks to be reported explicitly")
+		t.Fatal("expected pending browser/hardware checks to be reported explicitly")
 	}
 	for _, hc := range res.HardwareChecks {
 		if hc.Status != "pending" {
@@ -561,7 +568,7 @@ func TestRemainingFariRefrainsCorpusAgreement(t *testing.T) {
 					for _, active := range []bool{false, true} {
 						want := ready && !canceled && !denied && epoch && active
 						gotGo := f2.CanShowListening(ready, canceled, denied, epoch, active)
-						gotFari, err := f2policy.CanShowListening(ready, canceled, denied, epoch, active)
+						gotFari, err := f2policy.TryCanShowListening(ready, canceled, denied, epoch, active)
 						if err != nil || gotGo != want || gotFari != want {
 							t.Fatalf("CanShowListening mismatch: go=%v fari=%v want=%v err=%v", gotGo, gotFari, want, err)
 						}
@@ -575,31 +582,55 @@ func TestRemainingFariRefrainsCorpusAgreement(t *testing.T) {
 			for _, active := range []bool{false, true} {
 				want := canceled || !epoch || !active
 				gotGo := f2.ShouldStopLateTrack(canceled, epoch, active)
-				gotFari, err := f2policy.ShouldStopLateTrack(canceled, epoch, active)
+				gotFari, err := f2policy.TryShouldStopLateTrack(canceled, epoch, active)
 				if err != nil || gotGo != want || gotFari != want {
 					t.Fatalf("ShouldStopLateTrack mismatch: go=%v fari=%v want=%v err=%v", gotGo, gotFari, want, err)
 				}
 			}
 		}
 	}
-	for _, zf := range []int{0, 5, 10, 12} {
+	for _, zf := range []int{-1, 0, 5, 10, 12, 1_000_000_000, 1_000_000_001} {
 		for _, hasNZ := range []bool{false, true} {
-			want := !hasNZ && zf >= 10
+			want := !hasNZ && zf >= 10 && zf <= 1_000_000_000
 			gotGo := f2.IsProlongedZeroStall(zf, 10, hasNZ)
-			gotFari, err := f2policy.IsProlongedZeroStall(uint64(zf), 10, hasNZ)
-			if err != nil || gotGo != want || gotFari != want {
-				t.Fatalf("IsProlongedZeroStall mismatch: go=%v fari=%v want=%v err=%v", gotGo, gotFari, want, err)
+			if gotGo != want {
+				t.Fatalf("IsProlongedZeroStall(%d,%v) go=%v want=%v", zf, hasNZ, gotGo, want)
+			}
+			if zf >= 0 {
+				gotFari, err := f2policy.TryIsProlongedZeroStall(uint64(zf), 10, hasNZ)
+				if err != nil {
+					t.Fatalf("IsProlongedZeroStall trap: %v", err)
+				}
+				if zf > 1_000_000_000 {
+					if gotFari.Ok || gotFari.Err != f2policy.RangeError_CountOutOfRange() {
+						t.Fatalf("IsProlongedZeroStall(%d) want Err(CountOutOfRange), got %+v", zf, gotFari)
+					}
+				} else if !gotFari.Ok || gotFari.Val != want {
+					t.Fatalf("IsProlongedZeroStall mismatch: go=%v fari=%+v want=%v", gotGo, gotFari, want)
+				}
 			}
 		}
 	}
-	for _, elapsed := range []int{0, 2999, 3000, 3500} {
+	for _, elapsed := range []int{-1, 0, 2999, 3000, 3500, 3_600_000, 3_600_001} {
 		for _, ready := range []bool{false, true} {
 			for _, canceled := range []bool{false, true} {
-				want := !ready && !canceled && elapsed >= 3000
+				want := !ready && !canceled && elapsed >= 3000 && elapsed <= 3_600_000
 				gotGo := f2.ShouldTimeoutStartup(elapsed, 3000, ready, canceled)
-				gotFari, err := f2policy.ShouldTimeoutStartup(uint64(elapsed), 3000, ready, canceled)
-				if err != nil || gotGo != want || gotFari != want {
-					t.Fatalf("ShouldTimeoutStartup mismatch: go=%v fari=%v want=%v err=%v", gotGo, gotFari, want, err)
+				if gotGo != want {
+					t.Fatalf("ShouldTimeoutStartup(%d,%v,%v) go=%v want=%v", elapsed, ready, canceled, gotGo, want)
+				}
+				if elapsed >= 0 {
+					gotFari, err := f2policy.TryShouldTimeoutStartup(uint64(elapsed), 3000, ready, canceled)
+					if err != nil {
+						t.Fatalf("ShouldTimeoutStartup trap: %v", err)
+					}
+					if elapsed > 3_600_000 {
+						if gotFari.Ok || gotFari.Err != f2policy.RangeError_MillisOutOfRange() {
+							t.Fatalf("ShouldTimeoutStartup(%d) want Err(MillisOutOfRange), got %+v", elapsed, gotFari)
+						}
+					} else if !gotFari.Ok || gotFari.Val != want {
+						t.Fatalf("ShouldTimeoutStartup mismatch: go=%v fari=%+v want=%v", gotGo, gotFari, want)
+					}
 				}
 			}
 		}
@@ -608,7 +639,7 @@ func TestRemainingFariRefrainsCorpusAgreement(t *testing.T) {
 		for _, between := range []bool{false, true} {
 			want := cont && between
 			gotGo := f2.ShouldDropBetweenTurnAudio(cont, between)
-			gotFari, err := f2policy.ShouldDropBetweenTurnAudio(cont, between)
+			gotFari, err := f2policy.TryShouldDropBetweenTurnAudio(cont, between)
 			if err != nil || gotGo != want || gotFari != want {
 				t.Fatalf("ShouldDropBetweenTurnAudio mismatch: go=%v fari=%v want=%v err=%v", gotGo, gotFari, want, err)
 			}
@@ -617,9 +648,91 @@ func TestRemainingFariRefrainsCorpusAgreement(t *testing.T) {
 	for _, delta := range []int64{-50, -1, 0, 1, 100} {
 		want := delta >= 0
 		gotGo := f2.IsRecoverableOnset(1000+delta, 1000)
-		gotFari, err := f2policy.IsRecoverableOnset(delta >= 0)
+		gotFari, err := f2policy.TryIsRecoverableOnset(delta >= 0)
 		if err != nil || gotGo != want || gotFari != want {
 			t.Fatalf("IsRecoverableOnset mismatch: go=%v fari=%v want=%v err=%v", gotGo, gotFari, want, err)
+		}
+	}
+
+	// Exhaustive ShouldReleaseTracks (2^10 = 1024) & randomized Fari 4 vs Fari 5 bounds checks.
+	for mask := 0; mask < (1 << 10); mask++ {
+		b := func(bit uint) bool { return (mask & (1 << bit)) != 0 }
+		sDone, cont, consent, ended, tabHid, nav, routeChg, permLost, devErr, canceled :=
+			b(0), b(1), b(2), b(3), b(4), b(5), b(6), b(7), b(8), b(9)
+		want := ended || tabHid || nav || routeChg || permLost || devErr || canceled || (sDone && !(cont && consent))
+		gotGo := f2.ShouldReleaseTracks(sDone, cont, consent, ended, tabHid, nav, routeChg, permLost, devErr, canceled)
+		gotFari, err := f2policy.TryShouldReleaseTracks(sDone, cont, consent, ended, tabHid, nav, routeChg, permLost, devErr, canceled)
+		if err != nil || gotGo != want || gotFari != want {
+			t.Fatalf("ShouldReleaseTracks mask=%010b: go=%v fari=%v want=%v err=%v", mask, gotGo, gotFari, want, err)
+		}
+	}
+	rng := rand.New(rand.NewSource(70703))
+	for i := 0; i < 2000; i++ {
+		b := func() bool { return rng.Intn(2) == 1 }
+		pickCount := func() int {
+			switch rng.Intn(5) {
+			case 0:
+				return -rng.Intn(10) - 1
+			case 1:
+				return 0
+			case 2:
+				return 1_000_000_000
+			case 3:
+				return 1_000_000_001 + rng.Intn(100)
+			default:
+				return rng.Intn(20)
+			}
+		}
+		pickMillis := func() int {
+			switch rng.Intn(5) {
+			case 0:
+				return -rng.Intn(10) - 1
+			case 1:
+				return 0
+			case 2:
+				return 3_600_000
+			case 3:
+				return 3_600_001 + rng.Intn(100)
+			default:
+				return rng.Intn(5000)
+			}
+		}
+		cf, rf := pickCount(), pickCount()
+		b0, b1, b2, b3, b4, b5, b6, b7 := b(), b(), b(), b(), b(), b(), b(), b()
+		wantReady := b0 && b1 && b2 && b3 && b4 && cf >= 0 && rf > 0 && cf <= 1_000_000_000 && rf <= 1_000_000_000 && cf >= rf && b5 && !b6 && b7
+		if got := f2.CanConfirmReady(b0, b1, b2, b3, b4, cf, rf, b5, b6, b7); got != wantReady {
+			t.Fatalf("rand CanConfirmReady iter %d mismatch: got=%v want=%v", i, got, wantReady)
+		}
+		if cf >= 0 && rf >= 0 {
+			direct, err := f2policy.TryCanConfirmReady(b0, b1, b2, b3, b4, uint64(cf), uint64(rf), b5, b6, b7)
+			if err != nil {
+				t.Fatalf("rand direct CanConfirmReady iter %d trap=%v", i, err)
+			}
+			if cf > 1_000_000_000 || rf > 1_000_000_000 {
+				if direct.Ok || direct.Err != f2policy.RangeError_CountOutOfRange() {
+					t.Fatalf("rand direct CanConfirmReady iter %d want Err(CountOutOfRange), got %+v", i, direct)
+				}
+			} else if !direct.Ok || direct.Val != wantReady {
+				t.Fatalf("rand direct CanConfirmReady iter %d=%+v want Ok(%v)", i, direct, wantReady)
+			}
+		}
+		el, bu := pickMillis(), pickMillis()
+		wantTimeout := !b0 && !b1 && el >= 0 && bu > 0 && el <= 3_600_000 && bu <= 3_600_000 && el >= bu
+		if got := f2.ShouldTimeoutStartup(el, bu, b0, b1); got != wantTimeout {
+			t.Fatalf("rand ShouldTimeoutStartup iter %d mismatch", i)
+		}
+		if el >= 0 && bu >= 0 {
+			direct, err := f2policy.TryShouldTimeoutStartup(uint64(el), uint64(bu), b0, b1)
+			if err != nil {
+				t.Fatalf("rand direct ShouldTimeoutStartup iter %d trap=%v", i, err)
+			}
+			if el > 3_600_000 || bu > 3_600_000 {
+				if direct.Ok || direct.Err != f2policy.RangeError_MillisOutOfRange() {
+					t.Fatalf("rand direct ShouldTimeoutStartup iter %d want Err(MillisOutOfRange), got %+v", i, direct)
+				}
+			} else if !direct.Ok || direct.Val != wantTimeout {
+				t.Fatalf("rand direct ShouldTimeoutStartup iter %d=%+v want Ok(%v)", i, direct, wantTimeout)
+			}
 		}
 	}
 }

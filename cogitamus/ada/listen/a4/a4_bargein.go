@@ -121,7 +121,7 @@ type FrameDecision struct {
 	EffectiveSNRPPM      int           `json:"effective_snr_ppm"`
 }
 
-// BargeInController coordinates consented full-duplex capture (F2), Fari 4
+// BargeInController coordinates consented full-duplex capture (F2), Fari 5
 // duck-then-stop decisions, D3 playback stop handles, and A3 post-barge-in
 // endpoint control.
 type BargeInController struct {
@@ -560,7 +560,7 @@ type A4Result struct {
 // Continuous-Mode Permission / Indicator / Teardown Checklist Verification
 // ---------------------------------------------------------------------------
 
-// VerifyContinuousPermissionChecklist executes live F2 + Fari 4 lifecycle tests
+// VerifyContinuousPermissionChecklist executes live F2 + Fari 5 lifecycle tests
 // verifying consent gating, visible active-mic indicator enforcement, between-
 // turn drop, and explicit track teardown on loop end and every abort trigger.
 func VerifyContinuousPermissionChecklist() []PermissionChecklistItem {
@@ -979,7 +979,7 @@ func RunA4(seed int64, codeRev string) (A4Result, replay.ExperimentArtifact, err
 				"Exploratory p95 on N=20 real interruptions is not a population tail guarantee",
 			},
 			NextEligibleIDs:     nil, // A4 is a terminal Listening study per SWARM.md
-			ReproductionCommand: "GOTMPDIR=/tmp/gotmp go test -race -mod=readonly -count=1 -v ./lab/ada/listen/a4/... -run TestRunA4",
+			ReproductionCommand: "GOTMPDIR=/tmp/gotmp go test -race -mod=readonly -count=1 -v ./cogitamus/ada/listen/a4/... -run TestRunA4",
 			RollbackCommand:     "use a4.ManualInterruptFallback() to return to explicit interrupt and stop tracks when the loop ends",
 		},
 	}
@@ -1121,7 +1121,7 @@ func evaluateMode(
 				staleEmitted = true
 				sum.StaleAudioAfterStopCount++
 			}
-			// Guard memory commit through compiled Fari 4 predicate: must be false!
+			// Guard memory commit through compiled Fari 5 predicate: must be false!
 			if CanCommitInterruptedMemory(stopHandle.IsStopped(), false, false) {
 				phantomCount++
 				sum.PhantomMemoryEntries++

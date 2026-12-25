@@ -791,7 +791,7 @@ func RunD3(seed int64, codeRev string) (D3Result, replay.ExperimentArtifact, err
 	}
 	wallMedianMS := replay.EmpiricalQuantile(realGoWalls, 0.5)
 
-	// Evaluate Fari 4 D3 advancement gate.
+	// Evaluate Fari 5 D3 advancement gate.
 	fariAccepted := AcceptD3Advancement(AdvancementInput{
 		UnauthorizedAudio:      unauthAudio,
 		UnauthorizedText:       unauthText,
@@ -928,7 +928,7 @@ func RunD3(seed int64, codeRev string) (D3Result, replay.ExperimentArtifact, err
 				"Real browser WebWorker + AudioWorklet scheduling jitter under concurrent capture and UI load (evaluated in E3/E4)",
 			},
 			NextEligibleIDs:     []string{"A4", "C4", "D4", "E4"},
-			ReproductionCommand: "go test -race -mod=readonly -count=1 -v ./lab/ada/voice/d3/...",
+			ReproductionCommand: "go test -race -mod=readonly -count=1 -v ./cogitamus/ada/voice/d3/...",
 			RollbackCommand:     "switch controller to d3.DisabledFallback() (normal final-clause synthesis only)",
 		},
 	}
@@ -962,7 +962,7 @@ func renderD3Report(res D3Result, art replay.ExperimentArtifact) string {
 	fmt.Fprintf(&b, "- **Discarded speculative worker busy time (20 late changes):** `%.2f ms`\n", res.DiscardedWorkerBusyMS)
 	fmt.Fprintf(&b, "- **Median real Go parametric synth wall time:** `%.3f ms`\n", res.RealGoSynthWallMedianMS)
 	fmt.Fprintf(&b, "- **Voice specialists preserved:** `%d`\n", res.TotalSpecialists)
-	fmt.Fprintf(&b, "- **Fari 4 policy SHA-256:** `%s`\n", res.PolicySHA256)
+	fmt.Fprintf(&b, "- **Fari 5 policy SHA-256:** `%s`\n", res.PolicySHA256)
 	return b.String()
 }
 

@@ -1436,7 +1436,7 @@ func RunB2(seed int64, codeRev string) (B2Result, replay.ExperimentArtifact, err
 				"Live Qwen3 regeneration latency variance under real inference pending private slot verification.",
 			},
 			NextEligibleIDs:     nextIDs,
-			ReproductionCommand: "GOTMPDIR=/tmp/gotmp go test -race -mod=readonly -count=1 -v ./lab/ada/plan -run TestB2",
+			ReproductionCommand: "GOTMPDIR=/tmp/gotmp go test -race -mod=readonly -count=1 -v ./cogitamus/ada/plan -run TestB2",
 			RollbackCommand:     "Set PlanDAG.Enabled = false to discard the entire draft on every revision (Ada 07 fallback).",
 		},
 	}

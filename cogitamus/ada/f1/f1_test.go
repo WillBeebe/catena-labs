@@ -1,7 +1,11 @@
 package f1
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"math/rand"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -9,8 +13,28 @@ import (
 	"github.com/WillBeebe/catena-labs/cogitamus/ada/f1/internal/f1policy"
 )
 
-// TestFariGoPolicyParity verifies that the compiled Fari 4 refrains and pure Go
-// reference decision rules agree on every input combination and every fixture.
+// TestFariSourceSHA256 verifies the compiled Fari 5 policy source digest pin.
+func TestFariSourceSHA256(t *testing.T) {
+	if f1policy.FariEdition != "fari 5" {
+		t.Fatalf("f1policy.FariEdition = %q, want %q", f1policy.FariEdition, "fari 5")
+	}
+	if f1policy.FariCompilerProfile != "ada_f1_policy" {
+		t.Fatalf("f1policy.FariCompilerProfile = %q, want %q", f1policy.FariCompilerProfile, "ada_f1_policy")
+	}
+	raw, err := os.ReadFile("policy.fari")
+	if err != nil {
+		t.Fatalf("read policy.fari: %v", err)
+	}
+	sum := sha256.Sum256(raw)
+	got := hex.EncodeToString(sum[:])
+	if got != f1policy.FariSourceDigest || PolicySourceSHA256() != got {
+		t.Fatalf("policy.fari FariSourceDigest mismatch: file=%s generated=%s wrapper=%s (run go generate ./cogitamus/ada/f1)",
+			got, f1policy.FariSourceDigest, PolicySourceSHA256())
+	}
+}
+
+// TestFariGoPolicyParity verifies that the compiled Fari 5 pure fns and pure Go
+// reference decision rules agree on every input combination, boundary, and fixture.
 func TestFariGoPolicyParity(t *testing.T) {
 	bools := []bool{false, true}
 
@@ -22,7 +46,7 @@ func TestFariGoPolicyParity(t *testing.T) {
 					for _, suppressed := range bools {
 						for _, latched := range bools {
 							want := epochActive && !asked && !reserved && !presented && !suppressed && !latched
-							got, err := f1policy.OpenerEligible(epochActive, asked, reserved, presented, suppressed, latched)
+							got, err := f1policy.TryOpenerEligible(epochActive, asked, reserved, presented, suppressed, latched)
 							if err != nil {
 								t.Fatalf("OpenerEligible error: %v", err)
 							}
@@ -51,7 +75,7 @@ func TestFariGoPolicyParity(t *testing.T) {
 								want = true
 							}
 						}
-						got, err := f1policy.ShouldBlockOpener(enabled, eligible, isControl, matched, ambiguous)
+						got, err := f1policy.TryShouldBlockOpener(enabled, eligible, isControl, matched, ambiguous)
 						if err != nil {
 							t.Fatalf("ShouldBlockOpener error: %v", err)
 						}
@@ -65,32 +89,39 @@ func TestFariGoPolicyParity(t *testing.T) {
 		}
 	}
 
-	// 3. DecideHoldback across cap boundary
+	// 3. DecideHoldback across cap & HoldbackLen domain boundaries
 	for _, enabled := range bools {
 		for _, eligible := range bools {
 			for _, cand := range bools {
 				for _, resolved := range bools {
-					for _, held := range []uint64{0, 15, 159, 160, 161} {
-						want := f1policy.OpenerActionAllow
+					for _, held := range []uint64{0, 15, 159, 160, 161, 100000, 100001} {
+						wantOK := held <= 100000
+						want := f1policy.OpenerAction_Allow()
 						if enabled && cand && !resolved {
 							if held >= MaxHoldbackChars {
-								want = f1policy.OpenerActionFallback
+								want = f1policy.OpenerAction_Fallback()
 							} else {
-								want = f1policy.OpenerActionHold
+								want = f1policy.OpenerAction_Hold()
 							}
 						}
-						got, err := f1policy.DecideHoldback(enabled, eligible, cand, resolved, held, MaxHoldbackChars)
+						gotRes, err := f1policy.TryDecideHoldback(enabled, eligible, cand, resolved, held, MaxHoldbackChars)
 						if err != nil {
 							t.Fatalf("DecideHoldback error: %v", err)
 						}
-						if got != want {
+						if gotRes.Ok != wantOK {
+							t.Fatalf("DecideHoldback(held=%d).Ok=%v want %v", held, gotRes.Ok, wantOK)
+						}
+						if wantOK && gotRes.Val != want {
 							t.Fatalf("DecideHoldback(%v,%v,%v,%v,%d)=%v want %v",
-								enabled, eligible, cand, resolved, held, got, want)
+								enabled, eligible, cand, resolved, held, gotRes.Val, want)
 						}
 					}
 				}
 			}
 		}
+	}
+	if maxOut, err := f1policy.TryDecideHoldback(true, true, true, false, 0, 100001); err != nil || maxOut.Ok {
+		t.Fatalf("expected max_holdback=100001 to return !Ok, got ok=%v err=%v", maxOut.Ok, err)
 	}
 
 	// 4. DecideDelivery truth table (64 combinations)
@@ -100,22 +131,22 @@ func TestFariGoPolicyParity(t *testing.T) {
 				for _, retryAttempted := range bools {
 					for _, retryOK := range bools {
 						for _, fallbackAvail := range bools {
-							want := f1policy.DeliveryActionEmitClean
+							want := f1policy.DeliveryAction_EmitClean()
 							if enabled && blocked {
 								switch {
 								case other:
-									want = f1policy.DeliveryActionSuppressTrailing
+									want = f1policy.DeliveryAction_SuppressTrailing()
 								case !retryAttempted:
-									want = f1policy.DeliveryActionRetryOnce
+									want = f1policy.DeliveryAction_RetryOnce()
 								case retryOK:
-									want = f1policy.DeliveryActionEmitClean
+									want = f1policy.DeliveryAction_EmitClean()
 								case fallbackAvail:
-									want = f1policy.DeliveryActionEmitFallback
+									want = f1policy.DeliveryAction_EmitFallback()
 								default:
-									want = f1policy.DeliveryActionRequestRetry
+									want = f1policy.DeliveryAction_RequestRetry()
 								}
 							}
-							got, err := f1policy.DecideDelivery(enabled, blocked, other, retryAttempted, retryOK, fallbackAvail)
+							got, err := f1policy.TryDecideDelivery(enabled, blocked, other, retryAttempted, retryOK, fallbackAvail)
 							if err != nil {
 								t.Fatalf("DecideDelivery error: %v", err)
 							}
@@ -139,22 +170,22 @@ func TestFariGoPolicyParity(t *testing.T) {
 						for _, reservedOther := range bools {
 							for _, unseenStop := range bools {
 								for _, ambig := range bools {
-									want := f1policy.LatchOutcomeMarkReserved
+									want := f1policy.LatchOutcome_MarkReserved()
 									switch {
 									case fresh:
-										want = f1policy.LatchOutcomeResetEpoch
+										want = f1policy.LatchOutcome_ResetEpoch()
 									case draft || !epochMatch:
-										want = f1policy.LatchOutcomeNoChange
+										want = f1policy.LatchOutcome_NoChange()
 									case ambig:
-										want = f1policy.LatchOutcomeMarkSuppressed
+										want = f1policy.LatchOutcome_MarkSuppressed()
 									case unseenStop && !presented:
-										want = f1policy.LatchOutcomeDiscardReservation
+										want = f1policy.LatchOutcome_DiscardReservation()
 									case unseenStop && presented:
-										want = f1policy.LatchOutcomeNoChange
+										want = f1policy.LatchOutcome_NoChange()
 									case presented || suppressed || reservedOther:
-										want = f1policy.LatchOutcomeNoChange
+										want = f1policy.LatchOutcome_NoChange()
 									}
-									got, err := f1policy.DecideLatch(fresh, draft, epochMatch, presented, suppressed, reservedOther, unseenStop, ambig)
+									got, err := f1policy.TryDecideLatch(fresh, draft, epochMatch, presented, suppressed, reservedOther, unseenStop, ambig)
 									if err != nil {
 										t.Fatalf("DecideLatch error: %v", err)
 									}
@@ -170,6 +201,96 @@ func TestFariGoPolicyParity(t *testing.T) {
 		}
 	}
 
+	// 5b. RecordPresented (8 combinations)
+	for _, isDraft := range bools {
+		for _, epochMatch := range bools {
+			for _, alreadyPresented := range bools {
+				want := f1policy.MemoryMutation_Apply()
+				switch {
+				case isDraft:
+					want = f1policy.MemoryMutation_DenyDraft()
+				case !epochMatch:
+					want = f1policy.MemoryMutation_DenyStaleEpoch()
+				case alreadyPresented:
+					want = f1policy.MemoryMutation_IdempotentNoop()
+				}
+				got, err := f1policy.TryRecordPresented(isDraft, epochMatch, alreadyPresented)
+				if err != nil || got != want {
+					t.Fatalf("RecordPresented(%v,%v,%v)=(%v,%v) want %v", isDraft, epochMatch, alreadyPresented, got, err, want)
+				}
+			}
+		}
+	}
+
+	// 5c. CommitAck (32 combinations matching exact Fari 4 rule precedence)
+	for _, isDraft := range bools {
+		for _, epochMatch := range bools {
+			for _, validPending := range bools {
+				for _, stoppedBeforePlayback := range bools {
+					for _, alreadyCommitted := range bools {
+						want := f1policy.MemoryMutation_Apply()
+						switch {
+						case isDraft:
+							want = f1policy.MemoryMutation_DenyDraft()
+						case !epochMatch || stoppedBeforePlayback:
+							want = f1policy.MemoryMutation_DenyStaleEpoch()
+						case alreadyCommitted:
+							want = f1policy.MemoryMutation_IdempotentNoop()
+						case !validPending:
+							want = f1policy.MemoryMutation_DenyStaleEpoch()
+						}
+						got, err := f1policy.TryCommitAck(isDraft, epochMatch, validPending, stoppedBeforePlayback, alreadyCommitted)
+						if err != nil || got != want {
+							t.Fatalf("CommitAck(%v,%v,%v,%v,%v)=(%v,%v) want %v",
+								isDraft, epochMatch, validPending, stoppedBeforePlayback, alreadyCommitted, got, err, want)
+						}
+					}
+				}
+			}
+		}
+	}
+
+	// 5d. ShouldEvictKey across LRU & Count domain boundaries [0, 1000000]
+	for _, pinned := range bools {
+		for _, count := range []uint64{0, 1, 32, 33, 1000000, 1000001} {
+			for _, maxNonPinned := range []uint64{0, 32, 1000000, 1000001} {
+				wantOK := count <= 1000000 && maxNonPinned <= 1000000
+				wantVal := !pinned && count > maxNonPinned
+				got, err := f1policy.TryShouldEvictKey(pinned, count, maxNonPinned)
+				if err != nil {
+					t.Fatalf("ShouldEvictKey(%v,%d,%d) trap: %v", pinned, count, maxNonPinned, err)
+				}
+				if !wantOK {
+					if got.Ok || got.Err != f1policy.RangeError_CountOutOfRange() {
+						t.Fatalf("ShouldEvictKey(%v,%d,%d)=(%+v) want Err(CountOutOfRange)", pinned, count, maxNonPinned, got)
+					}
+				} else if !got.Ok || got.Val != wantVal {
+					t.Fatalf("ShouldEvictKey(%v,%d,%d)=(%+v) want Ok(%v)", pinned, count, maxNonPinned, got, wantVal)
+				}
+			}
+		}
+	}
+
+	// 5e. Randomized Fari 4 vs Fari 5 vectors across F1 decisions
+	rng := rand.New(rand.NewSource(70704))
+	for i := 0; i < 1000; i++ {
+		b := func() bool { return rng.Intn(2) == 1 }
+		held := uint64(rng.Intn(100010))
+		maxH := uint64(MaxHoldbackChars)
+		if rng.Intn(10) == 0 {
+			maxH = 100001
+		}
+		en, el, cp, res := b(), b(), b(), b()
+		gotH, err := f1policy.TryDecideHoldback(en, el, cp, res, held, maxH)
+		if err != nil {
+			t.Fatalf("rand TryDecideHoldback iter %d err=%v", i, err)
+		}
+		wantOK := held <= 100000 && maxH <= 100000
+		if gotH.Ok != wantOK {
+			t.Fatalf("rand DecideHoldback iter %d Ok=%v want %v", i, gotH.Ok, wantOK)
+		}
+	}
+
 	// 6. Parity on the entire labeled fixture corpus
 	for _, fx := range FixtureCorpus() {
 		res := MatchIntent(fx.Text)
@@ -180,7 +301,7 @@ func TestFariGoPolicyParity(t *testing.T) {
 			isControl := res.Class == ClassControlAllow || res.Class == ClassNone
 			matchedOpener := res.Class == ClassBlockOpener
 			isAmbiguous := res.Class == ClassAmbiguous
-			fariBlock, err := f1policy.ShouldBlockOpener(true, eligible, isControl, matchedOpener, isAmbiguous)
+			fariBlock, err := f1policy.TryShouldBlockOpener(true, eligible, isControl, matchedOpener, isAmbiguous)
 			if err != nil {
 				t.Fatalf("fixture %s: ShouldBlockOpener err=%v", fx.ID, err)
 			}
@@ -653,8 +774,8 @@ func TestRunStudy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RunStudy error: %v", err)
 	}
-	if res.PolicySHA256 != f1policy.SourceSHA256 {
-		t.Fatalf("PolicySHA256 mismatch: got %q want %q", res.PolicySHA256, f1policy.SourceSHA256)
+	if res.PolicySHA256 != f1policy.FariSourceDigest {
+		t.Fatalf("PolicySHA256 mismatch: got %q want %q", res.PolicySHA256, f1policy.FariSourceDigest)
 	}
 	if res.FailedScenarios != 0 {
 		for _, sc := range res.Scenarios {

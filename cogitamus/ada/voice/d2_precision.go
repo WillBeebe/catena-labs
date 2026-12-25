@@ -219,7 +219,7 @@ func SingleAxisProfile(axisIdx int, level PrecisionLevel) (PrecisionProfile, err
 }
 
 // VoiceBuildHash returns a deterministic SHA-256 build fingerprint pinning the
-// 64-specialist layout, 8-axis scale table, synthesis parameters, and Fari 4 policy.
+// 64-specialist layout, 8-axis scale table, synthesis parameters, and Fari 5 policy.
 // Exported for D3 promotion contract verification and E3 runtime manifests.
 func VoiceBuildHash() string {
 	h := sha256.New()
@@ -825,7 +825,7 @@ func RunD2(seed int64, codeRev string) (D2Result, replay.ExperimentArtifact, err
 		return D2Result{}, replay.ExperimentArtifact{}, err
 	}
 
-	// Evaluate Fari 4 policies.
+	// Evaluate Fari 5 policies.
 	offlineReady := OfflinePrecisionReady(
 		mixedSummary.ByteSavingsBPS,
 		mixedSummary.RangeErrors,
@@ -1018,7 +1018,7 @@ func RunD2(seed int64, codeRev string) (D2Result, replay.ExperimentArtifact, err
 				"Perceptual equivalence of mixed-width quantization vs frozen 1,000,000 x 8 million.Word baseline under human listening",
 			},
 			NextEligibleIDs:     []string{"D3", "E3"},
-			ReproductionCommand: "go test -race -mod=readonly -count=1 -v ./lab/ada/voice/... -run TestD2",
+			ReproductionCommand: "go test -race -mod=readonly -count=1 -v ./cogitamus/ada/voice/... -run TestD2",
 			RollbackCommand:     "use voice.MillionWordFallback() (versioned 1,000,000 x 8 million.Word path)",
 		},
 	}

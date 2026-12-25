@@ -1354,7 +1354,7 @@ func RunE2(seed int64, codeRev string) (E2Result, replay.ExperimentArtifact, err
 				"Live SSH/WAN relay jitter distribution beyond modeled 15 ms and 80 ms delay profiles",
 			},
 			NextEligibleIDs:     nextEligible,
-			ReproductionCommand: "go test -race -mod=readonly -count=1 -v ./lab/ada/runtime/... -run TestRunE2",
+			ReproductionCommand: "go test -race -mod=readonly -count=1 -v ./cogitamus/ada/runtime/... -run TestRunE2",
 			RollbackCommand:     "call runtime.FullWAVFallback() to restore full canonical final WAV validation",
 		},
 	}

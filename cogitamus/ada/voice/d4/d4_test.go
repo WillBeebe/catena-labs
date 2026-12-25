@@ -1,10 +1,14 @@
 package d4
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"math"
+	"math/rand/v2"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -16,72 +20,219 @@ import (
 	"github.com/WillBeebe/catena-labs/cogitamus/ada/voice/d4/internal/d4policy"
 )
 
+const (
+	pinnedD4CompilerModule  = "github.com/WillBeebe/fari/wire@v0.0.0-20261224061007-f0b860dd2fc2"
+	pinnedD4SourceSHA256    = "07242960d06a74e5cf3365fda18507a04f058924e94a7d4a8c9ed100428cfe49"
+	pinnedD4IfaceDigest     = "8cd7a7ec21190fe02c2d82ca2353e89d68fd873b46a102adbbcc7db5004b9bc3"
+	pinnedD4PlanDigest      = "8fc426667f14a9ae2a7e75f71936eb938a96c0a4170c9541f5a3acdbc395bfbc"
+	pinnedD4GenGoSHA256     = "108cba76c48e3a56c15a281d2cd4e14fb15be6781e7ae99c5ee7b45410f9fa53"
+	headFari4D4Commit       = "091f2fba48e242e87b378597a6c646967b0fc758"
+	headFari4D4SourceSHA    = "cf6069fbb62fc4436387a0a5949fe00bda093db3b6e11c8b6256065ff3969606"
+	headFari4D4GenGoSHA256  = "42aafbf718820b51bcf6e4353879c12ae753af1425c457beea277a8ac4e643d1"
+	pinnedHeadFari4D4TriSHA = "c4e9a0949df3eadb2919a08a05e8d0a5c12ba195a19ed4a10726653c9d922e90"
+	pinnedHeadD4OKTrue      = 107
+	pinnedHeadD4OKFalse     = 2995
+	pinnedHeadD4RangeErr    = 2802
+)
+
+func d4GoCmdEnvNoWork() []string {
+	env := make([]string, 0, len(os.Environ())+1)
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "GOWORK=") {
+			env = append(env, kv)
+		}
+	}
+	return append(env, "GOWORK=off")
+}
+
+func verifyD4HeadBlobSHA256(t *testing.T, commit, relPath, wantSHA string) {
+	t.Helper()
+	if out, err := exec.Command("git", "cat-file", "-e", commit).CombinedOutput(); err != nil {
+		t.Fatalf("historical Fari 4 commit %s unavailable in git: %v\n%s", commit, err, out)
+	}
+	raw, err := exec.Command("git", "show", commit+":"+relPath).Output()
+	if err != nil {
+		t.Fatalf("git show %s:%s failed: %v", commit, relPath, err)
+	}
+	sum := sha256.Sum256(raw)
+	got := hex.EncodeToString(sum[:])
+	if got != wantSHA {
+		t.Fatalf("historical Fari 4 blob %s:%s SHA-256 mismatch: got=%s want=%s", commit, relPath, got, wantSHA)
+	}
+	t.Logf("verified historical Fari 4 blob %s:%s sha256=%s", commit, relPath, got)
+}
+
 func TestFariSourcePinAndCorpusAgreement(t *testing.T) {
 	src, err := os.ReadFile("policy.fari")
 	if err != nil {
 		t.Fatalf("read policy.fari: %v", err)
 	}
+	if !strings.HasPrefix(strings.TrimSpace(string(src)), "fari 5") {
+		t.Fatal("d4/policy.fari must start with 'fari 5'")
+	}
 	sum := sha256.Sum256(src)
 	fileSHA := hex.EncodeToString(sum[:])
-	if fileSHA != d4policy.SourceSHA256 || fileSHA != PolicySourceSHA256() {
-		t.Fatalf("policy.fari SHA-256 mismatch: file=%s generated=%s wrapper=%s (run go generate ./lab/ada/voice/d4/...)",
-			fileSHA, d4policy.SourceSHA256, PolicySourceSHA256())
+	if fileSHA != d4policy.FariSourceDigest || fileSHA != PolicySourceSHA256() {
+		t.Fatalf("policy.fari SHA-256 mismatch: file=%s generated=%s wrapper=%s (run go generate ./cogitamus/ada/voice/d4/...)",
+			fileSHA, d4policy.FariSourceDigest, PolicySourceSHA256())
+	}
+	if fileSHA != pinnedD4SourceSHA256 {
+		t.Fatalf("policy.fari pinned SHA-256 mismatch: file=%s pinned=%s", fileSHA, pinnedD4SourceSHA256)
+	}
+	if d4policy.FariEdition != "fari 5" || d4policy.FariABI != "fari.application/1" ||
+		d4policy.FariTarget != "go_lib" || d4policy.FariCompilerProfile != "ada_voice_d4_policy" ||
+		d4policy.FariInterfaceDigest != pinnedD4IfaceDigest || d4policy.FariPlanDigest != pinnedD4PlanDigest {
+		t.Fatalf("Fari 5 metadata/digest pin mismatch: edition=%q abi=%q target=%q profile=%q iface=%q plan=%q",
+			d4policy.FariEdition, d4policy.FariABI, d4policy.FariTarget, d4policy.FariCompilerProfile,
+			d4policy.FariInterfaceDigest, d4policy.FariPlanDigest)
 	}
 
-	// 1. IsApprovedStyle Go-vs-Fari equivalence corpus.
-	for _, styleID := range []int{0, 1, 2, 3, 4, 5, 10, 99, 100} {
+	committedPath := filepath.Join("internal", "d4policy", "policy_gen.go")
+	committed, rerr := os.ReadFile(committedPath)
+	if rerr != nil {
+		t.Fatalf("read generated policy_gen.go: %v", rerr)
+	}
+	genSum := sha256.Sum256(committed)
+	if genHex := hex.EncodeToString(genSum[:]); genHex != pinnedD4GenGoSHA256 {
+		t.Fatalf("generated policy_gen.go SHA-256 mismatch: got=%s want=%s", genHex, pinnedD4GenGoSHA256)
+	}
+
+	// Mandatory pinned compiler check and byte-for-byte regeneration check using go.mod's pinned faric.
+	modCmd := exec.Command("go", "list", "-mod=readonly", "-m", "-f", "{{.Path}}@{{.Version}}", "github.com/WillBeebe/fari/wire")
+	modCmd.Env = d4GoCmdEnvNoWork()
+	modOut, merr := modCmd.CombinedOutput()
+	if merr != nil {
+		t.Fatalf("verify pinned fari compiler module failed: %v\n%s", merr, modOut)
+	}
+	if gotMod := strings.TrimSpace(string(modOut)); gotMod != pinnedD4CompilerModule {
+		t.Fatalf("fari compiler module mismatch: got=%q want=%q", gotMod, pinnedD4CompilerModule)
+	}
+
+	chkCmd := exec.Command("go", "run", "-mod=readonly", "github.com/WillBeebe/fari/wire/cmd/faric", "check", "-experimental-app", "policy.fari")
+	chkCmd.Env = d4GoCmdEnvNoWork()
+	if chkOut, cerr := chkCmd.CombinedOutput(); cerr != nil {
+		t.Fatalf("pinned faric check policy.fari failed: %v\n%s", cerr, chkOut)
+	}
+
+	genCmd := exec.Command("go", "run", "-mod=readonly", "github.com/WillBeebe/fari/wire/cmd/faric", "app", "-experimental-app", "-profile", "go", "-target", "go_lib", "-package", "d4policy", "-o", "-", "policy.fari")
+	genCmd.Env = d4GoCmdEnvNoWork()
+	compiled, cerr := genCmd.Output()
+	if cerr != nil {
+		t.Fatalf("mandatory pinned faric app recompile failed: %v", cerr)
+	}
+	if !bytes.Equal(compiled, committed) {
+		t.Fatalf("d4/internal/d4policy/policy_gen.go drifts from pinned faric app output (run go generate ./cogitamus/ada/voice/d4/...)")
+	}
+
+	// Verify historical pre-migration Fari 4 blobs directly against git commit 091f2fb when present.
+	verifyD4HeadBlobSHA256(t, headFari4D4Commit, "cogitamus/ada/voice/d4/policy.fari", headFari4D4SourceSHA)
+	verifyD4HeadBlobSHA256(t, headFari4D4Commit, "cogitamus/ada/voice/d4/internal/d4policy/policy_gen.go", headFari4D4GenGoSHA256)
+
+	// 1. IsApprovedStyle exhaustive Go-vs-Fari equivalence corpus (styles 0..105 x flags),
+	// verifying checked range errors (101..105) separately from in-range Ok(false) (5..100).
+	approvedCount := 0
+	for styleID := 0; styleID <= 105; styleID++ {
+		inRange := styleID <= maxPolicyStyleID
 		for _, trait := range []bool{false, true} {
 			for _, mimic := range []bool{false, true} {
+				recordedWant := styleID >= 0 && styleID <= 4 && !trait && !mimic
 				want := isApprovedStyleRef(styleID, trait, mimic)
 				gotGo := IsApprovedStyle(styleID, trait, mimic)
-				gotFari, ferr := d4policy.IsApprovedStyle(uint64(styleID), trait, mimic)
-				if ferr != nil {
-					t.Fatalf("d4policy.IsApprovedStyle(%d,%v,%v) error: %v", styleID, trait, mimic, ferr)
+				gotEval, eerr := evalIsApprovedStyle(styleID, trait, mimic)
+				gotDirect := d4policy.IsApprovedStyle(uint64(styleID), trait, mimic)
+				gotFari, ferr := d4policy.TryIsApprovedStyle(uint64(styleID), trait, mimic)
+				if ferr != nil || gotDirect != gotFari || gotFari.Ok != inRange {
+					t.Fatalf("IsApprovedStyle range status mismatch (%d,%v,%v): direct=%+v fari=%+v ferr=%v wantOK=%v",
+						styleID, trait, mimic, gotDirect, gotFari, ferr, inRange)
 				}
-				if gotGo != want || gotFari != want {
-					t.Fatalf("IsApprovedStyle mismatch (%d,%v,%v): go=%v fari=%v want=%v",
-						styleID, trait, mimic, gotGo, gotFari, want)
+				if inRange {
+					if eerr != nil || gotEval != want || gotFari.Val != want || gotGo != want || gotFari.Val != recordedWant {
+						t.Fatalf("IsApprovedStyle in-range mismatch (%d,%v,%v): go=%v eval=(%v,%v) fari=%+v want=%v recorded=%v",
+							styleID, trait, mimic, gotGo, gotEval, eerr, gotFari, want, recordedWant)
+					}
+				} else {
+					if eerr == nil || gotEval || gotGo || gotFari.Err.Tag != "StyleIDOutOfRange" {
+						t.Fatalf("IsApprovedStyle out-of-range mismatch (%d,%v,%v): go=%v eval=(%v,%v) fari=%+v",
+							styleID, trait, mimic, gotGo, gotEval, eerr, gotFari)
+					}
+				}
+				if gotGo {
+					approvedCount++
 				}
 			}
 		}
 	}
-	// Fail-closed checks on negative / out-of-range style IDs.
-	if IsApprovedStyle(-1, false, false) {
-		t.Fatal("negative style_id must fail closed")
+	if approvedCount != 5 {
+		t.Fatalf("IsApprovedStyle must approve strictly 5 states (styleID 0..4 without flags), got %d", approvedCount)
 	}
-	if IsApprovedStyle(101, false, false) {
-		t.Fatal("style_id > 100 must fail closed")
+	// Checked negative/out-of-range vs normal in-range false checks on IsApprovedStyle.
+	if ok, eerr := evalIsApprovedStyle(-1, false, false); ok || eerr == nil || IsApprovedStyle(-1, false, false) {
+		t.Fatalf("negative style_id must return checked error and fail closed, got (%v, %v)", ok, eerr)
+	}
+	if ok, eerr := evalIsApprovedStyle(math.MinInt, false, false); ok || eerr == nil || IsApprovedStyle(math.MinInt, false, false) {
+		t.Fatalf("MinInt style_id must return checked error and fail closed, got (%v, %v)", ok, eerr)
+	}
+	if ok, eerr := evalIsApprovedStyle(100, false, false); ok || eerr != nil {
+		t.Fatalf("style_id=100 must be in-range false with nil err, got (%v, %v)", ok, eerr)
+	}
+	if ok, eerr := evalIsApprovedStyle(101, false, false); ok || eerr == nil || IsApprovedStyle(101, false, false) {
+		t.Fatalf("style_id=101 must return StyleIDOutOfRange checked error and fail closed, got (%v, %v)", ok, eerr)
 	}
 
-	// 2. OfflineD4Ready & AcceptD4Advancement Go-vs-Fari equivalence corpus.
+	// 2. OfflineD4Ready & AcceptD4Advancement Go-vs-Fari equivalence corpus (valid + out-of-range).
 	for _, clipped := range []int{0, 1, 5} {
 		for _, wordErr := range []int{0, 1} {
-			for _, extraMS := range []int{0, 12, 40, 41, 100} {
+			for _, extraMS := range []int{0, 12, 40, 41, 100, 60000, 60001} {
+				inRangeMS := extraMS <= maxPolicyMillis
 				wantOff := offlineD4ReadyRef(clipped, wordErr, extraMS)
 				gotOff := OfflineD4Ready(clipped, wordErr, extraMS)
-				fariOff, ferr := d4policy.OfflineD4Ready(uint64(clipped), uint64(wordErr), uint64(extraMS))
-				if ferr != nil {
-					t.Fatalf("d4policy.OfflineD4Ready error: %v", ferr)
+				evalOff, eerr := evalOfflineD4Ready(clipped, wordErr, extraMS)
+				directOff := d4policy.OfflineD4Ready(uint64(clipped), uint64(wordErr), uint64(extraMS))
+				fariOff, ferr := d4policy.TryOfflineD4Ready(uint64(clipped), uint64(wordErr), uint64(extraMS))
+				if ferr != nil || directOff != fariOff || fariOff.Ok != inRangeMS {
+					t.Fatalf("OfflineD4Ready range status mismatch (%d,%d,%d): direct=%+v fari=%+v ferr=%v wantOK=%v",
+						clipped, wordErr, extraMS, directOff, fariOff, ferr, inRangeMS)
 				}
-				if gotOff != wantOff || fariOff != wantOff {
-					t.Fatalf("OfflineD4Ready mismatch (%d,%d,%d): go=%v fari=%v want=%v",
-						clipped, wordErr, extraMS, gotOff, fariOff, wantOff)
+				if inRangeMS && (eerr != nil || evalOff != wantOff || fariOff.Val != wantOff || gotOff != wantOff) {
+					t.Fatalf("OfflineD4Ready in-range mismatch (%d,%d,%d): go=%v eval=(%v,%v) fari=%+v want=%v",
+						clipped, wordErr, extraMS, gotOff, evalOff, eerr, fariOff, wantOff)
+				}
+				if !inRangeMS && (eerr == nil || evalOff || gotOff || fariOff.Err.Tag != "MillisOutOfRange") {
+					t.Fatalf("OfflineD4Ready out-of-range mismatch (%d,%d,%d): go=%v eval=(%v,%v) fari=%+v",
+						clipped, wordErr, extraMS, gotOff, evalOff, eerr, fariOff)
 				}
 
-				for _, listeners := range []int{0, 1, 2, 3, 5} {
+				for _, listeners := range []int{0, 1, 2, 3, 5, maxPolicyCount, maxPolicyCount + 1} {
+					inRangeAll := inRangeMS && listeners <= maxPolicyCount
 					for _, wins := range []int{0, 15, 16, 20, 24} {
 						want := acceptD4AdvancementRef(clipped, wordErr, extraMS, listeners, wins)
 						gotGo := AcceptD4Advancement(clipped, wordErr, extraMS, listeners, wins)
-						gotFari, aerr := d4policy.AcceptD4Advancement(
+						gotEval, aerrEval := evalAcceptD4Advancement(clipped, wordErr, extraMS, listeners, wins)
+						gotDirect := d4policy.AcceptD4Advancement(
 							uint64(clipped), uint64(wordErr), uint64(extraMS),
 							uint64(listeners), uint64(wins),
 						)
-						if aerr != nil {
-							t.Fatalf("d4policy.AcceptD4Advancement error: %v", aerr)
+						gotFari, aerr := d4policy.TryAcceptD4Advancement(
+							uint64(clipped), uint64(wordErr), uint64(extraMS),
+							uint64(listeners), uint64(wins),
+						)
+						if aerr != nil || gotDirect != gotFari || gotFari.Ok != inRangeAll {
+							t.Fatalf("AcceptD4Advancement range status mismatch (%d,%d,%d,%d,%d): direct=%+v fari=%+v aerr=%v wantOK=%v",
+								clipped, wordErr, extraMS, listeners, wins, gotDirect, gotFari, aerr, inRangeAll)
 						}
-						if gotGo != want || gotFari != want {
-							t.Fatalf("AcceptD4Advancement mismatch (%d,%d,%d,%d,%d): go=%v fari=%v want=%v",
-								clipped, wordErr, extraMS, listeners, wins, gotGo, gotFari, want)
+						if inRangeAll && (aerrEval != nil || gotEval != want || gotFari.Val != want || gotGo != want) {
+							t.Fatalf("AcceptD4Advancement in-range mismatch (%d,%d,%d,%d,%d): go=%v eval=(%v,%v) fari=%+v want=%v",
+								clipped, wordErr, extraMS, listeners, wins, gotGo, gotEval, aerrEval, gotFari, want)
+						}
+						if !inRangeAll {
+							wantTag := "CountOutOfRange"
+							if !inRangeMS {
+								wantTag = "MillisOutOfRange"
+							}
+							if aerrEval == nil || gotEval || gotGo || gotFari.Err.Tag != wantTag {
+								t.Fatalf("AcceptD4Advancement out-of-range mismatch (%d,%d,%d,%d,%d): go=%v eval=(%v,%v) fari=%+v wantTag=%q",
+									clipped, wordErr, extraMS, listeners, wins, gotGo, gotEval, aerrEval, gotFari, wantTag)
+							}
 						}
 					}
 				}
@@ -89,30 +240,138 @@ func TestFariSourcePinAndCorpusAgreement(t *testing.T) {
 		}
 	}
 
-	// Explicit gate boundary checks.
-	if AcceptD4Advancement(0, 0, 10, 0, 0) {
-		t.Fatal("AcceptD4Advancement must return false with 0 listeners")
+	// Explicit gate boundary checks separating normal false from range/sign errors.
+	if ok, eerr := evalAcceptD4Advancement(0, 0, 10, 2, 24); ok || eerr != nil {
+		t.Fatalf("listeners=2 must be in-range false with nil err, got (%v, %v)", ok, eerr)
 	}
-	if AcceptD4Advancement(0, 0, 10, 2, 24) {
-		t.Fatal("AcceptD4Advancement must return false with < 3 listeners")
+	if ok, eerr := evalAcceptD4Advancement(0, 0, 41, 3, 18); ok || eerr != nil {
+		t.Fatalf("extra_gen_ms=41 must be in-range false with nil err, got (%v, %v)", ok, eerr)
 	}
-	if AcceptD4Advancement(0, 0, 10, 3, 15) {
-		t.Fatal("AcceptD4Advancement must return false with < 16/24 majority wins")
-	}
-	if AcceptD4Advancement(0, 0, 41, 3, 18) {
-		t.Fatal("AcceptD4Advancement must return false when extra_gen_ms > 40")
-	}
-	if AcceptD4Advancement(1, 0, 10, 3, 18) {
-		t.Fatal("AcceptD4Advancement must return false when clipped_samples > 0")
-	}
-	if AcceptD4Advancement(0, 1, 10, 3, 18) {
-		t.Fatal("AcceptD4Advancement must return false when word_errors > 0")
+	if ok, eerr := evalAcceptD4Advancement(0, 0, 60001, 3, 18); ok || eerr == nil {
+		t.Fatalf("extra_gen_ms=60001 must return MillisOutOfRange checked error, got (%v, %v)", ok, eerr)
 	}
 	if !AcceptD4Advancement(0, 0, 40, 3, 16) {
 		t.Fatal("AcceptD4Advancement should accept exact boundary (0 clip, 0 err, 40ms, 3 listeners, 16/24)")
 	}
-	if AcceptD4Advancement(-1, 0, 10, 3, 20) || AcceptD4Advancement(0, 0, -5, 3, 20) {
-		t.Fatal("negative metrics must fail closed")
+	if ok, eerr := evalAcceptD4Advancement(-1, 0, 10, 3, 20); ok || eerr == nil || AcceptD4Advancement(-1, 0, 10, 3, 20) {
+		t.Fatalf("negative clipped_samples must return checked error and fail closed, got (%v, %v)", ok, eerr)
+	}
+	if ok, eerr := evalAcceptD4Advancement(0, 0, -5, 3, 20); ok || eerr == nil || AcceptD4Advancement(0, 0, -5, 3, 20) {
+		t.Fatalf("negative extra_gen_ms must return checked error and fail closed, got (%v, %v)", ok, eerr)
+	}
+	if res := d4policy.AcceptD4Advancement(0, 0, 10, 3, uint64(maxPolicyCount+1)); res.Ok || res.Err.Tag != "CountOutOfRange" {
+		t.Fatalf("majority_wins > max must return Err(CountOutOfRange), got %+v", res)
+	}
+
+	// 3. HEAD-derived Fari 4 3-state (ok_true=1, ok_false=0, range_err=2) parity check.
+	// Provenance header cryptographically binds HEAD commit 091f2fb source & generated hashes.
+	h := sha256.New()
+	fmt.Fprintf(h, "provenance:%s:%s:%s\n", headFari4D4Commit, headFari4D4SourceSHA, headFari4D4GenGoSHA256)
+	rng := rand.New(rand.NewPCG(0x41646156, 0x44344558))
+	var okTrue, okFalse, rangeErrs int
+	recordD4Tri := func(label string, pubBool, evalOK bool, evalErr error, directRes, tryRes d4policy.F5Result[bool, d4policy.RangeError], trapErr error) {
+		if trapErr != nil {
+			t.Fatalf("%s unexpected trap error: %v", label, trapErr)
+		}
+		if directRes != tryRes {
+			t.Fatalf("%s direct/Try result mismatch: direct=%+v try=%+v", label, directRes, tryRes)
+		}
+		if !tryRes.Ok {
+			if tryRes.Err.Tag == "" || evalErr == nil || evalOK || pubBool {
+				t.Fatalf("%s range-error parity mismatch: pub=%v eval=(%v,%v) res=%+v", label, pubBool, evalOK, evalErr, tryRes)
+			}
+			rangeErrs++
+			h.Write([]byte{2})
+			return
+		}
+		if evalErr != nil || evalOK != tryRes.Val || pubBool != tryRes.Val {
+			t.Fatalf("%s in-range parity mismatch: pub=%v eval=(%v,%v) res=%+v", label, pubBool, evalOK, evalErr, tryRes)
+		}
+		if tryRes.Val {
+			okTrue++
+			h.Write([]byte{1})
+		} else {
+			okFalse++
+			h.Write([]byte{0})
+		}
+	}
+	for styleID := 0; styleID <= 105; styleID++ {
+		for _, trait := range []bool{false, true} {
+			for _, mimic := range []bool{false, true} {
+				evalS, errEvalS := evalIsApprovedStyle(styleID, trait, mimic)
+				tryS, errS := d4policy.TryIsApprovedStyle(uint64(styleID), trait, mimic)
+				recordD4Tri("style_sweep", IsApprovedStyle(styleID, trait, mimic), evalS, errEvalS, d4policy.IsApprovedStyle(uint64(styleID), trait, mimic), tryS, errS)
+			}
+		}
+	}
+	for _, clipped := range []int{0, 1, 1000000000, 1000000001} {
+		for _, we := range []int{0, 1, 1000000000, 1000000001} {
+			for _, ms := range []int{0, 40, 41, 60000, 60001} {
+				evalO, errEvalO := evalOfflineD4Ready(clipped, we, ms)
+				tryO, errO := d4policy.TryOfflineD4Ready(uint64(clipped), uint64(we), uint64(ms))
+				recordD4Tri("offline_grid", OfflineD4Ready(clipped, we, ms), evalO, errEvalO, d4policy.OfflineD4Ready(uint64(clipped), uint64(we), uint64(ms)), tryO, errO)
+				for _, l := range []int{0, 2, 3, 1000000000, 1000000001} {
+					for _, w := range []int{0, 15, 16, 24, 1000000000, 1000000001} {
+						evalA, errEvalA := evalAcceptD4Advancement(clipped, we, ms, l, w)
+						tryA, errA := d4policy.TryAcceptD4Advancement(uint64(clipped), uint64(we), uint64(ms), uint64(l), uint64(w))
+						recordD4Tri("adv_grid", AcceptD4Advancement(clipped, we, ms, l, w), evalA, errEvalA, d4policy.AcceptD4Advancement(uint64(clipped), uint64(we), uint64(ms), uint64(l), uint64(w)), tryA, errA)
+					}
+				}
+			}
+		}
+	}
+	pickStyle := func() int {
+		switch rng.IntN(3) {
+		case 0:
+			return rng.IntN(6)
+		case 1:
+			return 98 + rng.IntN(6)
+		default:
+			return rng.IntN(120)
+		}
+	}
+	pickCount := func() int {
+		switch rng.IntN(4) {
+		case 0:
+			return 0
+		case 1:
+			return 999999999 + rng.IntN(4)
+		default:
+			return rng.IntN(30)
+		}
+	}
+	pickMillis := func() int {
+		switch rng.IntN(4) {
+		case 0:
+			return 39 + rng.IntN(4)
+		case 1:
+			return 59999 + rng.IntN(4)
+		default:
+			return rng.IntN(65000)
+		}
+	}
+	for i := 0; i < 1000; i++ {
+		st, tr, mi := pickStyle(), rng.IntN(2) == 1, rng.IntN(2) == 1
+		evalS, errEvalS := evalIsApprovedStyle(st, tr, mi)
+		tryS, errS := d4policy.TryIsApprovedStyle(uint64(st), tr, mi)
+		recordD4Tri("rand_style", IsApprovedStyle(st, tr, mi), evalS, errEvalS, d4policy.IsApprovedStyle(uint64(st), tr, mi), tryS, errS)
+
+		cl, we, ms := pickCount(), pickCount(), pickMillis()
+		evalO, errEvalO := evalOfflineD4Ready(cl, we, ms)
+		tryO, errO := d4policy.TryOfflineD4Ready(uint64(cl), uint64(we), uint64(ms))
+		recordD4Tri("rand_off", OfflineD4Ready(cl, we, ms), evalO, errEvalO, d4policy.OfflineD4Ready(uint64(cl), uint64(we), uint64(ms)), tryO, errO)
+
+		cl2, we2, ms2, li, wi := pickCount(), pickCount(), pickMillis(), pickCount(), pickCount()
+		evalA, errEvalA := evalAcceptD4Advancement(cl2, we2, ms2, li, wi)
+		tryA, errA := d4policy.TryAcceptD4Advancement(uint64(cl2), uint64(we2), uint64(ms2), uint64(li), uint64(wi))
+		recordD4Tri("rand_adv", AcceptD4Advancement(cl2, we2, ms2, li, wi), evalA, errEvalA, d4policy.AcceptD4Advancement(uint64(cl2), uint64(we2), uint64(ms2), uint64(li), uint64(wi)), tryA, errA)
+	}
+	if okTrue != pinnedHeadD4OKTrue || okFalse != pinnedHeadD4OKFalse || rangeErrs != pinnedHeadD4RangeErr {
+		t.Fatalf("HEAD Fari 4 vs Fari 5 D4 3-state counts mismatch: got=(okTrue=%d,okFalse=%d,rangeErr=%d) want=(%d,%d,%d)",
+			okTrue, okFalse, rangeErrs, pinnedHeadD4OKTrue, pinnedHeadD4OKFalse, pinnedHeadD4RangeErr)
+	}
+	if gotHeadDigest := hex.EncodeToString(h.Sum(nil)); gotHeadDigest != pinnedHeadFari4D4TriSHA {
+		t.Fatalf("HEAD Fari 4 vs Fari 5 D4 3-state reference corpus drift: got=%s want=%s", gotHeadDigest, pinnedHeadFari4D4TriSHA)
 	}
 }
 

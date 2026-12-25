@@ -446,7 +446,7 @@ func (d *GlyphDictionary) updatePeakBytes() {
 }
 
 // ObserveAndMaybeAdmit increments the repeat count for span in the current session/epoch
-// and admits it via the compiled Fari 4 can_admit_glyph (and can_evict_lru if full) guards.
+// and admits it via the compiled Fari 5 can_admit_glyph (and can_evict_lru if full) guards.
 // Returns (id, newlyAdmitted, evictedID, hadEviction, err).
 func (d *GlyphDictionary) ObserveAndMaybeAdmit(span string, cat SpanCategory, isQwenPrompt bool) (uint32, bool, uint32, bool, error) {
 	if !d.cfg.Enabled || d.cfg.Cap <= 0 {
@@ -490,7 +490,7 @@ func (d *GlyphDictionary) ObserveAndMaybeAdmit(span string, cat SpanCategory, is
 	var evictedID uint32
 	hadEviction := false
 
-	// If dictionary is at capacity, consult Fari 4 can_evict_lru before evicting.
+	// If dictionary is at capacity, consult Fari 5 can_evict_lru before evicting.
 	if d.active >= d.cfg.Cap {
 		allowEvict, err := CanEvictLRU(EvictLRUInput{
 			Enabled:      d.cfg.Enabled,
@@ -619,7 +619,7 @@ func (d *GlyphDictionary) evictLRU() (uint32, bool) {
 	return id, true
 }
 
-// Resolve looks up glyph id strictly guarded by Fari 4 can_resolve_glyph.
+// Resolve looks up glyph id strictly guarded by Fari 5 can_resolve_glyph.
 // Any cross-session, stale-epoch, or unknown-glyph lookup is strictly rejected.
 func (d *GlyphDictionary) Resolve(reqSessionID string, reqEpoch uint64, id uint32) (string, SpanCategory, error) {
 	sameSession := d.sessionID != "" && reqSessionID == d.sessionID
@@ -798,7 +798,7 @@ func (e *SideChannelEncoder) Reset() {
 }
 
 // EncodeContextPacket encodes a c3.ContextPacket over a revision-scoped
-// d3.SideChannelEpoch, enforcing Fari 4 admission/escape rules and exact byte accounting.
+// d3.SideChannelEpoch, enforcing Fari 5 admission/escape rules and exact byte accounting.
 func (e *SideChannelEncoder) EncodeContextPacket(pkt c3.ContextPacket, sc *d3.SideChannelEpoch, turnID string) (EncodedFrame, error) {
 	if sc == nil || sc.IsClosed() || !sc.PrivateChannel() {
 		return EncodedFrame{}, ErrSideChannelRequired
@@ -815,7 +815,7 @@ func (e *SideChannelEncoder) EncodeContextPacket(pkt c3.ContextPacket, sc *d3.Si
 	breakdown.LiteralBaselineBytes = int64(len(raw))
 
 	// If side-channel glyphs are disabled OR caller did not opt in on d3.SideChannelEpoch,
-	// force explicit literal escape fallback via Fari 4 must_emit_literal.
+	// force explicit literal escape fallback via Fari 5 must_emit_literal.
 	effectiveEnabled := e.Dict.cfg.Enabled && sc.OptIn()
 	mustLit, err := MustEmitLiteral(LiteralEscapeInput{
 		Enabled:      effectiveEnabled,
@@ -1136,7 +1136,7 @@ func (d *SideChannelDecoder) Reset() {
 }
 
 // DecodeFrame decodes a side-channel wire frame under sc, strictly enforcing
-// Fari 4 can_resolve_glyph session/epoch/known invariants. If the decoder is
+// Fari 5 can_resolve_glyph session/epoch/known invariants. If the decoder is
 // cold and missing definitions for referenced glyphs, it returns
 // ErrColdDecoderSyncRequired along with a ColdSyncRequest and never emits raw IDs.
 func (d *SideChannelDecoder) DecodeFrame(wire []byte, sc *d3.SideChannelEpoch) (string, *ColdSyncRequest, error) {
@@ -1357,14 +1357,14 @@ type QwenPayload struct {
 	GlyphIDsLeaked int    `json:"glyph_ids_leaked"`
 }
 
-// PrepareQwenPayload validates via Fari 4 (is_qwen_prompt=true) and byte/marker
+// PrepareQwenPayload validates via Fari 5 (is_qwen_prompt=true) and byte/marker
 // inspection that decoded side-channel text contains strictly literal UTF-8 and
 // zero raw glyph opcodes or unresolved glyph IDs before delivery to Qwen.
 func PrepareQwenPayload(decodedText string, sc *d3.SideChannelEpoch) (QwenPayload, error) {
 	if sc == nil {
 		return QwenPayload{}, ErrSideChannelRequired
 	}
-	// Formal Fari 4 invariant checks: Qwen prompts NEVER admit glyphs and ALWAYS emit literal.
+	// Formal Fari 5 invariant checks: Qwen prompts NEVER admit glyphs and ALWAYS emit literal.
 	admitQwen, err := CanAdmitGlyph(AdmitGlyphInput{
 		Enabled:          true,
 		RepeatCount:      10,

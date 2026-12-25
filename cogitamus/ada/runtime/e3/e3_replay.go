@@ -320,7 +320,7 @@ func buildTurnArrivals(turn TurnSpec, backend AudioBackendProfile, seed int64) [
 
 	// Realistic compute times per backend.
 	var capWork, audioWork, planBaseWork, eagerWork, uiWork float64
-	if backend.Kind == BackendSafariAudioWorklet {
+	if backend.Kind == BackendAudioWorklet {
 		if backend.SampleRateHz == 44100 {
 			capWork = 0.20
 			audioWork = 0.56
@@ -507,7 +507,7 @@ func buildTurnArrivals(turn TurnSpec, backend AudioBackendProfile, seed int64) [
 }
 
 func hostContentionMS(backend AudioBackendProfile, load LoadLevel, rng *rand.Rand) float64 {
-	if backend.Kind == BackendSafariAudioWorklet {
+	if backend.Kind == BackendAudioWorklet {
 		switch load {
 		case LoadIdle:
 			return 0.05 + rng.Float64()*0.10
@@ -541,7 +541,7 @@ func SimulateTurn(mode SchedulerMode, backend AudioBackendProfile, turn TurnSpec
 	q := backend.RenderQuantumMS
 	numQuanta := max(1, int(math.Ceil(turn.DurationMS/q)))
 	safetyGuardMS := 0.25
-	if backend.Kind == BackendSafariScriptProcessor {
+	if backend.Kind == BackendScriptProcessor {
 		safetyGuardMS = 2.0
 	}
 
@@ -626,7 +626,7 @@ func SimulateTurn(mode SchedulerMode, backend AudioBackendProfile, turn TurnSpec
 			workerClockMS += consumed
 			busyMS += consumed
 
-			// Record apples-to-apples scheduling lateness on first start of identical
+			// Record like-for-like scheduling lateness on first start of identical
 			// critical-path tasks (capture, cancel, audio render, non-eager plan).
 			if execItem.FirstStartMS == prevClock &&
 				(execItem.Lane == LaneCapture || execItem.Lane == LaneCancel || execItem.Lane == LaneAudioRender ||
@@ -724,7 +724,7 @@ type BackendGateCheck struct {
 	Passed                   bool             `json:"passed"`
 }
 
-// BackendBenchmark holds the full 30-turn 3-mode comparison for one Safari audio backend.
+// BackendBenchmark holds the full 30-turn 3-mode comparison for one browser audio backend.
 type BackendBenchmark struct {
 	BackendKind     AudioBackendKind      `json:"backend_kind"`
 	ProfilesTested  []AudioBackendProfile `json:"profiles_tested"`
@@ -747,7 +747,7 @@ type DeviceSchedulingRecommendation struct {
 	Rationale       string  `json:"rationale"`
 }
 
-// E3GateCheck captures the combined E3 advancement gate across BOTH Safari
+// E3GateCheck captures the combined E3 advancement gate across BOTH browser
 // AudioWorklet and ScriptProcessor fallback, plus honest pending device check.
 type E3GateCheck struct {
 	AudioWorkletPassed       bool     `json:"audio_worklet_passed"`
@@ -757,7 +757,7 @@ type E3GateCheck struct {
 	P95LatenessReduced20Pct  bool     `json:"p95_lateness_reduced_20pct"`
 	BoundedQueuesVerified    bool     `json:"bounded_queues_verified"`
 	PeakMemoryReported       bool     `json:"peak_memory_reported"`
-	SafariDeviceCheckStatus  string   `json:"safari_device_check_status"`
+	BrowserDeviceCheckStatus string   `json:"browser_device_check_status"`
 	Passed                   bool     `json:"passed"`
 	Decision                 string   `json:"decision"`
 	Reasons                  []string `json:"reasons"`
@@ -838,7 +838,7 @@ func runBackendBenchmark(
 
 	// Build paired TrialRows and ClusterPairs (legacy vs bounded_priority).
 	shortKind := "worklet"
-	if kind == BackendSafariScriptProcessor {
+	if kind == BackendScriptProcessor {
 		shortKind = "scriptproc"
 	}
 	for i, turn := range turns {
@@ -1036,33 +1036,33 @@ func aggregateModeSummary(mode SchedulerMode, turns []TurnRunMetrics, caps LaneC
 func buildRecommendations() []DeviceSchedulingRecommendation {
 	return []DeviceSchedulingRecommendation{
 		{
-			TargetDevice:    "Safari_macOS_iOS_AudioWorklet_48kHz",
-			BackendKind:     string(BackendSafariAudioWorklet),
-			RenderQuantumMS: SafariWorklet48kProfile().RenderQuantumMS,
+			TargetDevice:    "Browser_AudioWorklet_48kHz",
+			BackendKind:     string(BackendAudioWorklet),
+			RenderQuantumMS: Worklet48kProfile().RenderQuantumMS,
 			RecommendedMode: string(ModeBoundedPriority),
 			MaxPlanSliceMS:  0.65,
 			EagerUnderLoad:  "disabled_via_fari_admit_queue_item",
-			FallbackSwitch:  "e3.FallbackCappedScheduler(e3.SafariWorklet48kProfile())",
+			FallbackSwitch:  "e3.FallbackCappedScheduler(e3.Worklet48kProfile())",
 			Rationale:       "Real 128-frame @ 48 kHz quantum is 2.667 ms (4x tighter than the 11 ms planner budget); yield planner slices every <= 0.65 ms and keep capture/cancel/audio ahead of planning.",
 		},
 		{
-			TargetDevice:    "Safari_iOS_AudioWorklet_44k1Hz",
-			BackendKind:     string(BackendSafariAudioWorklet),
-			RenderQuantumMS: SafariWorklet44k1Profile().RenderQuantumMS,
+			TargetDevice:    "Browser_AudioWorklet_44k1Hz",
+			BackendKind:     string(BackendAudioWorklet),
+			RenderQuantumMS: Worklet44k1Profile().RenderQuantumMS,
 			RecommendedMode: string(ModeBoundedPriority),
 			MaxPlanSliceMS:  0.65,
 			EagerUnderLoad:  "disabled_via_fari_admit_queue_item",
-			FallbackSwitch:  "e3.FallbackCappedScheduler(e3.SafariWorklet44k1Profile())",
-			Rationale:       "Built-in iOS audio often runs at 44.1 kHz (2.902 ms quantum); maintain identical bounded capture/cancel/audio lane priority and defer 60 Hz UI updates under animation or CPU contention.",
+			FallbackSwitch:  "e3.FallbackCappedScheduler(e3.Worklet44k1Profile())",
+			Rationale:       "Built-in mobile/desktop audio often runs at 44.1 kHz (2.902 ms quantum); maintain identical bounded capture/cancel/audio lane priority and defer 60 Hz UI updates under animation or CPU contention.",
 		},
 		{
-			TargetDevice:    "Safari_ScriptProcessor_Fallback_2048_4096",
-			BackendKind:     string(BackendSafariScriptProcessor),
-			RenderQuantumMS: SafariScriptProcessor48kProfile().RenderQuantumMS,
+			TargetDevice:    "Browser_ScriptProcessor_Fallback_2048_4096",
+			BackendKind:     string(BackendScriptProcessor),
+			RenderQuantumMS: ScriptProcessor48kProfile().RenderQuantumMS,
 			RecommendedMode: string(ModeBoundedPriority),
 			MaxPlanSliceMS:  4.0,
 			EagerUnderLoad:  "disabled_via_fari_admit_queue_item",
-			FallbackSwitch:  "e3.FallbackCappedScheduler(e3.SafariScriptProcessor48kProfile())",
+			FallbackSwitch:  "e3.FallbackCappedScheduler(e3.ScriptProcessor48kProfile())",
 			Rationale:       "ScriptProcessor shares the main thread (42.667 ms @ 48 kHz / 92.880 ms @ 44.1 kHz); deferring low-value UI renders and disabling eager generation under load prevents main-thread FIFO stalls and protects both audio callbacks and cancel latency.",
 		},
 	}
@@ -1080,7 +1080,7 @@ func sanitizeCodeRev(rev string) string {
 }
 
 // RunE3 executes the complete deterministic E3 ("Protect audio deadlines")
-// 30-turn replay across idle, animation, and CPU load regimes for BOTH Safari
+// 30-turn replay across idle, animation, and CPU load regimes for BOTH browser
 // AudioWorklet AND ScriptProcessor fallback separately, comparing legacy_worker,
 // bounded_priority, and fallback_capped.
 func RunE3(seed int64, codeRev string) (E3Result, replay.ExperimentArtifact, error) {
@@ -1103,11 +1103,11 @@ func RunE3(seed int64, codeRev string) (E3Result, replay.ExperimentArtifact, err
 
 	orderCounter := 0
 
-	// 1. Safari AudioWorklet benchmark (128 @ 48 kHz & 128 @ 44.1 kHz).
+	// 1. Browser AudioWorklet benchmark (128 @ 48 kHz & 128 @ 44.1 kHz).
 	workletBench, workletTraces, workletRows, workletByMode, workletPairs := runBackendBenchmark(
-		BackendSafariAudioWorklet,
-		SafariWorklet48kProfile(),
-		SafariWorklet44k1Profile(),
+		BackendAudioWorklet,
+		Worklet48kProfile(),
+		Worklet44k1Profile(),
 		turns,
 		seed,
 		runID,
@@ -1116,11 +1116,11 @@ func RunE3(seed int64, codeRev string) (E3Result, replay.ExperimentArtifact, err
 		&orderCounter,
 	)
 
-	// 2. Safari ScriptProcessor fallback benchmark (2048 @ 48 kHz & 4096 @ 44.1 kHz).
+	// 2. Browser ScriptProcessor fallback benchmark (2048 @ 48 kHz & 4096 @ 44.1 kHz).
 	scriptBench, scriptTraces, scriptRows, scriptByMode, scriptPairs := runBackendBenchmark(
-		BackendSafariScriptProcessor,
-		SafariScriptProcessor48kProfile(),
-		SafariScriptProcessor44k1Profile(),
+		BackendScriptProcessor,
+		ScriptProcessor48kProfile(),
+		ScriptProcessor44k1Profile(),
 		turns,
 		seed+10_000,
 		runID,
@@ -1139,7 +1139,7 @@ func RunE3(seed int64, codeRev string) (E3Result, replay.ExperimentArtifact, err
 		ModeFallbackCapped:  append(append([]replay.TrialRow(nil), workletByMode[ModeFallbackCapped]...), scriptByMode[ModeFallbackCapped]...),
 	}
 
-	// Combined E3 gate across BOTH Safari AudioWorklet and ScriptProcessor fallback.
+	// Combined E3 gate across BOTH browser AudioWorklet and ScriptProcessor fallback.
 	gate := E3GateCheck{
 		AudioWorkletPassed:       workletBench.Gate.Passed,
 		ScriptProcessorPassed:    scriptBench.Gate.Passed,
@@ -1148,7 +1148,7 @@ func RunE3(seed int64, codeRev string) (E3Result, replay.ExperimentArtifact, err
 		P95LatenessReduced20Pct:  workletBench.Gate.P95LatenessReduced20Pct && scriptBench.Gate.P95LatenessReduced20Pct,
 		BoundedQueuesVerified:    workletBench.Gate.BoundedQueuesVerified && scriptBench.Gate.BoundedQueuesVerified,
 		PeakMemoryReported:       workletBench.Gate.PeakMemoryReported && scriptBench.Gate.PeakMemoryReported,
-		SafariDeviceCheckStatus:  "pending",
+		BrowserDeviceCheckStatus: "pending",
 	}
 	gate.Passed = gate.AudioWorkletPassed && gate.ScriptProcessorPassed
 
@@ -1174,7 +1174,7 @@ func RunE3(seed int64, codeRev string) (E3Result, replay.ExperimentArtifact, err
 	if gate.Passed {
 		gate.Decision = replay.DecisionAdvance
 		gate.Reasons = append(gate.Reasons, fmt.Sprintf(
-			"passed E3 simulation gates on both Safari AudioWorklet (0 capture drops, 0 audio gaps, p95 lateness under load -%.1f%%, actual audio misses=%d vs 11ms planner misses=%d, peak RAM=%d B) and ScriptProcessor fallback (0 capture drops, 0 audio gaps, p95 lateness under load -%.1f%%, actual audio misses=%d vs 11ms planner misses=%d, peak RAM=%d B); real Safari browser device check remains pending",
+			"passed E3 simulation gates on both browser AudioWorklet (0 capture drops, 0 audio gaps, p95 lateness under load -%.1f%%, actual audio misses=%d vs 11ms planner misses=%d, peak RAM=%d B) and ScriptProcessor fallback (0 capture drops, 0 audio gaps, p95 lateness under load -%.1f%%, actual audio misses=%d vs 11ms planner misses=%d, peak RAM=%d B); real browser audio device check remains pending",
 			workletBench.Gate.P95LatenessReductionPct,
 			workletBench.BoundedPriority.ActualAudioDeadlineMisses,
 			workletBench.BoundedPriority.PlannerBudgetMisses11MS,
@@ -1196,7 +1196,7 @@ func RunE3(seed int64, codeRev string) (E3Result, replay.ExperimentArtifact, err
 		VoiceBuildHash:     voiceHash,
 		TurnCount:          len(turns),
 		PlannerBudgetMS:    PlannerUpdateBudgetMS,
-		QuantumTable:       CanonicalSafariProfiles(),
+		QuantumTable:       CanonicalAudioBackendProfiles(),
 		PayloadSizing:      payloadSizing,
 		AudioWorklet:       workletBench,
 		ScriptProcessor:    scriptBench,
@@ -1264,7 +1264,7 @@ func RunE3(seed int64, codeRev string) (E3Result, replay.ExperimentArtifact, err
 			VoiceHash:       voiceHash,
 			Seed:            seed,
 			InputProvenance: "synthetic_30turns_3regimes_e2_d2",
-			BackendMode:     "safari_worklet_and_scriptprocessor_sim",
+			BackendMode:     "browser_worklet_and_scriptprocessor_sim",
 			ClockMode:       replay.ClockModeVirtual,
 			Condition:       "30_turns_idle_animation_cpuload_worklet_vs_scriptprocessor",
 			Arms:            []string{string(ModeLegacyWorker), string(ModeBoundedPriority), string(ModeFallbackCapped)},
@@ -1293,13 +1293,13 @@ func RunE3(seed int64, codeRev string) (E3Result, replay.ExperimentArtifact, err
 			Safety:             replay.SafetyCounts{},
 			Gate:               &replayGate,
 			PendingChecks: []string{
-				SafariDeviceCheckPendingLabel,
+				BrowserDeviceCheckPendingLabel,
 			},
 			RemainingUnknowns: []string{
-				"Real macOS/iOS Safari WebKit GC pauses, compositor thread preemption, and CoreAudio hardware callback jitter require on-device browser verification",
+				"Real browser engine GC pauses, compositor thread preemption, and OS audio hardware callback jitter require on-device browser verification",
 			},
 			NextEligibleIDs:     nextEligible,
-			ReproductionCommand: "go test -race -mod=readonly -count=1 -v ./lab/ada/runtime/e3/... -run TestRunE3",
+			ReproductionCommand: "go test -race -mod=readonly -count=1 -v ./cogitamus/ada/runtime/e3/... -run TestRunE3",
 			RollbackCommand:     "call e3.FallbackCappedScheduler(backend) to restore capped existing worker with eager generation off under load",
 		},
 	}
@@ -1328,7 +1328,7 @@ func renderE3ReportMarkdown(res E3Result, art replay.ExperimentArtifact) string 
 		fmt.Fprintf(&b, "| %s | %s | %d | %d | %.3f | %.1f |\n",
 			p.Name, p.Kind, p.SampleRateHz, p.FramesPerQuantum, p.RenderQuantumMS, res.PlannerBudgetMS)
 	}
-	b.WriteString("\n## Separate Safari Backend Comparison\n\n")
+	b.WriteString("\n## Separate Browser Backend Comparison\n\n")
 	b.WriteString("| Backend | Mode | Dropped Capture | Audio Gaps | Actual Audio Misses | 11 ms Planner Misses | Load p95 Lateness (ms) | Cancel p50 (ms) | Peak RAM (bytes) |\n")
 	b.WriteString("|---|---|---:|---:|---:|---:|---:|---:|---:|\n")
 	for _, bench := range []BackendBenchmark{res.AudioWorklet, res.ScriptProcessor} {

@@ -241,7 +241,7 @@ func (s *PunctuationOnlySplitter) Flush() []string {
 // -----------------------------------------------------------------------------
 
 // SyntacticBoundarySplitter cuts at clean, substantive syntactic boundaries
-// governed by the compiled Fari 4 can_cut_clause policy. It protects decimals
+// governed by the compiled Fari 5 can_cut_clause policy. It protects decimals
 // and numbers, proper names/titles, quotations, negations, and conditional
 // premises, and strips discourse-filler-only openings on the first clause.
 type SyntacticBoundarySplitter struct {
@@ -252,7 +252,7 @@ type SyntacticBoundarySplitter struct {
 	maxWords     int
 }
 
-// NewSyntacticBoundarySplitter creates a syntactic boundary splitter backed by Fari 4.
+// NewSyntacticBoundarySplitter creates a syntactic boundary splitter backed by Fari 5.
 func NewSyntacticBoundarySplitter() *SyntacticBoundarySplitter {
 	return &SyntacticBoundarySplitter{
 		minWords: SyntacticMinClauseWords,
@@ -1605,7 +1605,7 @@ func RunB1(seed int64, codeRev string) (B1Result, replay.ExperimentArtifact, err
 				"Live Qwen3 token-cadence variance pending private inference slot replay.",
 			},
 			NextEligibleIDs:     nextIDs,
-			ReproductionCommand: "GOTMPDIR=/tmp/gotmp go test -race -mod=readonly -count=1 -v ./lab/ada/plan -run TestB1",
+			ReproductionCommand: "GOTMPDIR=/tmp/gotmp go test -race -mod=readonly -count=1 -v ./cogitamus/ada/plan -run TestB1",
 			RollbackCommand:     "Set NewB1Splitter(false) / ModeLegacy7Word (ClausesLegacy) to restore the Ada 07 seven-word first-clause cap.",
 		},
 	}

@@ -1,43 +1,156 @@
-fari 4
+fari 5
+export application voicepolicy
+
 # Ada Voice D1 prosody continuity and D2 Fari precision policy rules.
 # Pure integer and boolean decision predicates; waveform synthesis,
 # quantization codecs, and acoustic telemetry stay in Go.
 
-type Count = Range<0,1000000000>
-type BasisPoints = Range<0,10000>
-type MilliHz = Range<0,1000000>
-type CentiDB = Range<0,10000>
-type Millis = Range<0,60000>
+profile
+    name "ada_voice_policy"
+    max_loop_steps 256
+    max_alloc_bytes 4096
+    max_call_depth 8
+    allow_float64 false
+end
+
+type Count = UInt64
+type BasisPoints = UInt64
+type MilliHz = UInt64
+type CentiDB = UInt64
+type Millis = UInt64
+
+# Explicit typed range-validation errors preserving legacy Fari 4 Range<0, MAX>
+# checked-inbound error status separately from in-range Ok(false) decisions.
+export choice RangeError
+    CountOutOfRange
+    BasisPointsOutOfRange
+    MilliHzOutOfRange
+    CentiDBOutOfRange
+    MillisOutOfRange
+end
+
+pure fn valid_count(v: Count) -> Bool
+    v <= 1000000000u64
+end
+
+pure fn valid_bps(v: BasisPoints) -> Bool
+    v <= 10000u64
+end
+
+pure fn valid_millihz(v: MilliHz) -> Bool
+    v <= 1000000u64
+end
+
+pure fn valid_centidb(v: CentiDB) -> Bool
+    v <= 10000u64
+end
+
+pure fn valid_millis(v: Millis) -> Bool
+    v <= 60000u64
+end
 
 # D1 join-continuity guard:
-# Accept a clause join only when the pitch (F0) jump and energy jump stay within
-# their explicit bounds, first-buffer latency overhead is within budget and
-# <= 50 ms, zero PCM samples clip, and zero critical word errors occur.
-export refrain accept_prosody_join(f0_jump_mhz: MilliHz, max_f0_jump_mhz: MilliHz, energy_jump_cdb: CentiDB, max_energy_jump_cdb: CentiDB, first_buffer_cost_ms: Millis, max_first_buffer_ms: Millis, clipped_samples: Count, critical_word_errors: Count) -> Bool ! {}
-    return f0_jump_mhz <= max_f0_jump_mhz and energy_jump_cdb <= max_energy_jump_cdb and first_buffer_cost_ms <= max_first_buffer_ms and max_first_buffer_ms <= 50 and clipped_samples == 0 and critical_word_errors == 0
+# Accept a clause join only when all inputs stay within their explicit bounds,
+# the pitch (F0) jump and energy jump stay within budget, first-buffer latency
+# overhead is <= max_first_buffer_ms and <= 50 ms, zero PCM samples clip, and
+# zero critical word errors occur.
+export pure fn accept_prosody_join(
+    f0_jump_mhz: MilliHz,
+    max_f0_jump_mhz: MilliHz,
+    energy_jump_cdb: CentiDB,
+    max_energy_jump_cdb: CentiDB,
+    first_buffer_cost_ms: Millis,
+    max_first_buffer_ms: Millis,
+    clipped_samples: Count,
+    critical_word_errors: Count
+) -> Result<Bool, RangeError>
+    if !valid_millihz(f0_jump_mhz) || !valid_millihz(max_f0_jump_mhz) then
+        return Err(MilliHzOutOfRange)
+    end
+    if !valid_centidb(energy_jump_cdb) || !valid_centidb(max_energy_jump_cdb) then
+        return Err(CentiDBOutOfRange)
+    end
+    if !valid_millis(first_buffer_cost_ms) || !valid_millis(max_first_buffer_ms) then
+        return Err(MillisOutOfRange)
+    end
+    if !valid_count(clipped_samples) || !valid_count(critical_word_errors) then
+        return Err(CountOutOfRange)
+    end
+    let jumps_ok: Bool = f0_jump_mhz <= max_f0_jump_mhz && energy_jump_cdb <= max_energy_jump_cdb
+    let cost_ok: Bool = first_buffer_cost_ms <= max_first_buffer_ms && max_first_buffer_ms <= 50u64
+    let errors_ok: Bool = clipped_samples == 0u64 && critical_word_errors == 0u64
+    Ok(jumps_ok && cost_ok && errors_ok)
 end
 
 # D1 advancement gate:
 # Advance only with at least 3 listeners, >= 16/24 utterance-majority
 # preferences over the persistent control voice, zero critical word errors,
 # zero clipping, and median first-buffer latency cost <= 50 ms.
-export refrain accept_d1_advancement(listener_count: Count, majority_preferences: Count, total_utterances: Count, critical_word_errors: Count, clipped_samples: Count, median_first_buffer_cost_ms: Millis) -> Bool ! {}
-    return listener_count >= 3 and total_utterances >= 24 and majority_preferences >= 16 and critical_word_errors == 0 and clipped_samples == 0 and median_first_buffer_cost_ms <= 50
+export pure fn accept_d1_advancement(
+    listener_count: Count,
+    majority_preferences: Count,
+    total_utterances: Count,
+    critical_word_errors: Count,
+    clipped_samples: Count,
+    median_first_buffer_cost_ms: Millis
+) -> Result<Bool, RangeError>
+    if !valid_count(listener_count) || !valid_count(majority_preferences) || !valid_count(total_utterances) then
+        return Err(CountOutOfRange)
+    end
+    if !valid_count(critical_word_errors) || !valid_count(clipped_samples) then
+        return Err(CountOutOfRange)
+    end
+    if !valid_millis(median_first_buffer_cost_ms) then
+        return Err(MillisOutOfRange)
+    end
+    let listeners_ok: Bool = listener_count >= 3u64 && total_utterances >= 24u64 && majority_preferences >= 16u64
+    let quality_ok: Bool = critical_word_errors == 0u64 && clipped_samples == 0u64 && median_first_buffer_cost_ms <= 50u64
+    Ok(listeners_ok && quality_ok)
 end
 
 # D2 quantization safety and advancement gate:
 # Accept a reduced-precision encoding only when serialized byte savings are at
 # least 20% (2000 bps), range errors == 0, decode errors == 0, word errors == 0,
 # at least 3 blind listeners completed screening, and utterance-majority quality
-# losses stay within max_majority_losses (<= 2). Returns false when
+# losses stay within max_majority_losses (<= 2). Returns Ok(false) when
 # listener_count < 3.
-export refrain accept_precision_reduction(byte_savings_bps: BasisPoints, range_errors: Count, decode_errors: Count, word_errors: Count, listener_count: Count, majority_losses: Count, max_majority_losses: Count) -> Bool ! {}
-    return byte_savings_bps >= 2000 and range_errors == 0 and decode_errors == 0 and word_errors == 0 and listener_count >= 3 and max_majority_losses <= 2 and majority_losses <= max_majority_losses
+export pure fn accept_precision_reduction(
+    byte_savings_bps: BasisPoints,
+    range_errors: Count,
+    decode_errors: Count,
+    word_errors: Count,
+    listener_count: Count,
+    majority_losses: Count,
+    max_majority_losses: Count
+) -> Result<Bool, RangeError>
+    if !valid_bps(byte_savings_bps) then
+        return Err(BasisPointsOutOfRange)
+    end
+    if !valid_count(range_errors) || !valid_count(decode_errors) || !valid_count(word_errors) then
+        return Err(CountOutOfRange)
+    end
+    if !valid_count(listener_count) || !valid_count(majority_losses) || !valid_count(max_majority_losses) then
+        return Err(CountOutOfRange)
+    end
+    let offline_ok: Bool = byte_savings_bps >= 2000u64 && range_errors == 0u64 && decode_errors == 0u64 && word_errors == 0u64
+    let screen_ok: Bool = listener_count >= 3u64 && max_majority_losses <= 2u64 && majority_losses <= max_majority_losses
+    Ok(offline_ok && screen_ok)
 end
 
 # D2 offline readiness check:
 # Separates offline quantization/byte-savings verification from pending
 # 3-listener blind perceptual screening.
-export refrain offline_precision_ready(byte_savings_bps: BasisPoints, range_errors: Count, decode_errors: Count, word_errors: Count) -> Bool ! {}
-    return byte_savings_bps >= 2000 and range_errors == 0 and decode_errors == 0 and word_errors == 0
+export pure fn offline_precision_ready(
+    byte_savings_bps: BasisPoints,
+    range_errors: Count,
+    decode_errors: Count,
+    word_errors: Count
+) -> Result<Bool, RangeError>
+    if !valid_bps(byte_savings_bps) then
+        return Err(BasisPointsOutOfRange)
+    end
+    if !valid_count(range_errors) || !valid_count(decode_errors) || !valid_count(word_errors) then
+        return Err(CountOutOfRange)
+    end
+    Ok(byte_savings_bps >= 2000u64 && range_errors == 0u64 && decode_errors == 0u64 && word_errors == 0u64)
 end

@@ -416,7 +416,7 @@ type D3ContinuityCheck struct {
 }
 
 // RunFallbackSafetyAudit verifies that unknown styles, personal-trait inference,
-// and named-person mimicry are rejected by Fari 4 is_approved_style and fall back
+// and named-person mimicry are rejected by Fari 5 is_approved_style and fall back
 // to exact neutral controls while preserving clause-join phrase continuity.
 func RunFallbackSafetyAudit(corpus []UtteranceLine, seed int64) (FallbackAudit, error) {
 	if len(corpus) == 0 {

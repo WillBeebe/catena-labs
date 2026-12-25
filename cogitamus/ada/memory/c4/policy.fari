@@ -1,68 +1,119 @@
-fari 4
+fari 5
 # Pure decision rules for Track C Wave 4:
 #   C4 (Grow a temporary vocabulary / Living glyphs).
 # Callers own session-scoped Fari side-channel dictionaries, wire framing,
 # byte accounting, C3 ContextPacket consumption, D3 SideChannelEpoch binding,
 # cold-decoder sync/reset, and Qwen literal-only payload delivery.
 
-type RepeatCount = Range<0,1000000>
-type EntryCount = Range<0,1000000>
-type BasisPoints = Range<0,100000>
-type SessionCount = Range<0,10000>
+export application c4policy
+
+profile
+    name "ada_memory_c4_policy"
+    max_loop_steps 128
+    max_alloc_bytes 4096
+    max_call_depth 8
+    allow_float64 false
+end
+
+export choice RangeError
+    RepeatCountOutOfRange
+    MinRepeatsOutOfRange
+    EntriesOutOfRange
+    CapOutOfRange
+    SessionsReplayedOutOfRange
+    RoundTripMismatchesOutOfRange
+    CrossSessionReusesOutOfRange
+    StaleEpochReusesOutOfRange
+    QwenGlyphLeaksOutOfRange
+    ColdDecoderFailuresOutOfRange
+    RepeatedSavingsBPSOutOfRange
+    NovelExpansionBPSOutOfRange
+end
 
 # Temporary glyph admission guard.
+# - Inbound repeat and entry counts enforce [0, 1000000].
 # - NEVER admits glyph IDs into Qwen text prompts (is_qwen_prompt == true -> false).
 # - Requires side-channel vocabulary enabled, approved span category (musical term,
 #   machine-routing label, or dialogue span), repeat threshold >= 2 met
 #   (repeat_count >= min_repeats), and free capacity (cap > 0 and entries < cap).
-export refrain can_admit_glyph(
+export pure fn can_admit_glyph(
     enabled: Bool,
-    repeat_count: RepeatCount,
-    min_repeats: RepeatCount,
-    entries: EntryCount,
-    cap: EntryCount,
+    repeat_count: UInt64,
+    min_repeats: UInt64,
+    entries: UInt64,
+    cap: UInt64,
     approved_category: Bool,
     is_qwen_prompt: Bool
-) -> Bool ! {}
-    return enabled and (not is_qwen_prompt) and approved_category and min_repeats >= 2 and repeat_count >= min_repeats and cap > 0 and entries < cap
+) -> Result<Bool, RangeError>
+    let max_repeat_count: UInt64 = 1000000u64
+    let max_entry_count: UInt64 = 1000000u64
+    if repeat_count > max_repeat_count then
+        Err(RepeatCountOutOfRange)
+    else
+        if min_repeats > max_repeat_count then
+            Err(MinRepeatsOutOfRange)
+        else
+            if entries > max_entry_count then
+                Err(EntriesOutOfRange)
+            else
+                if cap > max_entry_count then
+                    Err(CapOutOfRange)
+                else
+                    Ok(enabled && !is_qwen_prompt && approved_category && min_repeats >= 2u64 && repeat_count >= min_repeats && cap > 0u64 && entries < cap)
+                end
+            end
+        end
+    end
 end
 
 # Side-channel glyph resolution guard.
 # Strictly rejects any cross-session, stale-epoch, or unknown-glyph lookup.
-export refrain can_resolve_glyph(
+export pure fn can_resolve_glyph(
     same_session: Bool,
     epoch_match: Bool,
     glyph_known: Bool
-) -> Bool ! {}
-    return same_session and epoch_match and glyph_known
+) -> Bool
+    same_session && epoch_match && glyph_known
 end
 
 # Literal escape / fallback guard.
 # Forces explicit literal encoding whenever targeting Qwen, side-channel glyphs
 # are disabled, or the glyph cannot be safely resolved in the current session/epoch.
-export refrain must_emit_literal(
+export pure fn must_emit_literal(
     enabled: Bool,
     is_qwen_prompt: Bool,
     glyph_known: Bool,
     same_session: Bool,
     epoch_match: Bool
-) -> Bool ! {}
-    return is_qwen_prompt or (not enabled) or (not glyph_known) or (not same_session) or (not epoch_match)
+) -> Bool
+    is_qwen_prompt || !enabled || !glyph_known || !same_session || !epoch_match
 end
 
 # Bounded LRU reallocation eviction guard.
+# Inbound entry counts enforce [0, 1000000].
 # Permits evicting the least-recently-used entry only when enabled, LRU
 # reallocation is configured, and the dictionary is at or above cap.
-export refrain can_evict_lru(
+export pure fn can_evict_lru(
     enabled: Bool,
     allow_realloc: Bool,
-    entries: EntryCount,
-    cap: EntryCount
-) -> Bool ! {}
-    return enabled and allow_realloc and cap > 0 and entries >= cap
+    entries: UInt64,
+    cap: UInt64
+) -> Result<Bool, RangeError>
+    let max_entry_count: UInt64 = 1000000u64
+    if entries > max_entry_count then
+        Err(EntriesOutOfRange)
+    else
+        if cap > max_entry_count then
+            Err(CapOutOfRange)
+        else
+            Ok(enabled && allow_realloc && cap > 0u64 && entries >= cap)
+        end
+    end
 end
 
 # C4 advancement gate (SWARM.md C4):
+# - Inbound sessions enforce [0, 10000], counts enforce [0, 1000000],
+#   and basis points enforce [0, 100000].
 # - 100% exact round-trip (round_trip_mismatches == 0)
 # - 0 cross-session reuse and 0 stale-epoch reuse
 # - 0 glyph IDs leaked to Qwen
@@ -70,15 +121,50 @@ end
 # - >= 30 replayed sessions
 # - >= 15.00% (1500 bps) fewer total bytes on repeated topics
 # - <= 5.00% (500 bps) expansion on novel inputs using literal escape
-export refrain accept_c4_advancement(
-    sessions_replayed: SessionCount,
-    round_trip_mismatches: EntryCount,
-    cross_session_reuses: EntryCount,
-    stale_epoch_reuses: EntryCount,
-    qwen_glyph_leaks: EntryCount,
-    cold_decoder_failures: EntryCount,
-    repeated_savings_bps: BasisPoints,
-    novel_expansion_bps: BasisPoints
-) -> Bool ! {}
-    return sessions_replayed >= 30 and round_trip_mismatches == 0 and cross_session_reuses == 0 and stale_epoch_reuses == 0 and qwen_glyph_leaks == 0 and cold_decoder_failures == 0 and repeated_savings_bps >= 1500 and novel_expansion_bps <= 500
+export pure fn accept_c4_advancement(
+    sessions_replayed: UInt64,
+    round_trip_mismatches: UInt64,
+    cross_session_reuses: UInt64,
+    stale_epoch_reuses: UInt64,
+    qwen_glyph_leaks: UInt64,
+    cold_decoder_failures: UInt64,
+    repeated_savings_bps: UInt64,
+    novel_expansion_bps: UInt64
+) -> Result<Bool, RangeError>
+    let max_session_count: UInt64 = 10000u64
+    let max_entry_count: UInt64 = 1000000u64
+    let max_basis_points: UInt64 = 100000u64
+    if sessions_replayed > max_session_count then
+        Err(SessionsReplayedOutOfRange)
+    else
+        if round_trip_mismatches > max_entry_count then
+            Err(RoundTripMismatchesOutOfRange)
+        else
+            if cross_session_reuses > max_entry_count then
+                Err(CrossSessionReusesOutOfRange)
+            else
+                if stale_epoch_reuses > max_entry_count then
+                    Err(StaleEpochReusesOutOfRange)
+                else
+                    if qwen_glyph_leaks > max_entry_count then
+                        Err(QwenGlyphLeaksOutOfRange)
+                    else
+                        if cold_decoder_failures > max_entry_count then
+                            Err(ColdDecoderFailuresOutOfRange)
+                        else
+                            if repeated_savings_bps > max_basis_points then
+                                Err(RepeatedSavingsBPSOutOfRange)
+                            else
+                                if novel_expansion_bps > max_basis_points then
+                                    Err(NovelExpansionBPSOutOfRange)
+                                else
+                                    Ok(sessions_replayed >= 30u64 && round_trip_mismatches == 0u64 && cross_session_reuses == 0u64 && stale_epoch_reuses == 0u64 && qwen_glyph_leaks == 0u64 && cold_decoder_failures == 0u64 && repeated_savings_bps >= 1500u64 && novel_expansion_bps <= 500u64)
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
 end

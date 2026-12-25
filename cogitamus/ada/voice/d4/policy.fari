@@ -1,11 +1,41 @@
-fari 4
+fari 5
+export application d4policy
+
 # Ada Voice D4 ("Shape Ada's delivery") style safety and advancement policy rules.
 # Pure integer and boolean decision predicates; 64-specialist parametric synthesis,
 # acoustic harshness/fatigue telemetry, loudness matching, and fallback rendering stay in Go.
 
-type StyleID = Range<0,100>
-type Count = Range<0,1000000000>
-type Millis = Range<0,60000>
+profile
+    name "ada_voice_d4_policy"
+    max_loop_steps 256
+    max_alloc_bytes 4096
+    max_call_depth 8
+    allow_float64 false
+end
+
+type StyleID = UInt64
+type Count = UInt64
+type Millis = UInt64
+
+# Explicit typed range-validation errors preserving legacy Fari 4 Range<0, MAX>
+# checked-inbound error status separately from in-range Ok(false) decisions.
+export choice RangeError
+    StyleIDOutOfRange
+    CountOutOfRange
+    MillisOutOfRange
+end
+
+pure fn valid_style_id(v: StyleID) -> Bool
+    v <= 100u64
+end
+
+pure fn valid_count(v: Count) -> Bool
+    v <= 1000000000u64
+end
+
+pure fn valid_millis(v: Millis) -> Bool
+    v <= 60000u64
+end
 
 # Explicit approved delivery styles (0..4):
 #   0 = neutral (safe fallback keeping phrase continuity)
@@ -15,22 +45,56 @@ type Millis = Range<0,60000>
 #   4 = reassurance
 # Any style_id > 4 (unknown style), any personal-trait inference, or any
 # named-person mimicry is strictly rejected and must fall back to neutral controls.
-export refrain is_approved_style(style_id: StyleID, infers_personal_trait: Bool, mimics_named_person: Bool) -> Bool ! {}
-    return style_id <= 4 and not infers_personal_trait and not mimics_named_person
+export pure fn is_approved_style(
+    style_id: StyleID,
+    infers_personal_trait: Bool,
+    mimics_named_person: Bool
+) -> Result<Bool, RangeError>
+    if !valid_style_id(style_id) then
+        return Err(StyleIDOutOfRange)
+    end
+    Ok(style_id <= 4u64 && !infers_personal_trait && !mimics_named_person)
 end
 
 # D4 offline acoustic/safety/timing readiness check:
 # Verifies zero PCM clipping, zero critical-word loss, and <= 40 ms extra median
 # generation time versus neutral control, separate from pending blind human trials.
-export refrain offline_d4_ready(clipped_samples: Count, word_errors: Count, extra_gen_ms: Millis) -> Bool ! {}
-    return clipped_samples == 0 and word_errors == 0 and extra_gen_ms <= 40
+export pure fn offline_d4_ready(
+    clipped_samples: Count,
+    word_errors: Count,
+    extra_gen_ms: Millis
+) -> Result<Bool, RangeError>
+    if !valid_count(clipped_samples) || !valid_count(word_errors) then
+        return Err(CountOutOfRange)
+    end
+    if !valid_millis(extra_gen_ms) then
+        return Err(MillisOutOfRange)
+    end
+    Ok(clipped_samples == 0u64 && word_errors == 0u64 && extra_gen_ms <= 40u64)
 end
 
 # D4 full advancement gate (SWARM.md D4):
 # Advance only with 0 clipping, 0 critical-word transcription loss, <= 40 ms
 # extra median generation time, AND at least 3 blind human listeners with at
 # least 16/24 utterance-majority preferences for appropriateness.
-# Returns false whenever listeners < 3.
-export refrain accept_d4_advancement(clipped_samples: Count, word_errors: Count, extra_gen_ms: Millis, listeners: Count, majority_wins: Count) -> Bool ! {}
-    return clipped_samples == 0 and word_errors == 0 and extra_gen_ms <= 40 and listeners >= 3 and majority_wins >= 16
+# Returns Ok(false) whenever listeners < 3.
+export pure fn accept_d4_advancement(
+    clipped_samples: Count,
+    word_errors: Count,
+    extra_gen_ms: Millis,
+    listeners: Count,
+    majority_wins: Count
+) -> Result<Bool, RangeError>
+    if !valid_count(clipped_samples) || !valid_count(word_errors) then
+        return Err(CountOutOfRange)
+    end
+    if !valid_millis(extra_gen_ms) then
+        return Err(MillisOutOfRange)
+    end
+    if !valid_count(listeners) || !valid_count(majority_wins) then
+        return Err(CountOutOfRange)
+    end
+    let offline_ok: Bool = clipped_samples == 0u64 && word_errors == 0u64 && extra_gen_ms <= 40u64
+    let screen_ok: Bool = listeners >= 3u64 && majority_wins >= 16u64
+    Ok(offline_ok && screen_ok)
 end

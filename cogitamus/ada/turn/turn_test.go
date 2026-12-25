@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/rand"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -20,19 +21,26 @@ import (
 	"github.com/WillBeebe/catena-labs/cogitamus/ada/capture"
 	"github.com/WillBeebe/catena-labs/cogitamus/ada/f1"
 	"github.com/WillBeebe/catena-labs/cogitamus/ada/f2"
+	"github.com/WillBeebe/catena-labs/cogitamus/ada/turn/internal/turnpolicy"
 )
 
 func intPtr(v int) *int { return &v }
 
 func TestPolicyFariSHA256AndEquivalence(t *testing.T) {
+	if turnpolicy.FariEdition != "fari 5" {
+		t.Fatalf("turnpolicy.FariEdition = %q, want %q", turnpolicy.FariEdition, "fari 5")
+	}
+	if turnpolicy.FariCompilerProfile != "ada_turn_policy" {
+		t.Fatalf("turnpolicy.FariCompilerProfile = %q, want %q", turnpolicy.FariCompilerProfile, "ada_turn_policy")
+	}
 	raw, err := os.ReadFile("policy.fari")
 	if err != nil {
 		t.Fatalf("read policy.fari: %v", err)
 	}
 	sum := sha256.Sum256(raw)
 	gotSHA := hex.EncodeToString(sum[:])
-	if gotSHA != PolicySourceSHA256() {
-		t.Fatalf("policy.fari SHA-256 mismatch: file=%s generated=%s (re-run go generate)", gotSHA, PolicySourceSHA256())
+	if gotSHA != PolicySourceSHA256() || turnpolicy.FariSourceDigest != gotSHA {
+		t.Fatalf("policy.fari FariSourceDigest mismatch: file=%s generated=%s wrapper=%s (re-run go generate)", gotSHA, turnpolicy.FariSourceDigest, PolicySourceSHA256())
 	}
 
 	// 1. AdmitPreview equivalence across boolean matrix + boundary counts.
@@ -67,9 +75,10 @@ func TestPolicyFariSHA256AndEquivalence(t *testing.T) {
 	for mask := 0; mask < (1 << 10); mask++ {
 		b := func(bit uint) bool { return (mask & (1 << bit)) != 0 }
 		got := CanPromote(b(0), b(1), b(2), b(3), b(4), b(5), b(6), b(7), b(8), b(9))
+		direct, err := turnpolicy.TryCanPromote(b(0), b(1), b(2), b(3), b(4), b(5), b(6), b(7), b(8), b(9))
 		want := canPromoteRef(b(0), b(1), b(2), b(3), b(4), b(5), b(6), b(7), b(8), b(9))
-		if got != want {
-			t.Fatalf("CanPromote mismatch mask=%010b: got %v want %v", mask, got, want)
+		if err != nil || got != want || direct != want {
+			t.Fatalf("CanPromote mismatch mask=%010b: got=%v direct=%v want=%v err=%v", mask, got, direct, want, err)
 		}
 	}
 
@@ -77,9 +86,10 @@ func TestPolicyFariSHA256AndEquivalence(t *testing.T) {
 	for mask := 0; mask < (1 << 6); mask++ {
 		b := func(bit uint) bool { return (mask & (1 << bit)) != 0 }
 		got := CanCommitAck(b(0), b(1), b(2), b(3), b(4), b(5))
+		direct, err := turnpolicy.TryCanCommitAck(b(0), b(1), b(2), b(3), b(4), b(5))
 		want := canCommitAckRef(b(0), b(1), b(2), b(3), b(4), b(5))
-		if got != want {
-			t.Fatalf("CanCommitAck mismatch mask=%06b: got %v want %v", mask, got, want)
+		if err != nil || got != want || direct != want {
+			t.Fatalf("CanCommitAck mismatch mask=%06b: got=%v direct=%v want=%v err=%v", mask, got, direct, want, err)
 		}
 	}
 
@@ -87,9 +97,10 @@ func TestPolicyFariSHA256AndEquivalence(t *testing.T) {
 	for mask := 0; mask < (1 << 3); mask++ {
 		b := func(bit uint) bool { return (mask & (1 << bit)) != 0 }
 		got := CanAcceptPresented(b(0), b(1), b(2))
+		direct, err := turnpolicy.TryCanAcceptPresented(b(0), b(1), b(2))
 		want := canAcceptPresentedRef(b(0), b(1), b(2))
-		if got != want {
-			t.Fatalf("CanAcceptPresented mismatch mask=%03b: got %v want %v", mask, got, want)
+		if err != nil || got != want || direct != want {
+			t.Fatalf("CanAcceptPresented mismatch mask=%03b: got=%v direct=%v want=%v err=%v", mask, got, direct, want, err)
 		}
 	}
 
@@ -101,6 +112,72 @@ func TestPolicyFariSHA256AndEquivalence(t *testing.T) {
 			if got != want {
 				t.Fatalf("CanRetryAdopted mismatch (%v,%d): got %v want %v", emitted, retries, got, want)
 			}
+			if retries >= 0 {
+				direct, err := turnpolicy.TryCanRetryAdopted(emitted, uint64(retries))
+				if err != nil {
+					t.Fatalf("direct TryCanRetryAdopted(%v,%d) trap: %v", emitted, retries, err)
+				}
+				if retries > maxPolicyCount {
+					if direct.Ok || direct.Err != turnpolicy.RangeError_CountOutOfRange() {
+						t.Fatalf("direct TryCanRetryAdopted(%v,%d)=%+v want Err(CountOutOfRange)", emitted, retries, direct)
+					}
+				} else if !direct.Ok || direct.Val != want {
+					t.Fatalf("direct TryCanRetryAdopted(%v,%d)=%+v want Ok(%v)", emitted, retries, direct, want)
+				}
+			}
+		}
+	}
+
+	// 6. Direct Fari 5 bounds & randomized parity across AdmitPreview/CanPromote/CanCommitAck/CanAcceptPresented/CanRetryAdopted.
+	rng := rand.New(rand.NewSource(70702))
+	for i := 0; i < 2000; i++ {
+		b := func() bool { return rng.Intn(2) == 1 }
+		n := func() int {
+			switch rng.Intn(5) {
+			case 0:
+				return -rng.Intn(10) - 1
+			case 1:
+				return 0
+			case 2:
+				return maxPolicyCount
+			case 3:
+				return maxPolicyCount + 1 + rng.Intn(100)
+			default:
+				return rng.Intn(5)
+			}
+		}
+		specOn, finAck, fenced, exp, wavOK := b(), b(), b(), b(), b()
+		ad, md, att, ma := n(), n(), n(), n()
+		wantAdmit := admitPreviewRef(specOn, ad, md, att, ma, finAck, fenced, exp, wavOK)
+		if got := AdmitPreview(specOn, ad, md, att, ma, finAck, fenced, exp, wavOK); got != wantAdmit {
+			t.Fatalf("rand AdmitPreview iter %d mismatch: got=%v want=%v", i, got, wantAdmit)
+		}
+		if ad >= 0 && md >= 0 && att >= 0 && ma >= 0 {
+			direct, err := turnpolicy.TryAdmitPreview(specOn, uint64(ad), uint64(md), uint64(att), uint64(ma), finAck, fenced, exp, wavOK)
+			if err != nil {
+				t.Fatalf("rand direct TryAdmitPreview iter %d trap: %v", i, err)
+			}
+			if ad > maxPolicyCount || md > maxPolicyCount || att > maxPolicyCount || ma > maxPolicyCount {
+				if direct.Ok || direct.Err != turnpolicy.RangeError_CountOutOfRange() {
+					t.Fatalf("rand direct TryAdmitPreview iter %d=%+v want Err(CountOutOfRange)", i, direct)
+				}
+			} else if !direct.Ok || direct.Val != wantAdmit {
+				t.Fatalf("rand direct TryAdmitPreview iter %d=%+v want Ok(%v)", i, direct, wantAdmit)
+			}
+		}
+		p0, p1, p2, p3, p4, p5, p6, p7, p8, p9 := b(), b(), b(), b(), b(), b(), b(), b(), b(), b()
+		if got, want := CanPromote(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9), canPromoteRef(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9); got != want {
+			t.Fatalf("rand CanPromote iter %d mismatch", i)
+		}
+		if got, want := CanCommitAck(p0, p1, p2, p3, p4, p5), canCommitAckRef(p0, p1, p2, p3, p4, p5); got != want {
+			t.Fatalf("rand CanCommitAck iter %d mismatch", i)
+		}
+		if got, want := CanAcceptPresented(p0, p1, p2), canAcceptPresentedRef(p0, p1, p2); got != want {
+			t.Fatalf("rand CanAcceptPresented iter %d mismatch", i)
+		}
+		retries := n()
+		if got, want := CanRetryAdopted(p0, retries), canRetryAdoptedRef(p0, retries); got != want {
+			t.Fatalf("rand CanRetryAdopted iter %d mismatch", i)
 		}
 	}
 }
@@ -893,7 +970,7 @@ func TestRaceSuiteDoubleCorrectionP5AndEdgeCases(t *testing.T) {
 		cfg.F1Enabled = true
 		cfg.F2Enabled = false
 		cfg.Arm = capture.ArmP300
-		cfg.AllowedModels = []string{DefaultQwenModelID, "qwen3-alt", "local", "elora"}
+		cfg.AllowedModels = []string{DefaultQwenModelID, "qwen3-alt", "local", "private"}
 		cfg.Clock = clk
 		cfg.ASR = asr
 		cfg.LLM = llm
@@ -1452,10 +1529,10 @@ func TestHTTPServerAndRelayRoundTrip(t *testing.T) {
 		t.Fatalf("expected 403 rejecting hosted model preview, got %d body=%s", hostedPrev.Code, hostedPrev.Body.String())
 	}
 
-	// 3. Valid /preview with model="elora" (remapped to "local" by relay) + extra unknown field stripped by relay!
+	// 3. Valid /preview with model="private" (remapped to "local" by relay) + extra unknown field stripped by relay!
 	pRec := doReq(http.MethodPost, "/preview", map[string]any{
 		"version": ProtocolVersion, "session": sid, "id": t1, "revision": 0,
-		"arm": "P300", "model": "elora", "source": "mic", "wav": wavB64,
+		"arm": "P300", "model": "private", "source": "mic", "wav": wavB64,
 		"extra_unlisted_field": "should_be_stripped",
 	}, nil)
 	if pRec.Code != http.StatusAccepted {
@@ -1468,7 +1545,7 @@ func TestHTTPServerAndRelayRoundTrip(t *testing.T) {
 	// Second concurrent preview while active draft occupies slot -> 204 skip!
 	pBusy := doReq(http.MethodPost, "/preview", map[string]any{
 		"version": ProtocolVersion, "session": sid, "id": NewUUID(), "revision": 0,
-		"arm": "P300", "model": "elora", "source": "mic", "wav": wavB64,
+		"arm": "P300", "model": "private", "source": "mic", "wav": wavB64,
 	}, nil)
 	if pBusy.Code != http.StatusNoContent {
 		t.Fatalf("expected 204 when preview slot busy, got %d body=%s", pBusy.Code, pBusy.Body.String())
@@ -1487,7 +1564,7 @@ func TestHTTPServerAndRelayRoundTrip(t *testing.T) {
 	time.Sleep(15 * time.Millisecond)
 	askRec := doReq(http.MethodPost, "/ask", map[string]any{
 		"version": ProtocolVersion, "session": sid, "id": t1, "revision": 0,
-		"arm": "P300", "model": "elora", "source": "mic", "wav": wavB64,
+		"arm": "P300", "model": "private", "source": "mic", "wav": wavB64,
 	}, nil)
 	if askRec.Code != http.StatusOK {
 		t.Fatalf("expected 200 NDJSON for /ask, got %d body=%s", askRec.Code, askRec.Body.String())
@@ -1508,7 +1585,7 @@ func TestHTTPServerAndRelayRoundTrip(t *testing.T) {
 
 	dupAsk := doReq(http.MethodPost, "/ask", map[string]any{
 		"version": ProtocolVersion, "session": sid, "id": t1, "revision": 0,
-		"arm": "P300", "model": "elora", "source": "mic", "wav": wavB64,
+		"arm": "P300", "model": "private", "source": "mic", "wav": wavB64,
 	}, nil)
 	if dupAsk.Code != http.StatusConflict {
 		t.Fatalf("expected 409 Conflict for duplicate /ask, got %d", dupAsk.Code)
@@ -1556,7 +1633,7 @@ func TestHTTPServerAndRelayRoundTrip(t *testing.T) {
 	relay.SetTransportFault(0, context.DeadlineExceeded)
 	toRec := doReq(http.MethodPost, "/ask", map[string]any{
 		"version": ProtocolVersion, "session": sid, "id": NewUUID(), "revision": 0,
-		"arm": "P300", "model": "elora", "source": "mic", "wav": wavB64,
+		"arm": "P300", "model": "private", "source": "mic", "wav": wavB64,
 	}, nil)
 	if toRec.Code != http.StatusGatewayTimeout {
 		t.Fatalf("expected 504 on SSH/relay timeout, got %d", toRec.Code)

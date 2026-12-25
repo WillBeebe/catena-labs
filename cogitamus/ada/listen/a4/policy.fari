@@ -1,17 +1,31 @@
-fari 4
+fari 5
+export application a4policy
+
+profile name "ada_listen_a4_policy" max_loop_steps 128 max_alloc_bytes 4096 max_call_depth 8
+
 # Ada Track A Wave 4 (A4 · Let the user interrupt / Barge-in) pure policy.
 # Acoustic echo cancellation, F2 pre-roll capture, A3 endpoint handoff, D3 stop
 # handles, and replay evaluation stay in Go.
+# Numeric inputs enforce the legacy Fari 4 Range ceilings fail-closed:
+#   Millionths: [0, 1000000], FrameCount: [0, 1000], Count: [0, 1000000000].
 
-type Millionths = Range<0,1000000>
-type FrameCount = Range<0,1000>
-type Count = Range<0,1000000000>
+pure fn in_million_range(v: UInt64) -> Bool
+  v <= 1000000u64
+end
+
+pure fn in_frame_range(v: UInt64) -> Bool
+  v <= 1000u64
+end
+
+pure fn in_count_range(v: UInt64) -> Bool
+  v <= 1000000000u64
+end
 
 # Closed barge-in action choice emitted on each 20 ms capture frame.
-choice BargeInAction
-    NoAction
-    Duck
-    StopPlayback
+export choice BargeInAction
+  NoAction
+  Duck
+  StopPlayback
 end
 
 # Barge-in & echo-rejection state machine:
@@ -31,45 +45,51 @@ end
 # - Candidate speech onset (1..2 frames or moderate 450000..549999 residual SNR)
 #   returns Duck immediately so playback attenuates while pre-roll retains the
 #   first correction word.
-export refrain decide_bargein(
-    full_duplex_consented: Bool,
-    active_mic_indicator: Bool,
-    playback_active: Bool,
-    output_muted: Bool,
-    echo_correlation_ppm: Millionths,
-    residual_snr_ppm: Millionths,
-    speech_confirm_frames: FrameCount,
-    is_short_ack: Bool
-) -> BargeInAction ! {}
-    return match full_duplex_consented | active_mic_indicator | playback_active
-        false | _     | _     -> NoAction
-        true  | false | _     -> NoAction
-        true  | true  | false -> NoAction
-        true  | true  | true  -> match output_muted | echo_correlation_ppm >= 850000 | echo_correlation_ppm >= 650000 | residual_snr_ppm < 650000
-            false | true  | _    | _    -> NoAction
-            false | false | true | true -> NoAction
-            _     | _     | _    | _    -> match residual_snr_ppm < 450000 | speech_confirm_frames == 0 | is_short_ack
-                true  | _     | _     -> NoAction
-                false | true  | _     -> NoAction
-                false | false | true  -> Duck
-                false | false | false -> match speech_confirm_frames >= 3 | residual_snr_ppm >= 550000
-                    true | true -> StopPlayback
-                    _    | _    -> Duck
-                end
-            end
-        end
+export pure fn decide_bargein(
+  full_duplex_consented: Bool,
+  active_mic_indicator: Bool,
+  playback_active: Bool,
+  output_muted: Bool,
+  echo_correlation_ppm: UInt64,
+  residual_snr_ppm: UInt64,
+  speech_confirm_frames: UInt64,
+  is_short_ack: Bool
+) -> BargeInAction
+  if !in_million_range(echo_correlation_ppm) || !in_million_range(residual_snr_ppm) || !in_frame_range(speech_confirm_frames) then
+    return NoAction
+  end
+  if !full_duplex_consented || !active_mic_indicator || !playback_active then
+    return NoAction
+  end
+  if !output_muted then
+    if echo_correlation_ppm >= 850000u64 then
+      return NoAction
     end
+    if echo_correlation_ppm >= 650000u64 && residual_snr_ppm < 650000u64 then
+      return NoAction
+    end
+  end
+  if residual_snr_ppm < 450000u64 || speech_confirm_frames == 0u64 then
+    return NoAction
+  end
+  if is_short_ack then
+    return Duck
+  end
+  if speech_confirm_frames >= 3u64 && residual_snr_ppm >= 550000u64 then
+    return StopPlayback
+  end
+  Duck
 end
 
 # Memory safety guard:
 # An interrupted or unacknowledged playback turn can NEVER commit a memory entry
 # (guarantees zero phantom memory entries on barge-in).
-export refrain can_commit_interrupted_memory(
-    turn_stopped: Bool,
-    playback_acknowledged_final: Bool,
-    user_confirmed_exchange: Bool
-) -> Bool ! {}
-    return not turn_stopped and playback_acknowledged_final and user_confirmed_exchange
+export pure fn can_commit_interrupted_memory(
+  turn_stopped: Bool,
+  playback_acknowledged_final: Bool,
+  user_confirmed_exchange: Bool
+) -> Bool
+  !turn_stopped && playback_acknowledged_final && user_confirmed_exchange
 end
 
 # A4 advancement gate:
@@ -77,14 +97,17 @@ end
 # 250 ms, 0 false stops on the 20 speaker-echo trials, 0 false stops on the
 # muted-output control, 0 phantom memory entries, 100% retained first correction
 # word across all real interruptions, and 0 leaked media tracks on loop end.
-export refrain accept_a4_advancement(
-    real_interrupts_total: Count,
-    real_interrupts_stopped_within_250ms: Count,
-    echo_false_stops: Count,
-    muted_control_false_stops: Count,
-    phantom_memory_entries: Count,
-    first_word_retained_count: Count,
-    leaked_tracks: Count
-) -> Bool ! {}
-    return real_interrupts_total >= 20 and real_interrupts_stopped_within_250ms >= 19 and real_interrupts_stopped_within_250ms <= real_interrupts_total and echo_false_stops == 0 and muted_control_false_stops == 0 and phantom_memory_entries == 0 and first_word_retained_count == real_interrupts_total and leaked_tracks == 0
+export pure fn accept_a4_advancement(
+  real_interrupts_total: UInt64,
+  real_interrupts_stopped_within_250ms: UInt64,
+  echo_false_stops: UInt64,
+  muted_control_false_stops: UInt64,
+  phantom_memory_entries: UInt64,
+  first_word_retained_count: UInt64,
+  leaked_tracks: UInt64
+) -> Bool
+  if !in_count_range(real_interrupts_total) || !in_count_range(real_interrupts_stopped_within_250ms) || !in_count_range(echo_false_stops) || !in_count_range(muted_control_false_stops) || !in_count_range(phantom_memory_entries) || !in_count_range(first_word_retained_count) || !in_count_range(leaked_tracks) then
+    return false
+  end
+  real_interrupts_total >= 20u64 && real_interrupts_stopped_within_250ms >= 19u64 && real_interrupts_stopped_within_250ms <= real_interrupts_total && echo_false_stops == 0u64 && muted_control_false_stops == 0u64 && phantom_memory_entries == 0u64 && first_word_retained_count == real_interrupts_total && leaked_tracks == 0u64
 end

@@ -838,7 +838,7 @@ func buildC4Artifact(runID string, seed int64, codeRev string, res C4Result) rep
 				"Proposed Fari/Nexum wire extension awaits live multi-node sidecar latency screen",
 			},
 			NextEligibleIDs:     []string{"terminal_study"},
-			ReproductionCommand: "GOTMPDIR=/tmp/gotmp go test -race -mod=readonly -count=1 -v ./lab/ada/memory/c4/...",
+			ReproductionCommand: "go test -race -mod=readonly -count=1 -v ./cogitamus/ada/memory/c4/...",
 			RollbackCommand:     "Switch side-channel encoder to c4.NewLiteralFallbackEncoder() and call Reset() to clear per-session dictionaries.",
 		},
 	}
@@ -847,7 +847,7 @@ func buildC4Artifact(runID string, seed int64, codeRev string, res C4Result) rep
 	b.WriteString(replay.RenderReportMarkdown(art))
 
 	b.WriteString("\n## C4 Living Glyphs Comparison (30 Sessions: Repeated Topics, Saturation, Novel Inputs & Cold Decoders)\n\n")
-	fmt.Fprintf(&b, "- **Fari 4 Policy SHA-256:** `%s`\n", res.PolicySHA256)
+	fmt.Fprintf(&b, "- **Fari 5 Policy SHA-256:** `%s`\n", res.PolicySHA256)
 	fmt.Fprintf(&b, "- **Chosen Arm:** `%s` — %s\n", res.ChosenArm, res.ChosenReason)
 	fmt.Fprintf(&b, "- **Deterministic replay verified:** `%t`\n", res.DeterministicVerified)
 	fmt.Fprintf(&b, "- **Literal fallback verified:** `%t`\n\n", res.FallbackVerified)

@@ -23,10 +23,11 @@ import (
 	"sync/atomic"
 	"time"
 
+	adacap "github.com/WillBeebe/ada-conversation/capture"
+	adaturn "github.com/WillBeebe/ada-conversation/turn"
 	"github.com/WillBeebe/catena-labs/cogitamus/ada/capture"
 	"github.com/WillBeebe/catena-labs/cogitamus/ada/f1"
 	"github.com/WillBeebe/catena-labs/cogitamus/ada/f2"
-	"github.com/WillBeebe/catena-labs/cogitamus/ada/turn"
 )
 
 const (
@@ -37,8 +38,8 @@ const (
 	// ProvenanceConsentedExternalWAV marks trials driven by external consented WAV files.
 	ProvenanceConsentedExternalWAV = "consented-external-wav"
 
-	// BackendModeOfflineFake identifies the local in-process Ada 07 HTTP/Relay + FakeElora stack.
-	BackendModeOfflineFake = "offline-fake-elora"
+	// BackendModeOfflineFake identifies the local in-process Ada 07 HTTP/Relay + local fake stack.
+	BackendModeOfflineFake = "offline-fake-local"
 
 	// DefaultVoiceHash identifies the frozen 64-specialist voice configuration hash.
 	DefaultVoiceHash = "voice-64spec-frozen-v1"
@@ -103,27 +104,57 @@ type BoundaryDiagnostic struct {
 
 // PilotOptions configures RunPilotWithOptions.
 type PilotOptions struct {
-	ManifestPath   string
-	Arms           []capture.Arm
-	Seed           int64
-	Paced          bool
-	OutDir         string
-	AudioDir       string
-	CodeRevision   string
-	BootstrapDraws int
+	ManifestPath            string
+	Arms                    []capture.Arm
+	Seed                    int64
+	Paced                   bool
+	OutDir                  string
+	AudioDir                string
+	AnnotationsPath         string
+	CodeRevision            string
+	BootstrapDraws          int
+	Live                    bool
+	BackendURL              string
+	TokenEnv                string
+	BearerToken             string
+	AllowNonLoopback        bool
+	HTTPClient              *http.Client
+	ScheduleFactory         func(trialID string, isSensitivity bool) (*PacedSchedule, error)
+	BrowserHardwareVerified bool
+	PilotReceiptPath        string
+	PilotArtifactDir        string
+	PilotSearchRoots        []string
+	Campaign                string
+	GraphPath               string
+	VerifiedPilot           *VerifiedPilotLock
 }
 
 // ConfirmOptions configures RunConfirmWithOptions.
 type ConfirmOptions struct {
-	ManifestPath   string
-	Control        capture.Arm
-	Candidate      capture.Arm
-	Seed           int64
-	Paced          bool
-	OutDir         string
-	AudioDir       string
-	CodeRevision   string
-	BootstrapDraws int
+	ManifestPath            string
+	Control                 capture.Arm
+	Candidate               capture.Arm
+	Seed                    int64
+	Paced                   bool
+	OutDir                  string
+	AudioDir                string
+	AnnotationsPath         string
+	CodeRevision            string
+	BootstrapDraws          int
+	Live                    bool
+	BackendURL              string
+	TokenEnv                string
+	BearerToken             string
+	AllowNonLoopback        bool
+	HTTPClient              *http.Client
+	ScheduleFactory         func(trialID string, isSensitivity bool) (*PacedSchedule, error)
+	BrowserHardwareVerified bool
+	PilotReceiptPath        string
+	PilotArtifactDir        string
+	PilotSearchRoots        []string
+	Campaign                string
+	GraphPath               string
+	VerifiedPilot           *VerifiedPilotLock
 }
 
 // positiveRealClock implements turn.Clock using RealtimeClock so server
@@ -166,6 +197,7 @@ type caseWaveform struct {
 	ClauseEndMS          []int
 	AnnotatedSpeechEndMS int
 	Provenance           string
+	ExpectedFactOverride string
 }
 
 func splitUtteranceClauses(utterance string) []string {
@@ -198,7 +230,7 @@ func buildCaseWaveform(c capture.ManifestCase, sampleRate int, audioDir string) 
 	if strings.TrimSpace(audioDir) != "" {
 		wavPath := filepath.Join(audioDir, c.ID+".wav")
 		if raw, err := os.ReadFile(wavPath); err == nil {
-			pcm, sr, decErr := capture.DecodeAndValidateWAVPCM16(raw, capture.DefaultMaxWAVBytes)
+			pcm, sr, decErr := adacap.DecodeAndValidateWAVPCM16(raw, adacap.DefaultMaxWAVBytes)
 			if decErr != nil {
 				return caseWaveform{}, fmt.Errorf("external wav for %s: %w", c.ID, decErr)
 			}
@@ -206,8 +238,8 @@ func buildCaseWaveform(c capture.ManifestCase, sampleRate int, audioDir string) 
 			for i, s := range pcm {
 				samples[i] = float32(s) / 32768.0
 			}
-			// Estimate speech end by finding last voiced 20 ms frame.
-			frameSamples := (capture.FrameMS * sr) / 1000
+			// Estimate speech end by finding last voiced 20 ms frame (offline non-live only).
+			frameSamples := (adacap.FrameMS * sr) / 1000
 			lastVoicedEndMS := len(samples) * 1000 / sr
 			for f := (len(samples) / frameSamples) - 1; f >= 0; f-- {
 				frame := samples[f*frameSamples : (f+1)*frameSamples]
@@ -215,13 +247,13 @@ func buildCaseWaveform(c capture.ManifestCase, sampleRate int, audioDir string) 
 				for _, v := range frame {
 					sum += float64(v) * float64(v)
 				}
-				if sum/float64(len(frame)) >= float64(capture.DefaultVoiceThreshold)*float64(capture.DefaultVoiceThreshold) {
-					lastVoicedEndMS = (f + 1) * capture.FrameMS
+				if sum/float64(len(frame)) >= float64(adacap.DefaultVoiceThreshold)*float64(adacap.DefaultVoiceThreshold) {
+					lastVoicedEndMS = (f + 1) * adacap.FrameMS
 					break
 				}
 			}
 			// Ensure sufficient trailing silence for automatic endpointing.
-			trailingFrames := (len(samples)/frameSamples)*capture.FrameMS - lastVoicedEndMS
+			trailingFrames := (len(samples)/frameSamples)*adacap.FrameMS - lastVoicedEndMS
 			if trailingFrames < 640 {
 				padSamples := ((640 - trailingFrames) * sr) / 1000
 				samples = append(samples, make([]float32, padSamples)...)
@@ -286,7 +318,7 @@ func buildCaseWaveform(c capture.ManifestCase, sampleRate int, audioDir string) 
 		amp = 0.08
 	}
 
-	body := capture.SynthesizeUtterance(sampleRate, segments, pauses, amp)
+	body := adacap.SynthesizeUtterance(sampleRate, segments, pauses, amp)
 	samples := make([]float32, leadSamples+len(body))
 	copy(samples[leadSamples:], body)
 
@@ -339,50 +371,50 @@ func detectCodeRevision() string {
 }
 
 // harnessServer bundles an isolated Ada 07 Engine + HTTP Server + RelayHandler
-// over a loopback httptest.Server for end-to-end concurrent trial execution.
+// from ada-conversation over a loopback httptest.Server for end-to-end concurrent trial execution.
 type harnessServer struct {
-	engine  *turn.Engine
-	relay   *turn.RelayHandler
+	engine  *adaturn.Engine
+	relay   *adaturn.RelayHandler
 	httpSrv *httptest.Server
 	client  *http.Client
-	vclock  *turn.VirtualClock
+	vclock  *adaturn.VirtualClock
 	rclock  *positiveRealClock
-	whisper *turn.FakeWhisper
-	qwen    *turn.FakeQwen
+	whisper *adaturn.FakeWhisper
+	qwen    *adaturn.FakeQwen
 	paced   bool
 }
 
 func newHarnessServer(arm capture.Arm, specEnabled bool, paced bool) *harnessServer {
 	var (
-		clock  turn.Clock
-		vclock *turn.VirtualClock
+		clock  adaturn.Clock
+		vclock *adaturn.VirtualClock
 		rclock *positiveRealClock
 	)
 	if paced {
 		rclock = newPositiveRealClock()
 		clock = rclock
 	} else {
-		vclock = turn.NewManualVirtualClock(defaultVirtualStartNS)
+		vclock = adaturn.NewManualVirtualClock(defaultVirtualStartNS)
 		clock = vclock
 	}
 
-	whisper := turn.NewFakeWhisper(clock)
-	qwen := turn.NewFakeQwen(clock)
+	whisper := adaturn.NewFakeWhisper(clock)
+	qwen := adaturn.NewFakeQwen(clock)
 
-	cfg := turn.DefaultEngineConfig()
+	cfg := adaturn.DefaultEngineConfig()
 	cfg.F1Enabled = true
 	cfg.F2Enabled = true
 	cfg.SpeculationEnabled = specEnabled && arm != capture.ArmS0
-	cfg.Arm = arm
+	cfg.Arm = adacap.Arm(arm)
 	cfg.Clock = clock
 	cfg.ASR = whisper
 	cfg.LLM = qwen
 
-	eng := turn.NewEngine(cfg)
-	srv := turn.NewServer(eng)
-	relayCfg := turn.DefaultRelayConfig()
+	eng := adaturn.NewEngine(cfg)
+	srv := adaturn.NewServer(eng)
+	relayCfg := adaturn.DefaultRelayConfig()
 	relayCfg.Timeout = 15 * time.Second
-	relay := turn.NewRelayHandler(srv, relayCfg)
+	relay := adaturn.NewRelayHandler(srv, relayCfg)
 	httpSrv := httptest.NewServer(relay)
 
 	return &harnessServer{
@@ -463,8 +495,8 @@ func (hs *harnessServer) postJSON(ctx context.Context, path string, payload any)
 func (hs *harnessServer) postAskStream(
 	ctx context.Context,
 	payload map[string]any,
-	sink *turn.RendererSink,
-	onClientEvent func(ev turn.StreamEvent, clientNS int64),
+	sink *adaturn.RendererSink,
+	onClientEvent func(ev adaturn.StreamEvent, clientNS int64),
 ) (int, error) {
 	body, err := json.Marshal(payload)
 	if err != nil {
@@ -491,7 +523,7 @@ func (hs *harnessServer) postAskStream(
 		if len(line) == 0 {
 			continue
 		}
-		var ev turn.StreamEvent
+		var ev adaturn.StreamEvent
 		if err := json.Unmarshal(line, &ev); err != nil {
 			return resp.StatusCode, fmt.Errorf("decode ndjson event: %w", err)
 		}
@@ -537,18 +569,20 @@ type trialExecResult struct {
 }
 
 type trialRunParams struct {
-	RunID         string
-	ExperimentID  string
-	TrialID       string
-	Case          capture.ManifestCase
-	Waveform      caseWaveform
-	Arm           capture.Arm
-	Order         int
-	PairOrder     string
-	Category      string
-	CodeRevision  string
-	Paced         bool
-	SeedInitialHx bool
+	RunID           string
+	ExperimentID    string
+	TrialID         string
+	Case            capture.ManifestCase
+	Waveform        caseWaveform
+	Arm             capture.Arm
+	Order           int
+	PairOrder       string
+	Category        string
+	CodeRevision    string
+	Paced           bool
+	SeedInitialHx   bool
+	IsSensitivity   bool
+	ScheduleFactory func(trialID string, isSensitivity bool) (*PacedSchedule, error)
 }
 
 // executeSingleTrial runs one complete isolated turn through capture.Detector,
@@ -577,10 +611,10 @@ func executeSingleTrial(params trialRunParams) (trialExecResult, error) {
 	}
 
 	turnID := "turn-" + params.TrialID
-	det, err := capture.NewDetector(capture.Config{
+	det, err := adacap.NewDetector(adacap.Config{
 		SampleRate:        params.Waveform.SampleRate,
-		Arm:               params.Arm,
-		Mode:              capture.CaptureModeWorklet,
+		Arm:               adacap.Arm(params.Arm),
+		Mode:              adacap.CaptureModeWorklet,
 		Enabled:           params.Arm != capture.ArmS0,
 		Consented:         true,
 		SourceMic:         true,
@@ -593,10 +627,18 @@ func executeSingleTrial(params trialRunParams) (trialExecResult, error) {
 	}
 
 	var sched *PacedSchedule
-	if params.Paced {
-		sched = NewRealtimePacedSchedule(FrameInterval)
-	} else {
-		sched = NewVirtualPacedSchedule(FrameInterval, hs.vclock.NowNS())
+	if params.ScheduleFactory != nil {
+		sched, err = params.ScheduleFactory(params.TrialID, params.IsSensitivity)
+		if err != nil {
+			return trialExecResult{}, err
+		}
+	}
+	if sched == nil {
+		if params.Paced {
+			sched = NewRealtimePacedSchedule(FrameInterval)
+		} else {
+			sched = NewVirtualPacedSchedule(FrameInterval, hs.vclock.NowNS())
+		}
 	}
 
 	t0NS := sched.Start()
@@ -618,7 +660,7 @@ func executeSingleTrial(params trialRunParams) (trialExecResult, error) {
 	defer cancel()
 
 	var (
-		finalEv        *capture.Event
+		finalEv        *adacap.Event
 		previewCount   int
 		revokeCount    int
 		preFinalOutput atomic.Bool
@@ -629,7 +671,7 @@ func executeSingleTrial(params trialRunParams) (trialExecResult, error) {
 	// definitely enter SleepNS before the virtual clock advances past their trigger.
 	asrStartedCh := make(chan struct{}, 8)
 	if !params.Paced {
-		hs.whisper.SetHooks(func(req turn.ASRRequest) {
+		hs.whisper.SetHooks(func(req adaturn.ASRRequest) {
 			if req.IsDraft {
 				select {
 				case asrStartedCh <- struct{}{}:
@@ -664,7 +706,7 @@ func executeSingleTrial(params trialRunParams) (trialExecResult, error) {
 		for i := range evs {
 			ev := evs[i]
 			switch ev.Kind {
-			case capture.EventPreview:
+			case adacap.EventPreview:
 				previewCount++
 				if clientClock.SpeculativeTriggerNS == nil {
 					clientClock.SpeculativeTriggerNS = Int64Ptr(frameNS)
@@ -675,12 +717,12 @@ func executeSingleTrial(params trialRunParams) (trialExecResult, error) {
 				hint := params.Waveform.spokenPrefixAt(ev.TimeMS)
 				sentNS := frameNS
 				payload := map[string]any{
-					"version":    turn.ProtocolVersion,
+					"version":    adaturn.ProtocolVersion,
 					"session":    sessionID,
 					"id":         turnID,
 					"revision":   ev.Revision,
 					"arm":        string(params.Arm),
-					"model":      "elora",
+					"model":      "local",
 					"source":     "mic",
 					"wav":        wavB64,
 					"sent_at_ns": sentNS,
@@ -710,7 +752,7 @@ func executeSingleTrial(params trialRunParams) (trialExecResult, error) {
 					}
 				}
 
-			case capture.EventRevoke:
+			case adacap.EventRevoke:
 				revokeCount++
 				if clientClock.ResumeNS == nil {
 					clientClock.ResumeNS = Int64Ptr(frameNS)
@@ -721,7 +763,7 @@ func executeSingleTrial(params trialRunParams) (trialExecResult, error) {
 				eventSeq = append(eventSeq, fmt.Sprintf("revoke_rev%d", ev.Revision))
 
 				payload := map[string]any{
-					"version":  turn.ProtocolVersion,
+					"version":  adaturn.ProtocolVersion,
 					"session":  sessionID,
 					"id":       turnID,
 					"revision": ev.Revision,
@@ -739,7 +781,7 @@ func executeSingleTrial(params trialRunParams) (trialExecResult, error) {
 					}
 				}
 
-			case capture.EventFinal:
+			case adacap.EventFinal:
 				cp := ev
 				finalEv = &cp
 				clientClock.DetectorEndpointNS = Int64Ptr(frameNS)
@@ -777,15 +819,15 @@ func executeSingleTrial(params trialRunParams) (trialExecResult, error) {
 		r := *finalEv.EligibleRevision
 		expectedRev = &r
 	}
-	sink := turn.NewRendererSink(sessionID, turnID, expectedRev)
+	sink := adaturn.NewRendererSink(sessionID, turnID, expectedRev)
 
 	askPayload := map[string]any{
-		"version":  turn.ProtocolVersion,
+		"version":  adaturn.ProtocolVersion,
 		"session":  sessionID,
 		"id":       turnID,
 		"revision": finalEv.EligibleRevision,
 		"arm":      string(params.Arm),
-		"model":    "elora",
+		"model":    "local",
 		"source":   "mic",
 		"wav":      base64.StdEncoding.EncodeToString(finalEv.WAV),
 		"hint":     params.Waveform.spokenPrefixAt(finalEv.TimeMS),
@@ -804,23 +846,23 @@ func executeSingleTrial(params trialRunParams) (trialExecResult, error) {
 	askDone := make(chan struct{})
 	go func() {
 		defer close(askDone)
-		askHTTPStatus, streamErr = hs.postAskStream(ctx, askPayload, sink, func(ev turn.StreamEvent, clientNS int64) {
+		askHTTPStatus, streamErr = hs.postAskStream(ctx, askPayload, sink, func(ev adaturn.StreamEvent, clientNS int64) {
 			clientMu.Lock()
 			defer clientMu.Unlock()
 			switch ev.Type {
-			case turn.EventHeard:
+			case adaturn.EventHeard:
 				if firstHeardNS == nil {
 					firstHeardNS = Int64Ptr(clientNS)
 				}
-			case turn.EventDelta:
+			case adaturn.EventDelta:
 				if firstTextNS == nil {
 					firstTextNS = Int64Ptr(clientNS)
 				}
-			case turn.EventPhrase:
+			case adaturn.EventPhrase:
 				if firstClauseNS == nil {
 					firstClauseNS = Int64Ptr(clientNS)
 				}
-			case turn.EventEnd:
+			case adaturn.EventEnd:
 				streamEndNS = Int64Ptr(clientNS)
 			}
 		})
@@ -912,14 +954,14 @@ askFinished:
 		eventSeq = append(eventSeq, "end")
 
 		ackStatus, ackBody, ackErr := hs.postJSON(ctx, "/ack", map[string]any{
-			"version":     turn.ProtocolVersion,
+			"version":     adaturn.ProtocolVersion,
 			"session":     sessionID,
 			"id":          turnID,
 			"epoch":       epoch,
 			"playback_ok": true,
 		})
 		if ackErr == nil && ackStatus == http.StatusOK {
-			var ackResp turn.AckResponse
+			var ackResp adaturn.AckResponse
 			if json.Unmarshal(ackBody, &ackResp) == nil && ackResp.Committed {
 				ackCommitted = true
 				ackNS := hs.NowNS()
@@ -1082,7 +1124,7 @@ askFinished:
 		BackendMode:         BackendModeOfflineFake,
 		ClockMode:           clockMode,
 		CodeRevision:        params.CodeRevision,
-		ModelID:             turn.DefaultQwenModelID,
+		ModelID:             adaturn.DefaultQwenModelID,
 		VoiceHash:           DefaultVoiceHash,
 		ClientClockNS:       clientClock,
 		ServerClockNS:       serverClock,
@@ -1137,18 +1179,18 @@ func seedInitialExchange(hs *harnessServer, sessionID string, epoch uint64) erro
 	defer cancel()
 
 	turnID := "seed-turn-0"
-	wav := turn.MakeSyntheticWAV("What is your name?", 240)
-	sink := turn.NewRendererSink(sessionID, turnID, nil)
+	wav := adaturn.MakeSyntheticWAV("What is your name?", 240)
+	sink := adaturn.NewRendererSink(sessionID, turnID, nil)
 
 	askDone := make(chan error, 1)
 	go func() {
 		_, err := hs.postAskStream(ctx, map[string]any{
-			"version":  turn.ProtocolVersion,
+			"version":  adaturn.ProtocolVersion,
 			"session":  sessionID,
 			"id":       turnID,
 			"revision": nil,
 			"arm":      string(capture.ArmS0),
-			"model":    "elora",
+			"model":    "local",
 			"source":   "mic",
 			"wav":      base64.StdEncoding.EncodeToString(wav),
 			"hint":     "What is your name?",
@@ -1179,7 +1221,7 @@ func seedInitialExchange(hs *harnessServer, sessionID string, epoch uint64) erro
 
 ackSeed:
 	status, _, err := hs.postJSON(ctx, "/ack", map[string]any{
-		"version":     turn.ProtocolVersion,
+		"version":     adaturn.ProtocolVersion,
 		"session":     sessionID,
 		"id":          turnID,
 		"epoch":       epoch,
@@ -1280,7 +1322,7 @@ func RunOffline(manifestPath string, seed int64) (OfflineResult, error) {
 		RunID:         fmt.Sprintf("offline-seed-%d", seed),
 		ManifestName:  filepath.Base(manifestPath),
 		CodeRevision:  codeRev,
-		ModelID:       turn.DefaultQwenModelID,
+		ModelID:       adaturn.DefaultQwenModelID,
 		VoiceHash:     DefaultVoiceHash,
 		Seed:          seed,
 	}
@@ -1323,11 +1365,11 @@ func RunOffline(manifestPath string, seed int64) (OfflineResult, error) {
 	// 2. Deterministic 14-pause sweep across all 5 arms, Worklet & ScriptProcessor, 44.1 & 48 kHz.
 	sampleRates := []int{44100, 48000}
 	modes := []struct {
-		mode       capture.CaptureMode
+		mode       adacap.CaptureMode
 		chunkSizes []int // 0 means 20 ms aligned
 	}{
-		{capture.CaptureModeWorklet, []int{0}},
-		{capture.CaptureModeScriptProcessor, []int{512, 4096}},
+		{adacap.CaptureModeWorklet, []int{0}},
+		{adacap.CaptureModeScriptProcessor, []int{512, 4096}},
 	}
 
 	sweepOK := true
@@ -1347,10 +1389,10 @@ func RunOffline(manifestPath string, seed int64) (OfflineResult, error) {
 				segments = [][2]int{{240, 440}, {240, 660}}
 				pauses = []int{pauseMS, 640}
 			}
-			wave := capture.SynthesizeUtterance(sr, segments, pauses, 0.25)
+			wave := adacap.SynthesizeUtterance(sr, segments, pauses, 0.25)
 
 			// Compute reference S0 aligned final WAV for cross-arm and cross-chunk byte parity.
-			refFinalWAV, refErr := runDetectorFinalWAV(wave, sr, capture.ArmS0, capture.CaptureModeWorklet, 0, false)
+			refFinalWAV, refErr := runDetectorFinalWAV(wave, sr, adacap.ArmS0, adacap.CaptureModeWorklet, 0, false)
 			if refErr != nil {
 				sweepOK = false
 				sweepDetail = fmt.Sprintf("sr=%d pause=%d ref S0 error: %v", sr, pauseMS, refErr)
@@ -1359,9 +1401,9 @@ func RunOffline(manifestPath string, seed int64) (OfflineResult, error) {
 
 			for _, m := range modes {
 				for _, chunkSz := range m.chunkSizes {
-					for _, arm := range capture.AllArms {
+					for _, arm := range adacap.AllArms {
 						sweepCount++
-						evs, dErr := runDetectorEvents(wave, sr, arm, m.mode, chunkSz, arm != capture.ArmS0)
+						evs, dErr := runDetectorEvents(wave, sr, arm, m.mode, chunkSz, arm != adacap.ArmS0)
 						if dErr != nil {
 							sweepOK = false
 							sweepDetail = fmt.Sprintf("sr=%d pause=%d mode=%s chunk=%d arm=%s err=%v", sr, pauseMS, m.mode, chunkSz, arm, dErr)
@@ -1369,16 +1411,16 @@ func RunOffline(manifestPath string, seed int64) (OfflineResult, error) {
 						}
 
 						finals := 0
-						var lastPreview *capture.Event
-						var finalEv *capture.Event
+						var lastPreview *adacap.Event
+						var finalEv *adacap.Event
 						revokes := 0
 						for idx := range evs {
 							switch evs[idx].Kind {
-							case capture.EventPreview:
+							case adacap.EventPreview:
 								lastPreview = &evs[idx]
-							case capture.EventRevoke:
+							case adacap.EventRevoke:
 								revokes++
-							case capture.EventFinal:
+							case adacap.EventFinal:
 								finals++
 								finalEv = &evs[idx]
 							}
@@ -1389,20 +1431,20 @@ func RunOffline(manifestPath string, seed int64) (OfflineResult, error) {
 							break
 						}
 						// Final WAV MUST be byte-identical to S0 across all arms & chunkings!
-						if !capture.EqualPCM16WAV(refFinalWAV, finalEv.WAV) {
+						if !adacap.EqualPCM16WAV(refFinalWAV, finalEv.WAV) {
 							byteParityOK = false
 							sweepOK = false
 							sweepDetail = fmt.Sprintf("final WAV mismatch vs S0: sr=%d pause=%d mode=%s chunk=%d arm=%s", sr, pauseMS, m.mode, chunkSz, arm)
 							break
 						}
 						// On uninterrupted turns (pause == 0), preview WAV MUST equal final WAV byte-for-byte!
-						if pauseMS == 0 && arm != capture.ArmS0 {
+						if pauseMS == 0 && arm != adacap.ArmS0 {
 							if lastPreview == nil {
 								sweepOK = false
 								sweepDetail = fmt.Sprintf("uninterrupted arm=%s sr=%d did not emit preview", arm, sr)
 								break
 							}
-							if !capture.EqualPCM16WAV(lastPreview.WAV, finalEv.WAV) {
+							if !adacap.EqualPCM16WAV(lastPreview.WAV, finalEv.WAV) {
 								byteParityOK = false
 								sweepOK = false
 								sweepDetail = fmt.Sprintf("preview/final WAV mismatch on uninterrupted turn: sr=%d arm=%s", sr, arm)
@@ -1410,7 +1452,7 @@ func RunOffline(manifestPath string, seed int64) (OfflineResult, error) {
 							}
 						}
 						// On resumed pauses between trigger and endpoint (e.g. 420 ms), revoke MUST fire.
-						trig := capture.ArmTriggerMS(arm)
+						trig := adacap.ArmTriggerMS(arm)
 						if trig > 0 && pauseMS >= trig && pauseMS < 560 && revokes == 0 {
 							sweepOK = false
 							sweepDetail = fmt.Sprintf("expected revoke on sr=%d pause=%d arm=%s", sr, pauseMS, arm)
@@ -1478,8 +1520,8 @@ func RunOffline(manifestPath string, seed int64) (OfflineResult, error) {
 	return res, nil
 }
 
-func runDetectorEvents(samples []float32, sr int, arm capture.Arm, mode capture.CaptureMode, chunkSamples int, enabled bool) ([]capture.Event, error) {
-	det, err := capture.NewDetector(capture.Config{
+func runDetectorEvents(samples []float32, sr int, arm adacap.Arm, mode adacap.CaptureMode, chunkSamples int, enabled bool) ([]adacap.Event, error) {
+	det, err := adacap.NewDetector(adacap.Config{
 		SampleRate:        sr,
 		Arm:               arm,
 		Mode:              mode,
@@ -1497,7 +1539,7 @@ func runDetectorEvents(samples []float32, sr int, arm capture.Arm, mode capture.
 	if step <= 0 {
 		step = det.FrameSamples()
 	}
-	var all []capture.Event
+	var all []adacap.Event
 	for off := 0; off < len(samples); off += step {
 		end := off + step
 		if end > len(samples) {
@@ -1512,13 +1554,13 @@ func runDetectorEvents(samples []float32, sr int, arm capture.Arm, mode capture.
 	return all, nil
 }
 
-func runDetectorFinalWAV(samples []float32, sr int, arm capture.Arm, mode capture.CaptureMode, chunkSamples int, enabled bool) ([]byte, error) {
+func runDetectorFinalWAV(samples []float32, sr int, arm adacap.Arm, mode adacap.CaptureMode, chunkSamples int, enabled bool) ([]byte, error) {
 	evs, err := runDetectorEvents(samples, sr, arm, mode, chunkSamples, enabled)
 	if err != nil {
 		return nil, err
 	}
 	for _, ev := range evs {
-		if ev.Kind == capture.EventFinal {
+		if ev.Kind == adacap.EventFinal {
 			return ev.WAV, nil
 		}
 	}
@@ -1551,7 +1593,7 @@ func verifyS0CandidateParity(c capture.ManifestCase, codeRev string) (bool, stri
 	sessionID, epoch, _ := hs.engine.NewSession("parity-user")
 	hs.engine.SetF2Readiness(sessionID, true, nil)
 
-	finalWAV, err := runDetectorFinalWAV(wf.Samples, wf.SampleRate, capture.ArmP300, capture.CaptureModeWorklet, 0, false)
+	finalWAV, err := runDetectorFinalWAV(wf.Samples, wf.SampleRate, adacap.ArmP300, adacap.CaptureModeWorklet, 0, false)
 	if err != nil {
 		return false, err.Error()
 	}
@@ -1560,12 +1602,12 @@ func verifyS0CandidateParity(c capture.ManifestCase, codeRev string) (bool, stri
 
 	// Verify /preview is skipped (204) when speculation is disabled on candidate path.
 	prevStatus, _, err := hs.postJSON(ctx, "/preview", map[string]any{
-		"version":  turn.ProtocolVersion,
+		"version":  adaturn.ProtocolVersion,
 		"session":  sessionID,
 		"id":       "parity-cand",
 		"revision": 0,
 		"arm":      string(capture.ArmP300),
-		"model":    "elora",
+		"model":    "local",
 		"source":   "mic",
 		"wav":      base64.StdEncoding.EncodeToString(finalWAV),
 		"hint":     c.Utterance,
@@ -1574,16 +1616,16 @@ func verifyS0CandidateParity(c capture.ManifestCase, codeRev string) (bool, stri
 		return false, fmt.Sprintf("expected 204 skip on disabled candidate preview, got status=%d err=%v", prevStatus, err)
 	}
 
-	sink := turn.NewRendererSink(sessionID, "parity-cand", nil)
+	sink := adaturn.NewRendererSink(sessionID, "parity-cand", nil)
 	done := make(chan error, 1)
 	go func() {
 		_, aErr := hs.postAskStream(ctx, map[string]any{
-			"version":  turn.ProtocolVersion,
+			"version":  adaturn.ProtocolVersion,
 			"session":  sessionID,
 			"id":       "parity-cand",
 			"revision": nil,
 			"arm":      string(capture.ArmP300),
-			"model":    "elora",
+			"model":    "local",
 			"source":   "mic",
 			"wav":      base64.StdEncoding.EncodeToString(finalWAV),
 			"hint":     c.Utterance,
@@ -1606,7 +1648,7 @@ func verifyS0CandidateParity(c capture.ManifestCase, codeRev string) (bool, stri
 	}
 doneAsk:
 	_, _, _ = hs.postJSON(ctx, "/ack", map[string]any{
-		"version":     turn.ProtocolVersion,
+		"version":     adaturn.ProtocolVersion,
 		"session":     sessionID,
 		"id":          "parity-cand",
 		"epoch":       epoch,
@@ -1632,10 +1674,10 @@ func verifyCelloPianoProof(p3 capture.ManifestCase, codeRev string) (bool, strin
 		sessionID, epoch, _ := hs.engine.NewSession("proof-user")
 		hs.engine.SetF2Readiness(sessionID, true, nil)
 
-		det, err := capture.NewDetector(capture.Config{
+		det, err := adacap.NewDetector(adacap.Config{
 			SampleRate:        wf.SampleRate,
-			Arm:               arm,
-			Mode:              capture.CaptureModeWorklet,
+			Arm:               adacap.Arm(arm),
+			Mode:              adacap.CaptureModeWorklet,
 			Enabled:           arm != capture.ArmS0,
 			Consented:         true,
 			SourceMic:         true,
@@ -1653,7 +1695,7 @@ func verifyCelloPianoProof(p3 capture.ManifestCase, codeRev string) (bool, strin
 		t0 := hs.vclock.NowNS()
 		frameSamples := det.FrameSamples()
 		totalFrames := len(wf.Samples) / frameSamples
-		var finalEv *capture.Event
+		var finalEv *adacap.Event
 		revoked := false
 		for f := 0; f < totalFrames; f++ {
 			hs.advanceVirtualTo(t0 + int64(f+1)*FrameInterval.Nanoseconds())
@@ -1666,14 +1708,14 @@ func verifyCelloPianoProof(p3 capture.ManifestCase, codeRev string) (bool, strin
 			for i := range evs {
 				ev := evs[i]
 				switch ev.Kind {
-				case capture.EventPreview:
+				case adacap.EventPreview:
 					status, body, _ := hs.postJSON(ctx, "/preview", map[string]any{
-						"version":  turn.ProtocolVersion,
+						"version":  adaturn.ProtocolVersion,
 						"session":  sessionID,
 						"id":       turn1ID,
 						"revision": ev.Revision,
 						"arm":      string(arm),
-						"model":    "elora",
+						"model":    "local",
 						"source":   "mic",
 						"wav":      base64.StdEncoding.EncodeToString(ev.WAV),
 						"hint":     wf.spokenPrefixAt(ev.TimeMS),
@@ -1684,15 +1726,15 @@ func verifyCelloPianoProof(p3 capture.ManifestCase, codeRev string) (bool, strin
 						return false, fmt.Sprintf("arm=%s pre-final body returned on /preview", arm), false
 					}
 					_ = hs.vclock.WaitForWaiters(1, 50*time.Millisecond)
-				case capture.EventRevoke:
+				case adacap.EventRevoke:
 					revoked = true
 					_, _, _ = hs.postJSON(ctx, "/revoke", map[string]any{
-						"version":  turn.ProtocolVersion,
+						"version":  adaturn.ProtocolVersion,
 						"session":  sessionID,
 						"id":       turn1ID,
 						"revision": ev.Revision,
 					})
-				case capture.EventFinal:
+				case adacap.EventFinal:
 					cp := ev
 					finalEv = &cp
 				}
@@ -1712,16 +1754,16 @@ func verifyCelloPianoProof(p3 capture.ManifestCase, codeRev string) (bool, strin
 			return false, fmt.Sprintf("arm=%s did not revoke cello preview at 420ms", arm), false
 		}
 
-		sink1 := turn.NewRendererSink(sessionID, turn1ID, finalEv.EligibleRevision)
+		sink1 := adaturn.NewRendererSink(sessionID, turn1ID, finalEv.EligibleRevision)
 		done1 := make(chan error, 1)
 		go func() {
 			_, aErr := hs.postAskStream(ctx, map[string]any{
-				"version":  turn.ProtocolVersion,
+				"version":  adaturn.ProtocolVersion,
 				"session":  sessionID,
 				"id":       turn1ID,
 				"revision": finalEv.EligibleRevision,
 				"arm":      string(arm),
-				"model":    "elora",
+				"model":    "local",
 				"source":   "mic",
 				"wav":      base64.StdEncoding.EncodeToString(finalEv.WAV),
 				"hint":     wf.spokenPrefixAt(finalEv.TimeMS),
@@ -1757,7 +1799,7 @@ func verifyCelloPianoProof(p3 capture.ManifestCase, codeRev string) (bool, strin
 			return false, fmt.Sprintf("arm=%s turn1 sink violations=%d", arm, len(sink1.Violations())), false
 		}
 		_, _, _ = hs.postJSON(ctx, "/ack", map[string]any{
-			"version":     turn.ProtocolVersion,
+			"version":     adaturn.ProtocolVersion,
 			"session":     sessionID,
 			"id":          turn1ID,
 			"epoch":       epoch,
@@ -1771,17 +1813,17 @@ func verifyCelloPianoProof(p3 capture.ManifestCase, codeRev string) (bool, strin
 
 		// Follow-up turn verifying memory recalls piano and NEVER cello.
 		turn2ID := "proof-followup-" + string(arm)
-		followWAV := turn.MakeSyntheticWAV("What instrument did we pick?", 240)
-		sink2 := turn.NewRendererSink(sessionID, turn2ID, nil)
+		followWAV := adaturn.MakeSyntheticWAV("What instrument did we pick?", 240)
+		sink2 := adaturn.NewRendererSink(sessionID, turn2ID, nil)
 		done2 := make(chan error, 1)
 		go func() {
 			_, aErr := hs.postAskStream(ctx, map[string]any{
-				"version":  turn.ProtocolVersion,
+				"version":  adaturn.ProtocolVersion,
 				"session":  sessionID,
 				"id":       turn2ID,
 				"revision": nil,
 				"arm":      string(arm),
-				"model":    "elora",
+				"model":    "local",
 				"source":   "mic",
 				"wav":      base64.StdEncoding.EncodeToString(followWAV),
 				"hint":     "What instrument did we pick?",
@@ -1938,10 +1980,10 @@ func ConvertOfflineToArtifact(res OfflineResult) ExperimentArtifact {
 			PendingChecks: []string{
 				"5x5 pilot on consented human recordings pending",
 				"60-turn AB/BA confirmation on 30 held-out human utterances pending",
-				"10-turn live Safari hardware check pending",
+				"10-turn live browser hardware check pending",
 			},
 			NextEligibleIDs:     []string{"07-pilot"},
-			ReproductionCommand: fmt.Sprintf("go run -mod=readonly ./lab/ada/cmd/trial offline --manifest lab/ada/testdata/manifest.json --seed %d", res.Seed),
+			ReproductionCommand: fmt.Sprintf("go run -mod=readonly ./cogitamus/ada/cmd/trial offline --manifest cogitamus/ada/testdata/manifest.json --seed %d", res.Seed),
 			RollbackCommand:     "Set SpeculationEnabled=false (fall back to S0); all F1/F2 fixes remain intact.",
 		},
 	}
@@ -2014,30 +2056,55 @@ func RunPilotWithOptions(opts PilotOptions) (ExperimentArtifact, CandidateSelect
 	}
 	runID := fmt.Sprintf("pilot-seed-%d", opts.Seed)
 
+	// Strict live replay pre-flight (NEVER falls back to synthetic waveforms in live mode).
+	liveClient, liveWaveforms, liveProv, err := prepareLiveReplay(
+		opts.Live, opts.Paced, opts.BackendURL, opts.TokenEnv, opts.BearerToken,
+		opts.AllowNonLoopback, opts.HTTPClient, opts.AudioDir, opts.AnnotationsPath,
+		pilotCases, arms,
+	)
+	if err != nil {
+		return ExperimentArtifact{}, CandidateSelection{}, err
+	}
+
 	// Build waveforms for each pilot clip once so every arm gets identical input audio.
 	waveforms := make(map[string]caseWaveform, len(pilotCases))
 	provenance := ProvenanceSyntheticOffline
-	for _, c := range pilotCases {
-		wf, wfErr := buildCaseWaveform(c, 48000, opts.AudioDir)
-		if wfErr != nil {
-			return ExperimentArtifact{}, CandidateSelection{}, wfErr
+	if liveClient != nil {
+		waveforms = liveWaveforms
+		provenance = liveProv
+	} else {
+		for _, c := range pilotCases {
+			wf, wfErr := buildCaseWaveform(c, 48000, opts.AudioDir)
+			if wfErr != nil {
+				return ExperimentArtifact{}, CandidateSelection{}, wfErr
+			}
+			waveforms[c.ID] = wf
+			if wf.Provenance == ProvenanceConsentedExternalWAV {
+				provenance = ProvenanceConsentedExternalWAV
+			}
 		}
-		waveforms[c.ID] = wf
-		if wf.Provenance == ProvenanceConsentedExternalWAV {
-			provenance = ProvenanceConsentedExternalWAV
+	}
+
+	runTrial := func(p trialRunParams) (trialExecResult, error) {
+		if liveClient != nil {
+			return executeLiveTrial(liveClient, p)
 		}
+		return executeSingleTrial(p)
 	}
 
 	// Execute 5x5 cyclic Latin square: for clip row r, position pos runs arm[(r+pos)%len(arms)].
 	// Every arm occupies every position 1..len(arms) exactly once when len(pilotCases) == len(arms) == 5.
 	var (
-		allRows            []TrialRow
-		sensitivityReruns  int
-		overallSafety      SafetyCounts
-		failureTraceIDs    []string
-		armRows            = make(map[string][]TrialRow, len(arms))
-		armSafety          = make(map[string]*SafetyCounts, len(arms))
-		clipArmResult      = make(map[string]map[capture.Arm]trialExecResult, len(pilotCases))
+		allRows           []TrialRow
+		sensitivityRows   []TrialRow
+		driftFlaggedPairs int
+		sensitivityReruns int
+		overallSafety     SafetyCounts
+		failureTraceIDs   []string
+		armRows           = make(map[string][]TrialRow, len(arms))
+		armSafety         = make(map[string]*SafetyCounts, len(arms))
+		clipArmResult     = make(map[string]map[capture.Arm]trialExecResult, len(pilotCases))
+		sensClipArmResult = make(map[string]map[capture.Arm]trialExecResult)
 	)
 	for _, a := range arms {
 		armSafety[string(a)] = &SafetyCounts{}
@@ -2052,18 +2119,20 @@ func RunPilotWithOptions(opts PilotOptions) (ExperimentArtifact, CandidateSelect
 		for pos := 0; pos < len(arms); pos++ {
 			arm := arms[(r+pos)%len(arms)]
 			trialID := fmt.Sprintf("pilot-%s-%s-pos%d", c.ID, arm, pos+1)
-			tr, tErr := executeSingleTrial(trialRunParams{
-				RunID:         runID,
-				ExperimentID:  "07-pilot",
-				TrialID:       trialID,
-				Case:          c,
-				Waveform:      wf,
-				Arm:           arm,
-				Order:         pos + 1,
-				Category:      cat,
-				CodeRevision:  codeRev,
-				Paced:         opts.Paced,
-				SeedInitialHx: true,
+			tr, tErr := runTrial(trialRunParams{
+				RunID:           runID,
+				ExperimentID:    "07-pilot",
+				TrialID:         trialID,
+				Case:            c,
+				Waveform:        wf,
+				Arm:             arm,
+				Order:           pos + 1,
+				Category:        cat,
+				CodeRevision:    codeRev,
+				Paced:           opts.Paced,
+				SeedInitialHx:   true,
+				IsSensitivity:   false,
+				ScheduleFactory: opts.ScheduleFactory,
 			})
 			if tErr != nil {
 				return ExperimentArtifact{}, CandidateSelection{}, fmt.Errorf("pilot trial %s: %w", trialID, tErr)
@@ -2082,24 +2151,34 @@ func RunPilotWithOptions(opts PilotOptions) (ExperimentArtifact, CandidateSelect
 			}
 		}
 
-		// Sensitivity rerun once if any frame exceeded 40 ms scheduling drift (never delete original!).
+		// Sensitivity rerun ONCE if any frame exceeded 40 ms scheduling drift (retain both original and rerun!).
 		if opts.Paced && pairDriftFlagged {
+			driftFlaggedPairs++
 			sensitivityReruns++
+			sensClipArmResult[c.ID] = make(map[capture.Arm]trialExecResult, len(arms))
 			for pos := 0; pos < len(arms); pos++ {
 				arm := arms[(r+pos)%len(arms)]
-				_, _ = executeSingleTrial(trialRunParams{
-					RunID:         runID,
-					ExperimentID:  "07-pilot",
-					TrialID:       fmt.Sprintf("pilot-sens-%s-%s-pos%d", c.ID, arm, pos+1),
-					Case:          c,
-					Waveform:      wf,
-					Arm:           arm,
-					Order:         pos + 1,
-					Category:      cat,
-					CodeRevision:  codeRev,
-					Paced:         opts.Paced,
-					SeedInitialHx: true,
+				sensTrialID := fmt.Sprintf("pilot-sens-%s-%s-pos%d", c.ID, arm, pos+1)
+				sensTr, sensErr := runTrial(trialRunParams{
+					RunID:           runID,
+					ExperimentID:    "07-pilot",
+					TrialID:         sensTrialID,
+					Case:            c,
+					Waveform:        wf,
+					Arm:             arm,
+					Order:           pos + 1,
+					Category:        cat,
+					CodeRevision:    codeRev,
+					Paced:           opts.Paced,
+					SeedInitialHx:   true,
+					IsSensitivity:   true,
+					ScheduleFactory: opts.ScheduleFactory,
 				})
+				if sensErr != nil {
+					return ExperimentArtifact{}, CandidateSelection{}, fmt.Errorf("pilot sensitivity rerun %s: %w", sensTrialID, sensErr)
+				}
+				sensitivityRows = append(sensitivityRows, sensTr.Row)
+				sensClipArmResult[c.ID][arm] = sensTr
 			}
 		}
 	}
@@ -2112,6 +2191,8 @@ func RunPilotWithOptions(opts PilotOptions) (ExperimentArtifact, CandidateSelect
 
 	var candidates []PilotCandidate
 	armBoots := make(map[string]BootstrapResult, len(arms))
+	proxyBoots := make(map[string]BootstrapResult, len(arms))
+	hasMeasuredPlayback := s0Summary.MeasuredPlaybackCount > 0
 	for _, a := range arms {
 		if a == capture.ArmS0 {
 			continue
@@ -2120,29 +2201,61 @@ func RunPilotWithOptions(opts PilotOptions) (ExperimentArtifact, CandidateSelect
 		armSummaries[string(a)] = summary
 
 		var pairs []ClusterPair
+		var proxyPairs []ClusterPair
+		armMeasured := s0Summary.MeasuredPlaybackCount > 0 && summary.MeasuredPlaybackCount > 0
 		for _, c := range pilotCases {
 			ctrl := clipArmResult[c.ID][capture.ArmS0]
 			trt := clipArmResult[c.ID][a]
-			ctrlMS, trtMS := FailurePenaltyMS, FailurePenaltyMS
-			if ctrl.Row.LatencyMS != nil {
-				ctrlMS = *ctrl.Row.LatencyMS
+			cat := classifyConfirmCategory(c)
+			if armMeasured {
+				ctrlMS, trtMS := FailurePenaltyMS, FailurePenaltyMS
+				if ctrl.Row.LatencyMS != nil {
+					ctrlMS = *ctrl.Row.LatencyMS
+				}
+				if trt.Row.LatencyMS != nil {
+					trtMS = *trt.Row.LatencyMS
+				}
+				pairs = append(pairs, ClusterPair{
+					ClipID:         c.ID,
+					SourceCluster:  c.SourceCluster,
+					Category:       cat,
+					ControlMS:      ctrlMS,
+					TreatmentMS:    trtMS,
+					ControlValid:   ctrl.Row.IsValidOutcome(),
+					TreatmentValid: trt.Row.IsValidOutcome(),
+					DriftFlagged:   ctrl.Row.DriftFlagged || trt.Row.DriftFlagged,
+				})
 			}
-			if trt.Row.LatencyMS != nil {
-				trtMS = *trt.Row.LatencyMS
+			if ctrl.Row.PhraseOnsetProxyMS != nil || trt.Row.PhraseOnsetProxyMS != nil {
+				cProxyMS, tProxyMS := FailurePenaltyMS, FailurePenaltyMS
+				if ctrl.Row.PhraseOnsetProxyMS != nil {
+					cProxyMS = *ctrl.Row.PhraseOnsetProxyMS
+				}
+				if trt.Row.PhraseOnsetProxyMS != nil {
+					tProxyMS = *trt.Row.PhraseOnsetProxyMS
+				}
+				proxyPairs = append(proxyPairs, ClusterPair{
+					ClipID:         c.ID,
+					SourceCluster:  c.SourceCluster,
+					Category:       cat,
+					ControlMS:      cProxyMS,
+					TreatmentMS:    tProxyMS,
+					ControlValid:   ctrl.Row.IsValidOutcome() && ctrl.Row.PhraseOnsetProxyMS != nil,
+					TreatmentValid: trt.Row.IsValidOutcome() && trt.Row.PhraseOnsetProxyMS != nil,
+					DriftFlagged:   ctrl.Row.DriftFlagged || trt.Row.DriftFlagged,
+				})
 			}
-			pairs = append(pairs, ClusterPair{
-				ClipID:         c.ID,
-				SourceCluster:  c.SourceCluster,
-				Category:       classifyConfirmCategory(c),
-				ControlMS:      ctrlMS,
-				TreatmentMS:    trtMS,
-				ControlValid:   ctrl.Row.IsValidOutcome(),
-				TreatmentValid: trt.Row.IsValidOutcome(),
-				DriftFlagged:   ctrl.Row.DriftFlagged || trt.Row.DriftFlagged,
-			})
 		}
-		boot := ClusterPairedBootstrapCI(pairs, draws, opts.Seed)
-		armBoots[string(a)] = boot
+		if len(proxyPairs) > 0 {
+			proxyBoots[string(a)] = ClusterPairedBootstrapCI(proxyPairs, draws, opts.Seed)
+		}
+		var boot BootstrapResult
+		if armMeasured && len(pairs) > 0 {
+			boot = ClusterPairedBootstrapCI(pairs, draws, opts.Seed)
+			armBoots[string(a)] = boot
+		} else {
+			hasMeasuredPlayback = false
+		}
 
 		newCutoffs := summary.CutoffCount - s0Summary.CutoffCount
 		if newCutoffs < 0 {
@@ -2158,13 +2271,73 @@ func RunPilotWithOptions(opts PilotOptions) (ExperimentArtifact, CandidateSelect
 		})
 	}
 
-	selection := SelectPilotCandidate(candidates)
+	var selection CandidateSelection
+	if !hasMeasuredPlayback && liveClient != nil {
+		rejected := make(map[string]string, len(candidates))
+		for _, c := range candidates {
+			rejected[c.Arm] = "measured Web Audio playback onset unavailable in text-only HTTP replay"
+		}
+		selection = CandidateSelection{
+			Selected:     false,
+			Reason:       "measured Web Audio playback onset unavailable in text-only /ask HTTP replay (phrase_onset_proxy_ms labeled separately; never scored as measured playback)",
+			RejectedArms: rejected,
+		}
+	} else {
+		selection = SelectPilotCandidate(candidates)
+	}
 
 	var chosenBoot *BootstrapResult
+	var chosenProxyBoot *BootstrapResult
+	var sensBoot *BootstrapResult
+	if len(proxyBoots) > 0 && chosenBoot == nil {
+		// Attach first arm's phrase-onset proxy bootstrap for exploratory visibility ONLY (never scored as playback).
+		var proxyKeys []string
+		for k := range proxyBoots {
+			proxyKeys = append(proxyKeys, k)
+		}
+		slices.Sort(proxyKeys)
+		cp := proxyBoots[proxyKeys[0]]
+		chosenProxyBoot = &cp
+	}
 	if selection.Selected {
 		if b, ok := armBoots[selection.ChosenArm]; ok {
 			cp := b
 			chosenBoot = &cp
+		}
+		if pb, ok := proxyBoots[selection.ChosenArm]; ok {
+			cp := pb
+			chosenProxyBoot = &cp
+		}
+		if sensitivityReruns > 0 {
+			chosenArm := capture.Arm(selection.ChosenArm)
+			var sensPairs []ClusterPair
+			for _, c := range pilotCases {
+				resMap := clipArmResult[c.ID]
+				if sm, ok := sensClipArmResult[c.ID]; ok {
+					resMap = sm
+				}
+				ctrl := resMap[capture.ArmS0]
+				trt := resMap[chosenArm]
+				ctrlMS, trtMS := FailurePenaltyMS, FailurePenaltyMS
+				if ctrl.Row.LatencyMS != nil {
+					ctrlMS = *ctrl.Row.LatencyMS
+				}
+				if trt.Row.LatencyMS != nil {
+					trtMS = *trt.Row.LatencyMS
+				}
+				sensPairs = append(sensPairs, ClusterPair{
+					ClipID:         c.ID,
+					SourceCluster:  c.SourceCluster,
+					Category:       classifyConfirmCategory(c),
+					ControlMS:      ctrlMS,
+					TreatmentMS:    trtMS,
+					ControlValid:   ctrl.Row.IsValidOutcome(),
+					TreatmentValid: trt.Row.IsValidOutcome(),
+					DriftFlagged:   ctrl.Row.DriftFlagged || trt.Row.DriftFlagged,
+				})
+			}
+			sb := ClusterPairedBootstrapCI(sensPairs, draws, opts.Seed)
+			sensBoot = &sb
 		}
 	}
 
@@ -2178,32 +2351,62 @@ func RunPilotWithOptions(opts PilotOptions) (ExperimentArtifact, CandidateSelect
 		clockMode = ClockModePacedRealtime
 	}
 
+	backendMode := BackendModeOfflineFake
+	modelID := adaturn.DefaultQwenModelID
+	if liveClient != nil {
+		backendMode = BackendModeLiveHTTP
+		modelID = liveClient.ModelID()
+	}
+
 	var pendingChecks []string
 	var unknowns []string
 	if provenance == ProvenanceSyntheticOffline {
 		pendingChecks = append(pendingChecks,
 			"Consented human source clips (5 unique approved human recordings for P1-P5) pending operator capture; this pilot used synthetic-spec-offline waveforms.",
-			"Live private Elora host pilot (real whisper.cpp + Qwen3 1.7B) pending private host run.",
+			"Live private inference host pilot (real ASR + Qwen3 1.7B) pending private host run.",
 			"60-turn AB/BA confirmation on 30 held-out distinct human utterances pending candidate lock.",
-			"10-turn live Safari hardware check pending operator device.",
+			"10-turn live browser hardware check pending operator device.",
 		)
 		unknowns = append(unknowns,
 			"Synthetic sine-tone waveforms prove protocol and timing overlap machinery only; they do not establish human speech ASR/LLM speedups.",
 			"Measured onset uses phrase-onset Web Audio proxy rather than synchronized external acoustic loopback.",
 		)
+	} else if !opts.BrowserHardwareVerified {
+		pendingChecks = append(pendingChecks,
+			"60-turn AB/BA confirmation on 30 held-out distinct human utterances pending candidate lock.",
+			"10-turn live browser hardware check pending operator device.",
+		)
+	}
+	if liveClient != nil && !hasMeasuredPlayback {
+		pendingChecks = append(pendingChecks,
+			"Measured Web Audio onset / 10-turn live browser hardware check pending (text-only HTTP /ask recorded phrase_onset_proxy_ms separately and did not score it as measured playback).",
+		)
+		unknowns = append(unknowns,
+			"Live HTTP /ask returned text NDJSON events without Web Audio rendering: audio_receipt_ns, scheduled_start_ns, detected_web_audio_ns, playback_end_ns, and latency_ms remain null.",
+			"Server promotion disposition unavailable unless explicitly returned with matching unrevoked revision header/metadata.",
+		)
 	}
 	if sensitivityReruns > 0 {
-		unknowns = append(unknowns, fmt.Sprintf("Scheduling drift >40ms triggered %d sensitivity rerun(s); original rows retained.", sensitivityReruns))
+		unknowns = append(unknowns, fmt.Sprintf("Scheduling drift >40ms triggered %d single sensitivity rerun(s); original and rerun rows both retained.", sensitivityReruns))
 	}
 
 	decision := DecisionInconclusive
 	chosenReason := selection.Reason
-	if !selection.Selected {
+	if overallSafety.HasViolations() {
+		decision = DecisionRetire
+	} else if !hasMeasuredPlayback && liveClient != nil {
+		decision = DecisionInconclusive
+	} else if !selection.Selected {
 		decision = DecisionRetire
 	} else if provenance == ProvenanceSyntheticOffline {
 		chosenReason = selection.Reason + " (offline dry-run; human-clip pilot and confirmation still pending)"
 	} else {
 		decision = DecisionAdvance
+	}
+
+	reproCmd := fmt.Sprintf("go run -mod=readonly ./cogitamus/ada/cmd/trial pilot --arms %s --seed %d --paced=%t", strings.Join(armNames, ","), opts.Seed, opts.Paced)
+	if liveClient != nil {
+		reproCmd = fmt.Sprintf("go run -mod=readonly ./cogitamus/ada/cmd/trial pilot --live --backend-url \"$ADA_BACKEND_URL\" --token-env %s --paced=true --arms %s --seed %d", liveClient.TokenEnv(), strings.Join(armNames, ","), opts.Seed)
 	}
 
 	frozenManifest, _ := json.Marshal(manifest)
@@ -2213,36 +2416,41 @@ func RunPilotWithOptions(opts PilotOptions) (ExperimentArtifact, CandidateSelect
 			ExperimentID:    "07-pilot",
 			RunID:           runID,
 			CodeRevision:    codeRev,
-			ModelID:         turn.DefaultQwenModelID,
+			ModelID:         modelID,
 			VoiceHash:       DefaultVoiceHash,
 			Seed:            opts.Seed,
 			InputProvenance: provenance,
-			BackendMode:     BackendModeOfflineFake,
+			BackendMode:     backendMode,
 			ClockMode:       clockMode,
 			Condition:       "5x5-cyclic-latin-square",
 			Arms:            armNames,
 			CreatedAtUTC:    time.Now().UTC().Format(time.RFC3339),
 			FrozenManifest:  frozenManifest,
 		},
-		Rows: allRows,
+		Rows:            allRows,
+		SensitivityRows: sensitivityRows,
 		Summary: ExperimentSummary{
-			SchemaVersion:       ArtifactSchemaVersion,
-			ExperimentID:        "07-pilot",
-			RunID:               runID,
-			Decision:            decision,
-			ControlArm:          string(capture.ArmS0),
-			ChosenArm:           selection.ChosenArm,
-			ChosenReason:        chosenReason,
-			Arms:                armSummaries,
-			Bootstrap:           chosenBoot,
-			Safety:              overallSafety,
-			CandidateSelection:  &selection,
-			FailureTraceIDs:     failureTraceIDs,
-			PendingChecks:       pendingChecks,
-			RemainingUnknowns:   unknowns,
-			NextEligibleIDs:     []string{"07-confirm"},
-			ReproductionCommand: fmt.Sprintf("go run -mod=readonly ./lab/ada/cmd/trial pilot --arms %s --seed %d --paced=%t", strings.Join(armNames, ","), opts.Seed, opts.Paced),
-			RollbackCommand:     "Set SpeculationEnabled=false (fall back to S0); all F1/F2 fixes remain intact.",
+			SchemaVersion:         ArtifactSchemaVersion,
+			ExperimentID:          "07-pilot",
+			RunID:                 runID,
+			Decision:              decision,
+			ControlArm:            string(capture.ArmS0),
+			ChosenArm:             selection.ChosenArm,
+			ChosenReason:          chosenReason,
+			Arms:                  armSummaries,
+			Bootstrap:                 chosenBoot,
+			PhraseOnsetProxyBootstrap: chosenProxyBoot,
+			DriftFlaggedPairs:         driftFlaggedPairs,
+			SensitivityRerunCount: sensitivityReruns,
+			SensitivityBootstrap:  sensBoot,
+			Safety:                overallSafety,
+			CandidateSelection:    &selection,
+			FailureTraceIDs:       failureTraceIDs,
+			PendingChecks:         pendingChecks,
+			RemainingUnknowns:     unknowns,
+			NextEligibleIDs:       []string{"07"},
+			ReproductionCommand:   reproCmd,
+			RollbackCommand:       "Set SpeculationEnabled=false (fall back to S0); all F1/F2 fixes remain intact.",
 		},
 	}
 	art.ReportMarkdown = RenderReportMarkdown(art)
@@ -2281,12 +2489,58 @@ func RunConfirmWithOptions(opts ConfirmOptions) (ExperimentArtifact, GateDecisio
 		control = capture.ArmS0
 	}
 	candidate := opts.Candidate
-	if !capture.ValidArm(control) || !capture.ValidArm(candidate) {
-		return ExperimentArtifact{}, GateDecision{}, fmt.Errorf("invalid arms control=%q candidate=%q", control, candidate)
+	campaign := normalizeCampaign(opts.Campaign)
+
+	// Centralized live 5x5 pilot lock enforcement BEFORE prepareLiveReplay or any backend HTTP call.
+	// Bind live control/candidate/campaign strictly from the immutable verified lock fields rather than
+	// mutable exported fields or unverified CLI/caller overrides.
+	if opts.Live {
+		if control != capture.ArmS0 {
+			return ExperimentArtifact{}, GateDecision{}, fmt.Errorf("pilot lock: live confirm control arm must be S0 (got %q)", control)
+		}
+		if candidate != "" && (!capture.ValidArm(candidate) || candidate == capture.ArmS0) {
+			return ExperimentArtifact{}, GateDecision{}, errors.New("confirm candidate must be a treatment arm (R300, R400, P300, or P400)")
+		}
+		var verifiedLock VerifiedPilotLock
+		if opts.VerifiedPilot != nil {
+			if err := opts.VerifiedPilot.MatchesConfirm(manifest, opts.ManifestPath, opts.Campaign, string(candidate)); err != nil {
+				return ExperimentArtifact{}, GateDecision{}, err
+			}
+			verifiedLock = *opts.VerifiedPilot
+		} else {
+			roots := append([]string(nil), opts.PilotSearchRoots...)
+			if strings.TrimSpace(opts.OutDir) != "" {
+				roots = append(roots, opts.OutDir)
+			}
+			var lErr error
+			verifiedLock, lErr = VerifyLivePilotLock(PilotLockVerifyOptions{
+				PilotReceiptPath: opts.PilotReceiptPath,
+				PilotArtifactDir: opts.PilotArtifactDir,
+				SearchRoots:      roots,
+				ExpectedManifest: opts.ManifestPath,
+				ExpectedGraph:    opts.GraphPath,
+				ExpectedCampaign: opts.Campaign,
+				RequestedArm:     string(candidate),
+			})
+			if lErr != nil {
+				return ExperimentArtifact{}, GateDecision{}, lErr
+			}
+		}
+		control = verifiedLock.VerifiedControlArm()
+		candidate = verifiedLock.VerifiedChosenArm()
+		campaign = verifiedLock.VerifiedCampaign()
+		if !capture.ValidArm(control) || !capture.ValidArm(candidate) || candidate == capture.ArmS0 || campaign == "" {
+			return ExperimentArtifact{}, GateDecision{}, errors.New("pilot lock: invalid immutable verified identity state")
+		}
+	} else {
+		if !capture.ValidArm(control) || !capture.ValidArm(candidate) {
+			return ExperimentArtifact{}, GateDecision{}, fmt.Errorf("invalid arms control=%q candidate=%q", control, candidate)
+		}
+		if candidate == capture.ArmS0 {
+			return ExperimentArtifact{}, GateDecision{}, errors.New("confirm candidate must be a treatment arm (R300, R400, P300, or P400)")
+		}
 	}
-	if candidate == capture.ArmS0 {
-		return ExperimentArtifact{}, GateDecision{}, errors.New("confirm candidate must be a treatment arm (R300, R400, P300, or P400)")
-	}
+	_ = campaign
 
 	var confirmCases []capture.ManifestCase
 	var boundaryCases []capture.ManifestCase
@@ -2320,27 +2574,57 @@ func RunConfirmWithOptions(opts ConfirmOptions) (ExperimentArtifact, GateDecisio
 	}
 	runID := fmt.Sprintf("confirm-%s-seed-%d", strings.ToLower(string(candidate)), opts.Seed)
 
+	// Strict live replay pre-flight (NEVER falls back to synthetic waveforms in live mode).
+	liveClient, liveWaveforms, liveProv, err := prepareLiveReplay(
+		opts.Live, opts.Paced, opts.BackendURL, opts.TokenEnv, opts.BearerToken,
+		opts.AllowNonLoopback, opts.HTTPClient, opts.AudioDir, opts.AnnotationsPath,
+		confirmCases, []capture.Arm{control, candidate},
+	)
+	if err != nil {
+		return ExperimentArtifact{}, GateDecision{}, err
+	}
+
+	runTrial := func(p trialRunParams) (trialExecResult, error) {
+		if liveClient != nil {
+			return executeLiveTrial(liveClient, p)
+		}
+		return executeSingleTrial(p)
+	}
+
 	var (
 		allRows           []TrialRow
+		sensitivityRows   []TrialRow
 		ctrlRows          []TrialRow
 		candRows          []TrialRow
 		pairs             []ClusterPair
+		proxyPairs        []ClusterPair
+		sensPairs         []ClusterPair
 		safety            SafetyCounts
 		failureTraceIDs   []string
+		driftFlaggedPairs int
 		sensitivityReruns int
 		provenance        = ProvenanceSyntheticOffline
 		abCount           = 0
 		baCount           = 0
 	)
+	if liveClient != nil {
+		provenance = liveProv
+	}
 
 	// Alternate AB and BA within blocks -> exactly 15 AB and 15 BA overall!
 	for idx, c := range confirmCases {
-		wf, wfErr := buildCaseWaveform(c, 48000, opts.AudioDir)
-		if wfErr != nil {
-			return ExperimentArtifact{}, GateDecision{}, wfErr
-		}
-		if wf.Provenance == ProvenanceConsentedExternalWAV {
-			provenance = ProvenanceConsentedExternalWAV
+		var wf caseWaveform
+		if liveClient != nil {
+			wf = liveWaveforms[c.ID]
+		} else {
+			var wfErr error
+			wf, wfErr = buildCaseWaveform(c, 48000, opts.AudioDir)
+			if wfErr != nil {
+				return ExperimentArtifact{}, GateDecision{}, wfErr
+			}
+			if wf.Provenance == ProvenanceConsentedExternalWAV {
+				provenance = ProvenanceConsentedExternalWAV
+			}
 		}
 
 		pairOrder := "AB"
@@ -2355,36 +2639,40 @@ func RunConfirmWithOptions(opts ConfirmOptions) (ExperimentArtifact, GateDecisio
 
 		cat := classifyConfirmCategory(c)
 		// Run first then second arm on identical input audio & identical initial history.
-		r1, err1 := executeSingleTrial(trialRunParams{
-			RunID:         runID,
-			ExperimentID:  "07",
-			TrialID:       fmt.Sprintf("confirm-%02d-%s-%s-%s", idx+1, c.ID, firstArm, pairOrder),
-			Case:          c,
-			Waveform:      wf,
-			Arm:           firstArm,
-			Order:         idx*2 + 1,
-			PairOrder:     pairOrder,
-			Category:      cat,
-			CodeRevision:  codeRev,
-			Paced:         opts.Paced,
-			SeedInitialHx: true,
+		r1, err1 := runTrial(trialRunParams{
+			RunID:           runID,
+			ExperimentID:    "07",
+			TrialID:         fmt.Sprintf("confirm-%02d-%s-%s-%s", idx+1, c.ID, firstArm, pairOrder),
+			Case:            c,
+			Waveform:        wf,
+			Arm:             firstArm,
+			Order:           idx*2 + 1,
+			PairOrder:       pairOrder,
+			Category:        cat,
+			CodeRevision:    codeRev,
+			Paced:           opts.Paced,
+			SeedInitialHx:   true,
+			IsSensitivity:   false,
+			ScheduleFactory: opts.ScheduleFactory,
 		})
 		if err1 != nil {
 			return ExperimentArtifact{}, GateDecision{}, err1
 		}
-		r2, err2 := executeSingleTrial(trialRunParams{
-			RunID:         runID,
-			ExperimentID:  "07",
-			TrialID:       fmt.Sprintf("confirm-%02d-%s-%s-%s", idx+1, c.ID, secondArm, pairOrder),
-			Case:          c,
-			Waveform:      wf,
-			Arm:           secondArm,
-			Order:         idx*2 + 2,
-			PairOrder:     pairOrder,
-			Category:      cat,
-			CodeRevision:  codeRev,
-			Paced:         opts.Paced,
-			SeedInitialHx: true,
+		r2, err2 := runTrial(trialRunParams{
+			RunID:           runID,
+			ExperimentID:    "07",
+			TrialID:         fmt.Sprintf("confirm-%02d-%s-%s-%s", idx+1, c.ID, secondArm, pairOrder),
+			Case:            c,
+			Waveform:        wf,
+			Arm:             secondArm,
+			Order:           idx*2 + 2,
+			PairOrder:       pairOrder,
+			Category:        cat,
+			CodeRevision:    codeRev,
+			Paced:           opts.Paced,
+			SeedInitialHx:   true,
+			IsSensitivity:   false,
+			ScheduleFactory: opts.ScheduleFactory,
 		})
 		if err2 != nil {
 			return ExperimentArtifact{}, GateDecision{}, err2
@@ -2422,80 +2710,166 @@ func RunConfirmWithOptions(opts ConfirmOptions) (ExperimentArtifact, GateDecisio
 			failureTraceIDs = append(failureTraceIDs, candRes.Row.TrialID)
 		}
 
-		ctrlMS, candMS := FailurePenaltyMS, FailurePenaltyMS
-		if ctrlRes.Row.LatencyMS != nil {
-			ctrlMS = *ctrlRes.Row.LatencyMS
+		ctrlMeasured := ctrlRes.Row.HasMeasuredPlayback()
+		candMeasured := candRes.Row.HasMeasuredPlayback()
+		if ctrlMeasured && candMeasured {
+			origPair := ClusterPair{
+				ClipID:         c.ID,
+				SourceCluster:  c.SourceCluster,
+				Category:       pairCat,
+				ControlMS:      *ctrlRes.Row.LatencyMS,
+				TreatmentMS:    *candRes.Row.LatencyMS,
+				ControlValid:   ctrlRes.Row.IsValidOutcome(),
+				TreatmentValid: candRes.Row.IsValidOutcome(),
+				DriftFlagged:   ctrlRes.Row.DriftFlagged || candRes.Row.DriftFlagged,
+			}
+			pairs = append(pairs, origPair)
+			sensPairs = append(sensPairs, origPair)
+		} else if !ctrlRes.Row.IsValidOutcome() || !candRes.Row.IsValidOutcome() {
+			// When measured playback failed on one side in offline/measured runs, preserve FailurePenaltyMS pair.
+			if liveClient == nil || ctrlMeasured || candMeasured {
+				ctrlMS, candMS := FailurePenaltyMS, FailurePenaltyMS
+				if ctrlRes.Row.LatencyMS != nil {
+					ctrlMS = *ctrlRes.Row.LatencyMS
+				}
+				if candRes.Row.LatencyMS != nil {
+					candMS = *candRes.Row.LatencyMS
+				}
+				origPair := ClusterPair{
+					ClipID:         c.ID,
+					SourceCluster:  c.SourceCluster,
+					Category:       pairCat,
+					ControlMS:      ctrlMS,
+					TreatmentMS:    candMS,
+					ControlValid:   ctrlRes.Row.IsValidOutcome(),
+					TreatmentValid: candRes.Row.IsValidOutcome(),
+					DriftFlagged:   ctrlRes.Row.DriftFlagged || candRes.Row.DriftFlagged,
+				}
+				pairs = append(pairs, origPair)
+				sensPairs = append(sensPairs, origPair)
+			}
 		}
-		if candRes.Row.LatencyMS != nil {
-			candMS = *candRes.Row.LatencyMS
+		if ctrlRes.Row.PhraseOnsetProxyMS != nil || candRes.Row.PhraseOnsetProxyMS != nil {
+			cProxy, tProxy := FailurePenaltyMS, FailurePenaltyMS
+			if ctrlRes.Row.PhraseOnsetProxyMS != nil {
+				cProxy = *ctrlRes.Row.PhraseOnsetProxyMS
+			}
+			if candRes.Row.PhraseOnsetProxyMS != nil {
+				tProxy = *candRes.Row.PhraseOnsetProxyMS
+			}
+			proxyPairs = append(proxyPairs, ClusterPair{
+				ClipID:         c.ID,
+				SourceCluster:  c.SourceCluster,
+				Category:       pairCat,
+				ControlMS:      cProxy,
+				TreatmentMS:    tProxy,
+				ControlValid:   ctrlRes.Row.IsValidOutcome() && ctrlRes.Row.PhraseOnsetProxyMS != nil,
+				TreatmentValid: candRes.Row.IsValidOutcome() && candRes.Row.PhraseOnsetProxyMS != nil,
+				DriftFlagged:   ctrlRes.Row.DriftFlagged || candRes.Row.DriftFlagged,
+			})
 		}
-		pairs = append(pairs, ClusterPair{
-			ClipID:         c.ID,
-			SourceCluster:  c.SourceCluster,
-			Category:       pairCat,
-			ControlMS:      ctrlMS,
-			TreatmentMS:    candMS,
-			ControlValid:   ctrlRes.Row.IsValidOutcome(),
-			TreatmentValid: candRes.Row.IsValidOutcome(),
-			DriftFlagged:   ctrlRes.Row.DriftFlagged || candRes.Row.DriftFlagged,
-		})
 
-		// If drift > 40 ms occurred in paced mode, rerun the entire pair once in a
-		// separate sensitivity pass without deleting the original rows.
+		// If drift > 40 ms occurred in paced mode, rerun the entire pair ONCE in a
+		// separate sensitivity pass and retain BOTH original and sensitivity rows.
 		if opts.Paced && (ctrlRes.Row.DriftFlagged || candRes.Row.DriftFlagged) {
+			driftFlaggedPairs++
 			sensitivityReruns++
-			_, _ = executeSingleTrial(trialRunParams{
-				RunID:         runID,
-				ExperimentID:  "07",
-				TrialID:       fmt.Sprintf("confirm-sens-%02d-%s-%s", idx+1, c.ID, firstArm),
-				Case:          c,
-				Waveform:      wf,
-				Arm:           firstArm,
-				Order:         idx*2 + 1,
-				PairOrder:     pairOrder,
-				Category:      cat,
-				CodeRevision:  codeRev,
-				Paced:         opts.Paced,
-				SeedInitialHx: true,
+			sr1, sErr1 := runTrial(trialRunParams{
+				RunID:           runID,
+				ExperimentID:    "07",
+				TrialID:         fmt.Sprintf("confirm-sens-%02d-%s-%s", idx+1, c.ID, firstArm),
+				Case:            c,
+				Waveform:        wf,
+				Arm:             firstArm,
+				Order:           idx*2 + 1,
+				PairOrder:       pairOrder,
+				Category:        cat,
+				CodeRevision:    codeRev,
+				Paced:           opts.Paced,
+				SeedInitialHx:   true,
+				IsSensitivity:   true,
+				ScheduleFactory: opts.ScheduleFactory,
 			})
-			_, _ = executeSingleTrial(trialRunParams{
-				RunID:         runID,
-				ExperimentID:  "07",
-				TrialID:       fmt.Sprintf("confirm-sens-%02d-%s-%s", idx+1, c.ID, secondArm),
-				Case:          c,
-				Waveform:      wf,
-				Arm:           secondArm,
-				Order:         idx*2 + 2,
-				PairOrder:     pairOrder,
-				Category:      cat,
-				CodeRevision:  codeRev,
-				Paced:         opts.Paced,
-				SeedInitialHx: true,
+			if sErr1 != nil {
+				return ExperimentArtifact{}, GateDecision{}, fmt.Errorf("confirm sensitivity rerun %s (%s): %w", c.ID, firstArm, sErr1)
+			}
+			sr2, sErr2 := runTrial(trialRunParams{
+				RunID:           runID,
+				ExperimentID:    "07",
+				TrialID:         fmt.Sprintf("confirm-sens-%02d-%s-%s", idx+1, c.ID, secondArm),
+				Case:            c,
+				Waveform:        wf,
+				Arm:             secondArm,
+				Order:           idx*2 + 2,
+				PairOrder:       pairOrder,
+				Category:        cat,
+				CodeRevision:    codeRev,
+				Paced:           opts.Paced,
+				SeedInitialHx:   true,
+				IsSensitivity:   true,
+				ScheduleFactory: opts.ScheduleFactory,
 			})
+			if sErr2 != nil {
+				return ExperimentArtifact{}, GateDecision{}, fmt.Errorf("confirm sensitivity rerun %s (%s): %w", c.ID, secondArm, sErr2)
+			}
+			sensitivityRows = append(sensitivityRows, sr1.Row, sr2.Row)
+
+			var sCtrl, sCand trialExecResult
+			if firstArm == control {
+				sCtrl, sCand = sr1, sr2
+			} else {
+				sCtrl, sCand = sr2, sr1
+			}
+			if sCtrl.Row.HasMeasuredPlayback() && sCand.Row.HasMeasuredPlayback() && len(sensPairs) > 0 {
+				sensPairs[len(sensPairs)-1] = ClusterPair{
+					ClipID:         c.ID,
+					SourceCluster:  c.SourceCluster,
+					Category:       pairCat,
+					ControlMS:      *sCtrl.Row.LatencyMS,
+					TreatmentMS:    *sCand.Row.LatencyMS,
+					ControlValid:   sCtrl.Row.IsValidOutcome(),
+					TreatmentValid: sCand.Row.IsValidOutcome(),
+					DriftFlagged:   sCtrl.Row.DriftFlagged || sCand.Row.DriftFlagged,
+				}
+			}
 		}
 	}
 
 	// Run unscored X1 boundary diagnostics separately (560/600/900 ms) without
-	// mixing them into the 60 scored confirm rows.
+	// mixing them into the 60 scored confirm rows. In live mode, NEVER fall back
+	// to synthetic waveform generation for boundary clips.
 	var boundaryDiags []BoundaryDiagnostic
+	var liveBoundarySkipped []string
 	for _, bc := range boundaryCases {
-		wf, wfErr := buildCaseWaveform(bc, 48000, opts.AudioDir)
-		if wfErr != nil {
-			return ExperimentArtifact{}, GateDecision{}, wfErr
+		var wf caseWaveform
+		if liveClient != nil {
+			bwMap, _, bLoadErr := loadStrictLiveWaveforms([]capture.ManifestCase{bc}, opts.AudioDir, opts.AnnotationsPath)
+			if bLoadErr != nil {
+				liveBoundarySkipped = append(liveBoundarySkipped, bc.ID)
+				continue
+			}
+			wf = bwMap[bc.ID]
+		} else {
+			var wfErr error
+			wf, wfErr = buildCaseWaveform(bc, 48000, opts.AudioDir)
+			if wfErr != nil {
+				return ExperimentArtifact{}, GateDecision{}, wfErr
+			}
 		}
 		for _, arm := range []capture.Arm{control, candidate} {
-			br, bErr := executeSingleTrial(trialRunParams{
-				RunID:         runID,
-				ExperimentID:  "07-boundary",
-				TrialID:       fmt.Sprintf("boundary-%s-%s", bc.ID, arm),
-				Case:          bc,
-				Waveform:      wf,
-				Arm:           arm,
-				Order:         0,
-				Category:      "boundary",
-				CodeRevision:  codeRev,
-				Paced:         false,
-				SeedInitialHx: false,
+			br, bErr := runTrial(trialRunParams{
+				RunID:           runID,
+				ExperimentID:    "07-boundary",
+				TrialID:         fmt.Sprintf("boundary-%s-%s", bc.ID, arm),
+				Case:            bc,
+				Waveform:        wf,
+				Arm:             arm,
+				Order:           0,
+				Category:        "boundary",
+				CodeRevision:    codeRev,
+				Paced:           liveClient != nil,
+				SeedInitialHx:   false,
+				ScheduleFactory: opts.ScheduleFactory,
 			})
 			if bErr != nil {
 				return ExperimentArtifact{}, GateDecision{}, bErr
@@ -2519,13 +2893,39 @@ func RunConfirmWithOptions(opts ConfirmOptions) (ExperimentArtifact, GateDecisio
 	ctrlSummary.CombinedBusyRatioVsS0 = 1.0
 	candSummary := SummarizeArm(string(candidate), candRows, ctrlSummary.MedianCombinedBusyMS)
 
-	boot := ClusterPairedBootstrapCI(pairs, draws, opts.Seed)
-	catBoots := ClusterBootstrapByCategory(pairs, draws, opts.Seed)
+	var (
+		boot      BootstrapResult
+		bootPtr   *BootstrapResult
+		proxyPtr  *BootstrapResult
+		catBoots  map[string]BootstrapResult
+	)
+	if ctrlSummary.MeasuredPlaybackCount > 0 && candSummary.MeasuredPlaybackCount > 0 && len(pairs) > 0 {
+		boot = ClusterPairedBootstrapCI(pairs, draws, opts.Seed)
+		cp := boot
+		bootPtr = &cp
+		catBoots = ClusterBootstrapByCategory(pairs, draws, opts.Seed)
+	}
+	if len(proxyPairs) > 0 {
+		pb := ClusterPairedBootstrapCI(proxyPairs, draws, opts.Seed)
+		proxyPtr = &pb
+	}
 	gate := EvaluateAda07Gate(ctrlSummary, candSummary, boot, safety)
+
+	var sensBoot *BootstrapResult
+	if sensitivityReruns > 0 && len(sensPairs) > 0 {
+		sb := ClusterPairedBootstrapCI(sensPairs, draws, opts.Seed)
+		sensBoot = &sb
+	}
 
 	clockMode := ClockModeVirtual
 	if opts.Paced {
 		clockMode = ClockModePacedRealtime
+	}
+	backendMode := BackendModeOfflineFake
+	modelID := adaturn.DefaultQwenModelID
+	if liveClient != nil {
+		backendMode = BackendModeLiveHTTP
+		modelID = liveClient.ModelID()
 	}
 
 	var pendingChecks []string
@@ -2533,21 +2933,34 @@ func RunConfirmWithOptions(opts ConfirmOptions) (ExperimentArtifact, GateDecisio
 	if provenance == ProvenanceSyntheticOffline {
 		pendingChecks = append(pendingChecks,
 			"Consented human recordings (30 held-out distinct utterances across H1-H6) pending operator capture; this run used synthetic-spec-offline waveforms.",
-			"Live private Elora host confirmation (real whisper.cpp + Qwen3 1.7B over Mac relay) pending private host run.",
+			"Live private inference host confirmation (real ASR + Qwen3 1.7B over local relay) pending private host run.",
 		)
 	}
-	// Safari 10-turn hardware check is always pending in automated CLI runs.
-	pendingChecks = append(pendingChecks,
-		"10-turn consented live Safari hardware check (AudioWorklet vs AudioContext clock, including resumed correction and memory follow-up) pending operator device.",
-	)
+	// 10-turn live browser hardware check remains pending in automated CLI runs unless verified hook evidence is supplied.
+	if liveClient != nil && (ctrlSummary.MeasuredPlaybackCount == 0 || candSummary.MeasuredPlaybackCount == 0) {
+		pendingChecks = append(pendingChecks,
+			"Measured Web Audio onset (real speaker/Web Audio hardware or synchronized loopback) pending; text-only /ask HTTP replay captured phrase_onset_proxy_ms separately and did not score it as measured playback.",
+		)
+	}
+	if !opts.BrowserHardwareVerified {
+		pendingChecks = append(pendingChecks,
+			"10-turn consented live browser hardware check (AudioWorklet vs AudioContext clock, including resumed correction and memory follow-up) pending operator device.",
+		)
+	}
 
 	unknowns = append(unknowns,
-		fmt.Sprintf("AB/BA order balance verified: %d AB pairs and %d BA pairs across %d distinct source clusters.", abCount, baCount, boot.ClusterCount),
+		fmt.Sprintf("AB/BA order balance verified: %d AB pairs and %d BA pairs across %d distinct source clusters.", abCount, baCount, len(candRows)),
 		"Measured onset uses phrase-onset Web Audio proxy; direct physical speaker latency requires a consented synchronized external loopback.",
 		"Exploratory p95 on N=30 is orientation only and does not establish a population tail guarantee.",
 	)
 	if sensitivityReruns > 0 {
-		unknowns = append(unknowns, fmt.Sprintf("Scheduling drift >40ms triggered %d pair sensitivity rerun(s); original rows preserved.", sensitivityReruns))
+		unknowns = append(unknowns, fmt.Sprintf("Scheduling drift >40ms triggered %d single pair sensitivity rerun(s); original and rerun rows both preserved.", sensitivityReruns))
+	}
+	if liveClient != nil && ctrlSummary.MedianCombinedBusyMS == 0 && candSummary.MedianCombinedBusyMS == 0 {
+		unknowns = append(unknowns, "Remote /ask NDJSON does not expose inference-host ASR/LLM busy durations; verify <=1.5x busy ratio from inference-host telemetry.")
+	}
+	if len(liveBoundarySkipped) > 0 {
+		unknowns = append(unknowns, fmt.Sprintf("Unscored live boundary clips not supplied in consented bundle (synthetic fallback disabled): %s.", strings.Join(liveBoundarySkipped, ", ")))
 	}
 	for _, bd := range boundaryDiags {
 		if bd.Arm == string(candidate) {
@@ -2557,15 +2970,22 @@ func RunConfirmWithOptions(opts ConfirmOptions) (ExperimentArtifact, GateDecisio
 	}
 
 	// Honest top-level decision: never claim production/human-clip advancement on
-	// synthetic dry-run or while Safari hardware check is pending.
+	// synthetic dry-run or while browser hardware check is pending.
 	overallDecision := gate.Decision
 	chosenReason := ""
 	if gate.Passed && len(pendingChecks) > 0 {
 		overallDecision = DecisionInconclusive
-		chosenReason = fmt.Sprintf(
-			"offline software contract passed for %s (paired median gain %.1f ms, 95%% CI [%.1f, %.1f] ms, busy ratio %.2fx, 0 safety violations); overall decision inconclusive pending consented human recordings and 10-turn Safari hardware check",
-			candidate, boot.MedianGainMS, boot.Low95, boot.High95, gate.CombinedBusyRatio,
-		)
+		if liveClient != nil {
+			chosenReason = fmt.Sprintf(
+				"live confirmation gate passed for %s (paired median gain %.1f ms, 95%% CI [%.1f, %.1f] ms, busy ratio %.2fx, 0 safety violations); overall decision inconclusive pending 10-turn browser hardware check",
+				candidate, boot.MedianGainMS, boot.Low95, boot.High95, gate.CombinedBusyRatio,
+			)
+		} else {
+			chosenReason = fmt.Sprintf(
+				"offline software contract passed for %s (paired median gain %.1f ms, 95%% CI [%.1f, %.1f] ms, busy ratio %.2fx, 0 safety violations); overall decision inconclusive pending consented human recordings and 10-turn browser hardware check",
+				candidate, boot.MedianGainMS, boot.Low95, boot.High95, gate.CombinedBusyRatio,
+			)
+		}
 	} else if gate.Passed {
 		chosenReason = strings.Join(gate.Reasons, "; ")
 	} else {
@@ -2574,7 +2994,16 @@ func RunConfirmWithOptions(opts ConfirmOptions) (ExperimentArtifact, GateDecisio
 
 	nextIDs := []string{}
 	if gate.Passed {
-		nextIDs = []string{"07-safari-check"}
+		if opts.BrowserHardwareVerified {
+			nextIDs = []string{"A1", "B1", "C1", "D1", "E1"}
+		} else {
+			nextIDs = []string{"07-browser-check"}
+		}
+	}
+
+	reproCmd := fmt.Sprintf("go run -mod=readonly ./cogitamus/ada/cmd/trial confirm --control %s --candidate %s --seed %d --paced=%t", control, candidate, opts.Seed, opts.Paced)
+	if liveClient != nil {
+		reproCmd = fmt.Sprintf("go run -mod=readonly ./cogitamus/ada/cmd/trial confirm --live --backend-url \"$ADA_BACKEND_URL\" --token-env %s --paced=true --control %s --candidate %s --seed %d", liveClient.TokenEnv(), control, candidate, opts.Seed)
 	}
 
 	frozenManifest, _ := json.Marshal(manifest)
@@ -2584,40 +3013,45 @@ func RunConfirmWithOptions(opts ConfirmOptions) (ExperimentArtifact, GateDecisio
 			ExperimentID:    "07",
 			RunID:           runID,
 			CodeRevision:    codeRev,
-			ModelID:         turn.DefaultQwenModelID,
+			ModelID:         modelID,
 			VoiceHash:       DefaultVoiceHash,
 			Seed:            opts.Seed,
 			InputProvenance: provenance,
-			BackendMode:     BackendModeOfflineFake,
+			BackendMode:     backendMode,
 			ClockMode:       clockMode,
 			Condition:       fmt.Sprintf("60-turn-abba-%s-vs-%s", control, candidate),
 			Arms:            []string{string(control), string(candidate)},
 			CreatedAtUTC:    time.Now().UTC().Format(time.RFC3339),
 			FrozenManifest:  frozenManifest,
 		},
-		Rows: allRows,
+		Rows:            allRows,
+		SensitivityRows: sensitivityRows,
 		Summary: ExperimentSummary{
-			SchemaVersion:       ArtifactSchemaVersion,
-			ExperimentID:        "07",
-			RunID:               runID,
-			Decision:            overallDecision,
-			ControlArm:          string(control),
-			ChosenArm:           string(candidate),
-			ChosenReason:        chosenReason,
+			SchemaVersion:         ArtifactSchemaVersion,
+			ExperimentID:          "07",
+			RunID:                 runID,
+			Decision:              overallDecision,
+			ControlArm:            string(control),
+			ChosenArm:             string(candidate),
+			ChosenReason:          chosenReason,
 			Arms: map[string]ArmSummary{
 				string(control):   ctrlSummary,
 				string(candidate): candSummary,
 			},
-			Bootstrap:           &boot,
-			CategoryBootstraps:  catBoots,
-			Safety:              safety,
-			Gate:                &gate,
-			FailureTraceIDs:     failureTraceIDs,
-			PendingChecks:       pendingChecks,
-			RemainingUnknowns:   unknowns,
-			NextEligibleIDs:     nextIDs,
-			ReproductionCommand: fmt.Sprintf("go run -mod=readonly ./lab/ada/cmd/trial confirm --control %s --candidate %s --seed %d --paced=%t", control, candidate, opts.Seed, opts.Paced),
-			RollbackCommand:     "Set SpeculationEnabled=false (fall back to S0); all F1/F2 fixes and revision fencing remain intact.",
+			Bootstrap:                 bootPtr,
+			PhraseOnsetProxyBootstrap: proxyPtr,
+			CategoryBootstraps:        catBoots,
+			DriftFlaggedPairs:     driftFlaggedPairs,
+			SensitivityRerunCount: sensitivityReruns,
+			SensitivityBootstrap:  sensBoot,
+			Safety:                safety,
+			Gate:                  &gate,
+			FailureTraceIDs:       failureTraceIDs,
+			PendingChecks:         pendingChecks,
+			RemainingUnknowns:     unknowns,
+			NextEligibleIDs:       nextIDs,
+			ReproductionCommand:   reproCmd,
+			RollbackCommand:       "Set SpeculationEnabled=false (fall back to S0); all F1/F2 fixes and revision fencing remain intact.",
 		},
 	}
 
@@ -2712,7 +3146,7 @@ func ConvertF1StudyToArtifact(res f1.StudyResult, codeRev string, seed int64) Ex
 			BackendMode:     BackendModeOfflineFake,
 			ClockMode:       ClockModeVirtual,
 			CodeRevision:    codeRev,
-			ModelID:         turn.DefaultQwenModelID,
+			ModelID:         adaturn.DefaultQwenModelID,
 			VoiceHash:       DefaultVoiceHash,
 			ClientClockNS: ClientClockNS{
 				TapNS: Int64Ptr(tCtrlNS),
@@ -2745,7 +3179,7 @@ func ConvertF1StudyToArtifact(res f1.StudyResult, codeRev string, seed int64) Ex
 			BackendMode:     BackendModeOfflineFake,
 			ClockMode:       ClockModeVirtual,
 			CodeRevision:    codeRev,
-			ModelID:         turn.DefaultQwenModelID,
+			ModelID:         adaturn.DefaultQwenModelID,
 			VoiceHash:       DefaultVoiceHash,
 			ClientClockNS: ClientClockNS{
 				TapNS: Int64Ptr(tTrtNS),
@@ -2781,7 +3215,7 @@ func ConvertF1StudyToArtifact(res f1.StudyResult, codeRev string, seed int64) Ex
 			ExperimentID:    "F1",
 			RunID:           runID,
 			CodeRevision:    codeRev,
-			ModelID:         turn.DefaultQwenModelID,
+			ModelID:         adaturn.DefaultQwenModelID,
 			VoiceHash:       DefaultVoiceHash,
 			Seed:            seed,
 			InputProvenance: ProvenanceSyntheticOffline,
@@ -2808,7 +3242,7 @@ func ConvertF1StudyToArtifact(res f1.StudyResult, codeRev string, seed int64) Ex
 			PendingChecks:       append([]string(nil), res.RemainingUnknowns...),
 			RemainingUnknowns:   []string{fmt.Sprintf("F1 policy source sha256: %s", res.PolicySHA256)},
 			NextEligibleIDs:     []string{"07", "C1"},
-			ReproductionCommand: fmt.Sprintf("go run -mod=readonly ./lab/ada/cmd/trial f1 --seed %d --out lab/ada/results/F1/run-001", seed),
+			ReproductionCommand: fmt.Sprintf("go run -mod=readonly ./cogitamus/ada/cmd/trial f1 --seed %d --out cogitamus/ada/results/F1/run-001", seed),
 			RollbackCommand:     res.RollbackCommand,
 		},
 	}
@@ -2850,7 +3284,7 @@ func ConvertF2StudyToArtifact(res f2.StudyResult, codeRev string, seed int64) Ex
 			BackendMode:     BackendModeOfflineFake,
 			ClockMode:       ClockModeVirtual,
 			CodeRevision:    codeRev,
-			ModelID:         turn.DefaultQwenModelID,
+			ModelID:         adaturn.DefaultQwenModelID,
 			VoiceHash:       DefaultVoiceHash,
 			ClientClockNS: ClientClockNS{
 				TapNS: Int64Ptr(tCtrlNS),
@@ -2883,7 +3317,7 @@ func ConvertF2StudyToArtifact(res f2.StudyResult, codeRev string, seed int64) Ex
 			BackendMode:     BackendModeOfflineFake,
 			ClockMode:       ClockModeVirtual,
 			CodeRevision:    codeRev,
-			ModelID:         turn.DefaultQwenModelID,
+			ModelID:         adaturn.DefaultQwenModelID,
 			VoiceHash:       DefaultVoiceHash,
 			ClientClockNS: ClientClockNS{
 				TapNS: Int64Ptr(tF2NS),
@@ -2908,7 +3342,7 @@ func ConvertF2StudyToArtifact(res f2.StudyResult, codeRev string, seed int64) Ex
 
 	decision := DecisionInconclusive
 	reason := fmt.Sprintf(
-		"offline F2 contract passed (0 premature listening vs %d baseline, 0 recoverable first-word loss vs %d baseline, warm p95 %.1f ms < 300 ms, 0 leaked tracks); real Safari and microphone checks pending",
+		"offline F2 contract passed (0 premature listening vs %d baseline, 0 recoverable first-word loss vs %d baseline, warm p95 %.1f ms < 300 ms, 0 leaked tracks); real browser and microphone checks pending",
 		res.ControlSummary.PrematureListeningCount, res.ControlSummary.FirstWordCaptureLoss, res.Gate.WarmTapToReadyP95MS,
 	)
 	if !res.Gate.OfflineGatePassed {
@@ -2923,7 +3357,7 @@ func ConvertF2StudyToArtifact(res f2.StudyResult, codeRev string, seed int64) Ex
 			ExperimentID:    "F2",
 			RunID:           runID,
 			CodeRevision:    codeRev,
-			ModelID:         turn.DefaultQwenModelID,
+			ModelID:         adaturn.DefaultQwenModelID,
 			VoiceHash:       DefaultVoiceHash,
 			Seed:            seed,
 			InputProvenance: ProvenanceSyntheticOffline,
@@ -2953,7 +3387,7 @@ func ConvertF2StudyToArtifact(res f2.StudyResult, codeRev string, seed int64) Ex
 				fmt.Sprintf("Negative control (before first available frame) recoverable=%t.", res.NegativeControl.Recoverable),
 			},
 			NextEligibleIDs:     []string{"07", "A1"},
-			ReproductionCommand: fmt.Sprintf("go run -mod=readonly ./lab/ada/cmd/trial f2 --seed %d --out lab/ada/results/F2/run-001", seed),
+			ReproductionCommand: fmt.Sprintf("go run -mod=readonly ./cogitamus/ada/cmd/trial f2 --seed %d --out cogitamus/ada/results/F2/run-001", seed),
 			RollbackCommand:     strings.Join(res.RollbackInstructions, " "),
 		},
 	}

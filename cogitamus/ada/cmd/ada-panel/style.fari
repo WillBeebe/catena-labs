@@ -1,0 +1,249 @@
+fari 4
+export stylesheet ada_panel_style
+  rule ":root"
+    token bg = "#0d1117"
+    token surface = "#151b23"
+    token elevated = "#1c2430"
+    token border = "#2c3645"
+    token ink = "#eef3f8"
+    token muted = "#98a9bc"
+    token accent = "#2fd4bf"
+    token accent_ink = "#06211d"
+    token ok = "#6be29b"
+    token ok_bg = "#122a1e"
+    token warn = "#f4c44e"
+    token warn_bg = "#2b2412"
+    token danger = "#f07167"
+    token danger_bg = "#2d1617"
+    token radius = "12px"
+    token pill = "999px"
+    token sans = "system-ui, \"Segoe UI\", Roboto, sans-serif"
+    token mono = "ui-monospace, Consolas, \"Liberation Mono\", monospace"
+  end
+
+  rule "*, *::before, *::after"
+    box_sizing = "border-box"
+  end
+
+  rule "html, body"
+    margin = "0"
+    padding = "0"
+    min_height = "100%"
+    background = "var(--bg)"
+    color = "var(--ink)"
+    font_family = "var(--sans)"
+    line_height = "1.45"
+  end
+
+  rule ".panel-shell"
+    max_width = "1040px"
+    margin = "0 auto"
+    padding = "24px 20px 48px"
+    display = "grid"
+    gap = "18px"
+  end
+
+  rule ".panel-header"
+    display = "flex"
+    flex_wrap = "wrap"
+    justify_content = "space-between"
+    align_items = "center"
+    gap = "12px"
+    padding = "16px 20px"
+    background = "var(--surface)"
+    border = "1px solid var(--border)"
+    border_radius = "var(--radius)"
+  end
+
+  rule ".panel-title"
+    margin = "0"
+    font_size = "1.25rem"
+    font_weight = "650"
+    letter_spacing = "-0.01em"
+  end
+
+  rule ".panel-subtitle"
+    margin = "4px 0 0"
+    color = "var(--muted)"
+    font_size = "0.875rem"
+  end
+
+  rule ".panel-badges"
+    display = "flex"
+    flex_wrap = "wrap"
+    gap = "8px"
+  end
+
+  rule ".panel-badge"
+    display = "inline-flex"
+    align_items = "center"
+    gap = "6px"
+    padding = "4px 10px"
+    border_radius = "var(--pill)"
+    font_family = "var(--mono)"
+    font_size = "0.75rem"
+    background = "var(--elevated)"
+    border = "1px solid var(--border)"
+    color = "var(--muted)"
+  end
+
+  rule ".panel-badge.is-ok"
+    background = "var(--ok-bg)"
+    border_color = "var(--ok)"
+    color = "var(--ok)"
+  end
+
+  rule ".panel-badge.is-warn"
+    background = "var(--warn-bg)"
+    border_color = "var(--warn)"
+    color = "var(--warn)"
+  end
+
+  rule ".panel-badge.is-locked"
+    background = "var(--danger-bg)"
+    border_color = "var(--danger)"
+    color = "var(--danger)"
+  end
+
+  rule ".panel-card"
+    background = "var(--surface)"
+    border = "1px solid var(--border)"
+    border_radius = "var(--radius)"
+    padding = "18px 20px"
+    display = "grid"
+    gap = "14px"
+  end
+
+  rule ".panel-card h2"
+    margin = "0"
+    font_size = "1.02rem"
+    font_weight = "600"
+  end
+
+  rule ".panel-grid"
+    display = "grid"
+    grid_template_columns = "repeat(2, minmax(0, 1fr))"
+    gap = "14px"
+  end
+
+  rule ".panel-slot"
+    background = "var(--elevated)"
+    border = "1px solid var(--border)"
+    border_radius = "var(--radius)"
+    padding = "14px"
+    display = "grid"
+    gap = "10px"
+  end
+
+  rule ".panel-slot-label"
+    font_family = "var(--mono)"
+    font_size = "0.85rem"
+    font_weight = "650"
+    color = "var(--accent)"
+  end
+
+  rule ".panel-controls"
+    display = "flex"
+    flex_wrap = "wrap"
+    gap = "10px"
+    align_items = "center"
+  end
+
+  rule ".panel-btn"
+    appearance = "none"
+    cursor = "pointer"
+    border = "1px solid var(--border)"
+    border_radius = "var(--pill)"
+    padding = "8px 16px"
+    background = "var(--elevated)"
+    color = "var(--ink)"
+    font_family = "var(--sans)"
+    font_size = "0.875rem"
+    font_weight = "600"
+  end
+
+  rule ".panel-btn.is-primary"
+    background = "var(--accent)"
+    border_color = "var(--accent)"
+    color = "var(--accent-ink)"
+  end
+
+  rule ".panel-btn.is-selected"
+    background = "var(--ok-bg)"
+    border_color = "var(--ok)"
+    color = "var(--ok)"
+  end
+
+  rule ".panel-field"
+    display = "grid"
+    gap = "6px"
+  end
+
+  rule ".panel-field label"
+    font_size = "0.82rem"
+    color = "var(--muted)"
+  end
+
+  rule ".panel-input, .panel-select, .panel-textarea"
+    width = "100%"
+    padding = "8px 10px"
+    border_radius = "8px"
+    border = "1px solid var(--border)"
+    background = "var(--bg)"
+    color = "var(--ink)"
+    font_family = "var(--sans)"
+    font_size = "0.875rem"
+  end
+
+  rule ".panel-tokens"
+    display = "flex"
+    flex_wrap = "wrap"
+    gap = "6px"
+  end
+
+  rule ".panel-word-btn"
+    cursor = "pointer"
+    padding = "6px 10px"
+    border_radius = "8px"
+    border = "1px solid var(--border)"
+    background = "var(--elevated)"
+    color = "var(--ink)"
+    font_family = "var(--mono)"
+    font_size = "0.82rem"
+  end
+
+  rule ".panel-word-btn.is-marked"
+    background = "var(--accent)"
+    border_color = "var(--accent)"
+    color = "var(--accent-ink)"
+  end
+
+  rule ".panel-table"
+    width = "100%"
+    border_collapse = "collapse"
+    font_size = "0.85rem"
+  end
+
+  rule ".panel-table th, .panel-table td"
+    text_align = "left"
+    padding = "8px 10px"
+    border_bottom = "1px solid var(--border)"
+  end
+
+  rule ".panel-table th"
+    color = "var(--muted)"
+    font_family = "var(--mono)"
+    font_size = "0.75rem"
+    text_transform = "uppercase"
+  end
+
+  rule ".panel-status"
+    font_family = "var(--mono)"
+    font_size = "0.8rem"
+    color = "var(--muted)"
+  end
+
+  rule ".panel-audio"
+    width = "100%"
+  end
+end

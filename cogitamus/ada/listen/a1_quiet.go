@@ -224,7 +224,7 @@ type AdaptiveConfig struct {
 }
 
 // AdaptiveTwoThresholdDetector tracks recent signal and noise floor estimates
-// and runs the Fari 4 dual-threshold hysteresis FSM (onset/active/hold/silence)
+// and runs the Fari 5 dual-threshold hysteresis FSM (onset/active/hold/silence)
 // while keeping the endpoint rule (550 ms -> 560 ms) and PCM trimming
 // (capture.TrimSlice: 220 ms onset, 160 ms release) strictly frozen.
 type AdaptiveTwoThresholdDetector struct {
@@ -1227,7 +1227,7 @@ func RunA1(seed int64, codeRev string) (A1Result, replay.ExperimentArtifact, err
 			Safety:              replay.SafetyCounts{},
 			Gate:                gate,
 			NextEligibleIDs:     nextEligible,
-			ReproductionCommand: "go test -mod=readonly -count=1 -run TestRunA1 ./lab/ada/listen/...",
+			ReproductionCommand: "go test -mod=readonly -count=1 -run TestRunA1 ./cogitamus/ada/listen/...",
 			RollbackCommand:     "set AdaptiveConfig.Enabled=false or call listen.FallbackDetector(cfg)",
 		},
 	}

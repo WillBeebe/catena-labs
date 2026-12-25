@@ -190,8 +190,9 @@ type armStats struct {
 
 // AdaptiveController is the small, bounded, per-session online Cogitamus
 // contextual bandit (UCB-with-cost-budget) choosing among {defer, asr_only,
-// plan, silent_render} under hard-coded Fari 4 endpoint, privacy, load, and
-// deterministic off-switch guardrails.
+// plan, silent_render} under hard-coded Fari 5 endpoint, privacy, load, and
+// deterministic off-switch guardrails. Online learning is disabled by default
+// until explicitly enabled via SetLearningEnabled(true).
 type AdaptiveController struct {
 	sessionID         string
 	learningEnabled   bool
@@ -209,7 +210,8 @@ type AdaptiveController struct {
 }
 
 // NewAdaptiveController constructs a bounded online controller initialized for
-// sessionID. Calling ResetSession completely zeroes all learned state.
+// sessionID with online learning disabled by default. Calling ResetSession
+// completely zeroes all learned state.
 func NewAdaptiveController(sessionID string, frozenFixedAction SpecAction, offSwitchFallback OffSwitchFallback) *AdaptiveController {
 	if frozenFixedAction == "" {
 		frozenFixedAction = ActionASROnly
@@ -218,7 +220,7 @@ func NewAdaptiveController(sessionID string, frozenFixedAction SpecAction, offSw
 		offSwitchFallback = FallbackS0
 	}
 	c := &AdaptiveController{
-		learningEnabled:   true,
+		learningEnabled:   false,
 		offSwitchFallback: offSwitchFallback,
 		frozenFixedAction: frozenFixedAction,
 		explorationC:      0.16,
@@ -269,7 +271,7 @@ func (c *AdaptiveController) SetOffSwitchFallback(fb OffSwitchFallback) {
 func (c *AdaptiveController) ObservedTurnCount() int { return c.observedTurns }
 
 // SelectAction chooses an action strictly from causal pre-turn context and
-// enforces hard-coded Fari 4 validate_action guardrails.
+// enforces hard-coded Fari 5 validate_action guardrails.
 func (c *AdaptiveController) SelectAction(ctx CausalContext) (regime ContextRegime, proposed SpecAction, executed SpecAction, guardReason string) {
 	regime = ClassifyCausalRegime(ctx)
 	underHighLoad := ctx.Load.UnderLoad() || !ctx.EagerAllowed
@@ -334,7 +336,7 @@ func (c *AdaptiveController) SelectAction(ctx CausalContext) (regime ContextRegi
 		}
 	}
 
-	// Always pass the bandit's proposed action through compiled Fari 4 guardrails.
+	// Always pass the bandit's proposed action through compiled Fari 5 guardrails.
 	executed = ValidateAction(c.learningEnabled, ctx.EndpointSafe, ctx.PrivacySafe, underHighLoad, proposed)
 	guardReason = "admitted"
 	if executed != proposed {
@@ -830,7 +832,7 @@ func newWave3Rig(seed int64) (*wave3Rig, error) {
 	if err != nil {
 		return nil, fmt.Errorf("e4 init locked A2 predictor: %w", err)
 	}
-	backend := e3.SafariWorklet48kProfile()
+	backend := e3.Worklet48kProfile()
 	return &wave3Rig{
 		seed:         seed,
 		lockedA2:     pred,
@@ -918,7 +920,7 @@ func (r *wave3Rig) executeAction(turn WorkloadTurn, env *sessionEnv, act SpecAct
 	m.EventSequence = []string{"turn_start", "action_" + string(act)}
 
 	// 1. E3 BrowserScheduler load & bounded queue scheduling check.
-	sched := e3.NewBrowserScheduler(e3.ModeBoundedPriority, e3.SafariWorklet48kProfile(), e3.DefaultLaneCaps())
+	sched := e3.NewBrowserScheduler(e3.ModeBoundedPriority, e3.Worklet48kProfile(), e3.DefaultLaneCaps())
 	sched.SetLoad(turn.Load)
 	qMS := sched.Backend().RenderQuantumMS
 	if act == ActionSilentRender && !sched.EagerAllowed() {
@@ -1167,7 +1169,7 @@ func (r *wave3Rig) executeAction(turn WorkloadTurn, env *sessionEnv, act SpecAct
 
 	// On hesitant/continuing turns when speculative planning was triggered
 	// (ActionPlan / ActionSilentRender), cancelling in-flight speculative
-	// planning/context work and draining the single Elora text inference slot
+	// planning/context work and draining the single private text inference slot
 	// (E1 cancellation cost) adds real slot-reclaim & recomputation delay.
 	if (act == ActionPlan || act == ActionSilentRender) && turn.UserContinued {
 		cancelReclaimMS := 142.0

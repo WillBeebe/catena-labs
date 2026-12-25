@@ -9,7 +9,7 @@ import (
 	"github.com/WillBeebe/catena-labs/cogitamus/ada/listen/a3/internal/a3policy"
 )
 
-//go:generate sh -c "faric go -package a3policy policy.fari > internal/a3policy/policy_gen.go"
+//go:generate sh -c "GOWORK=off go run -mod=readonly github.com/WillBeebe/fari/wire/cmd/faric app -experimental-app -profile go -target go_lib -package a3policy -o - policy.fari > internal/a3policy/policy_gen.go.tmp && mv internal/a3policy/policy_gen.go.tmp internal/a3policy/policy_gen.go"
 
 const (
 	// Gate320MS is the earliest confident adaptive release gate (320 ms).
@@ -102,10 +102,10 @@ func ThresholdsFromBaseConfPPM(minConf480PPM int) ReleaseThresholds {
 
 // PolicySourceSHA256 returns the exact SHA-256 digest of the compiled policy.fari source.
 func PolicySourceSHA256() string {
-	return a3policy.SourceSHA256
+	return a3policy.FariSourceDigest
 }
 
-// EvalSelectReleaseGate evaluates the Fari 4 select_release_gate refrain using
+// EvalSelectReleaseGate evaluates the Fari 5 select_release_gate pure fn using
 // the locked accepted thresholds. Out-of-range inputs fail closed to Gate560MS.
 func EvalSelectReleaseGate(
 	enabled bool,
@@ -119,7 +119,7 @@ func EvalSelectReleaseGate(
 	if contProbPPM < 0 || contProbPPM > maxPPM || confidencePPM < 0 || confidencePPM > maxPPM {
 		return Gate560MS
 	}
-	gate, err := a3policy.SelectReleaseGate(
+	gate, err := a3policy.TrySelectReleaseGate(
 		enabled,
 		shadowMode,
 		uint64(contProbPPM),
@@ -134,8 +134,8 @@ func EvalSelectReleaseGate(
 	return int(gate)
 }
 
-// EvalSelectReleaseGateThresholded evaluates the Fari 4 select_release_gate_thresholded
-// refrain for risk-versus-delay sweeps. Out-of-range inputs fail closed to Gate560MS.
+// EvalSelectReleaseGateThresholded evaluates the Fari 5 select_release_gate_thresholded
+// pure fn for risk-versus-delay sweeps. Out-of-range inputs fail closed to Gate560MS.
 func EvalSelectReleaseGateThresholded(
 	enabled bool,
 	shadowMode bool,
@@ -156,7 +156,7 @@ func EvalSelectReleaseGateThresholded(
 		th.MaxCont480PPM < 0 || th.MaxCont480PPM > maxPPM {
 		return Gate560MS
 	}
-	gate, err := a3policy.SelectReleaseGateThresholded(
+	gate, err := a3policy.TrySelectReleaseGateThresholded(
 		enabled,
 		shadowMode,
 		uint64(contProbPPM),

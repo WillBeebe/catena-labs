@@ -120,7 +120,7 @@ type ASCIIPlots struct {
 	CumulativeComputePlot string `json:"cumulative_compute_plot"`
 }
 
-// E4GateCheck records every SWARM.md E4 advancement gate and Fari 4 verdict.
+// E4GateCheck records every SWARM.md E4 advancement gate and Fari 5 verdict.
 type E4GateCheck struct {
 	Passed                   bool     `json:"passed"`
 	Decision                 string   `json:"decision"`
@@ -174,7 +174,7 @@ type E4Result struct {
 // RunE4 executes the full E4 · Learn when to speculate terminal integration
 // study: separate 40-turn calibration to freeze PolicyBestFixed, chronological
 // 120-turn evaluation across 4 prespecified slices and 4 isolated sessions with
-// per-session reset, 10,000-draw cluster paired bootstrap CI, hard-coded Fari 4
+// per-session reset, 10,000-draw cluster paired bootstrap CI, hard-coded Fari 5
 // safety & advancement gate verification, and redacted ExperimentArtifact export.
 func RunE4(seed int64, codeRev string) (E4Result, replay.ExperimentArtifact, error) {
 	if strings.TrimSpace(codeRev) == "" {
@@ -212,6 +212,7 @@ func RunE4(seed int64, codeRev string) (E4Result, replay.ExperimentArtifact, err
 	}
 
 	controller := NewAdaptiveController("", bestFixedAction, FallbackBestFixed)
+	controller.SetLearningEnabled(true)
 	safety := SafetyAudit{}
 
 	// Aggregate per-regime policy table across all 4 isolated sessions for reporting
@@ -561,7 +562,7 @@ func RunE4(seed int64, codeRev string) (E4Result, replay.ExperimentArtifact, err
 		safety.DroppedCaptureFrames +
 		safety.AudioGaps
 
-	// Evaluate E4 advancement gate via Fari 4 accept_e4_advancement.
+	// Evaluate E4 advancement gate via Fari 5 accept_e4_advancement.
 	pairedGainPct := 0.0
 	ciLowPct := 0.0
 	ciHighPct := 0.0
@@ -728,13 +729,13 @@ func RunE4(seed int64, codeRev string) (E4Result, replay.ExperimentArtifact, err
 			Gate:               replayGate,
 			FailureTraceIDs:    failureTraceIDs,
 			PendingChecks: []string{
-				"private_supervised_elora_trial_with_real_browser_workers",
+				"private_supervised_inference_trial_with_real_browser_workers",
 			},
 			RemainingUnknowns: []string{
-				"live_device_safari_audio_worklet_jitter_under_real_thermal_load",
+				"live_device_browser_audio_worklet_jitter_under_real_thermal_load",
 			},
 			NextEligibleIDs:     nil, // terminal integration study
-			ReproductionCommand: "go test -race -mod=readonly -count=1 -v ./lab/ada/runtime/e4/...",
+			ReproductionCommand: "go test -race -mod=readonly -count=1 -v ./cogitamus/ada/runtime/e4/...",
 			RollbackCommand:     "Set AdaptiveController.SetLearningEnabled(false) to restore frozen best fixed policy or S0 Defer",
 		},
 	}
@@ -963,12 +964,12 @@ func evaluateE4Gate(
 func buildIntegrationRecommendation(g E4GateCheck, bestFixed SpecAction) string {
 	if g.Passed {
 		return fmt.Sprintf(
-			"ADVANCE to supervised private Elora integration behind the deterministic LearningEnabled off-switch (default fallback: frozen %s or S0 defer). Keep Fari 4 validate_action hard-coded for endpoint, privacy, and E3 high-load silent-render bans, reset controller tables on every session boundary, and verify real Safari AudioWorklet jitter before broader private rollout.",
+			"ADVANCE to supervised private inference integration behind the deterministic LearningEnabled off-switch (default fallback: frozen %s or S0 defer). Keep Fari 5 validate_action hard-coded for endpoint, privacy, and E3 high-load silent-render bans, reset controller tables on every session boundary, and verify real browser AudioWorklet jitter before broader private rollout.",
 			bestFixed,
 		)
 	}
 	return fmt.Sprintf(
-		"RETIRE online adaptive learner and retain frozen best fixed policy (%s) or S0 defer under hard-coded Fari 4 endpoint, privacy, and E3 load guardrails.",
+		"RETIRE online adaptive learner and retain frozen best fixed policy (%s) or S0 defer under hard-coded Fari 5 endpoint, privacy, and E3 load guardrails.",
 		bestFixed,
 	)
 }

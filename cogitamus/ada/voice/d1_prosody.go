@@ -1413,7 +1413,7 @@ func RunD1(seed int64, codeRev string) (D1Result, replay.ExperimentArtifact, err
 				"Human perceptual preference for one-clause lookahead vs persistent control across questions, corrections, gentle pushbacks, and excited speech",
 			},
 			NextEligibleIDs:     []string{"D2"},
-			ReproductionCommand: fmt.Sprintf("go test -race -mod=readonly -count=1 -v ./lab/ada/voice/... -run TestD1"),
+			ReproductionCommand: fmt.Sprintf("go test -race -mod=readonly -count=1 -v ./cogitamus/ada/voice/... -run TestD1"),
 			RollbackCommand:     "restore engine/turn.js persistent end-of-clause state propagation (ModePersistent)",
 		},
 	}

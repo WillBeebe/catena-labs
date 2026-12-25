@@ -296,8 +296,8 @@ func (g *StreamGuard) Push(chunk string) []string {
 			continue
 		}
 
-		// Still a candidate prefix: enforce 160-character cap via Fari 4 policy.
-		action, err := f1policy.DecideHoldback(
+		// Still a candidate prefix: enforce 160-character cap via Fari 5 policy.
+		actionRes, err := f1policy.TryDecideHoldback(
 			true,
 			g.currentlyEligible(),
 			true,
@@ -305,7 +305,7 @@ func (g *StreamGuard) Push(chunk string) []string {
 			uint64(heldRunes),
 			uint64(g.maxHoldback),
 		)
-		if err == nil && action == f1policy.OpenerActionFallback {
+		if err == nil && actionRes.Ok && actionRes.Val == f1policy.OpenerAction_Fallback() {
 			// Fail closed: discard unresolved candidate sentence through its end.
 			g.heldBuf.Reset()
 			g.pendingSep.Reset()
@@ -370,14 +370,14 @@ func (g *StreamGuard) Flush() (FlushResult, error) {
 		OpenerSuppressedCount: g.suppressedCount,
 	}
 
-	// If the opener (or capped uncertain prefix) was the ENTIRE answer, decide retry/fallback via Fari 4.
+	// If the opener (or capped uncertain prefix) was the ENTIRE answer, decide retry/fallback via Fari 5.
 	if !hasOtherContent && g.suppressedCount > 0 {
 		fbText, fbOK := g.selectFallback()
-		action, err := f1policy.DecideDelivery(true, true, false, false, false, fbOK)
+		action, err := f1policy.TryDecideDelivery(true, true, false, false, false, fbOK)
 		if err != nil {
 			return res, err
 		}
-		if action == f1policy.DeliveryActionRetryOnce && g.cfg.RetryFn != nil {
+		if action == f1policy.DeliveryAction_RetryOnce() && g.cfg.RetryFn != nil {
 			res.RetryAttempted = true
 			retryOut, retryErr := g.cfg.RetryFn(RetryRequest{
 				Topic:            g.cfg.Topic,
@@ -418,12 +418,12 @@ func (g *StreamGuard) Flush() (FlushResult, error) {
 		}
 
 		// Retry unavailable, failed, or still triggered -> decide fallback vs request_retry.
-		postAction, err := f1policy.DecideDelivery(true, true, false, true, false, fbOK)
+		postAction, err := f1policy.TryDecideDelivery(true, true, false, true, false, fbOK)
 		if err != nil {
 			return res, err
 		}
 		switch postAction {
-		case f1policy.DeliveryActionEmitFallback:
+		case f1policy.DeliveryAction_EmitFallback():
 			res.FallbackUsed = true
 			res.Status = GuardFallback
 			res.EmittedDeltas = append(res.EmittedDeltas, fbText)

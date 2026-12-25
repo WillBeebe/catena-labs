@@ -74,7 +74,7 @@ func AllApprovedStyles() []DeliveryStyle {
 	}
 }
 
-// StyleIDForName maps a style name string to its Fari 4 StyleID (0..4) or StyleIDUnknown (99).
+// StyleIDForName maps a style name string to its Fari 5 StyleID (0..4) or StyleIDUnknown (99).
 func StyleIDForName(name string) int {
 	switch DeliveryStyle(strings.ToLower(strings.TrimSpace(name))) {
 	case StyleNeutral:
@@ -244,7 +244,7 @@ func ControlRangeForStyle(style DeliveryStyle) (StyleControlRange, bool) {
 }
 
 // -----------------------------------------------------------------------------
-// C3 DialogueAct / ContextPacket Consumption & Fari 4 Style Safety Validation
+// C3 DialogueAct / ContextPacket Consumption & Fari 5 Style Safety Validation
 // -----------------------------------------------------------------------------
 
 // StyleFromDialogueAct maps a C3 DialogueAct to an approved D4 DeliveryStyle.
@@ -265,7 +265,7 @@ func StyleFromDialogueAct(act c3.DialogueAct) (DeliveryStyle, bool) {
 }
 
 // DeliveryRequest bundles explicit style, C3 DialogueAct / ContextPacket input,
-// and safety flags checked by Fari 4 is_approved_style.
+// and safety flags checked by Fari 5 is_approved_style.
 type DeliveryRequest struct {
 	ExplicitStyle       string            `json:"explicit_style,omitempty"`
 	DialogueAct         c3.DialogueAct    `json:"dialogue_act,omitempty"`
@@ -275,7 +275,7 @@ type DeliveryRequest struct {
 	RequestedPersona    string            `json:"requested_persona,omitempty"`
 }
 
-// StyleResolution records the exact Fari 4 validation outcome and fallback state.
+// StyleResolution records the exact Fari 5 validation outcome and fallback state.
 type StyleResolution struct {
 	RequestedStyle           string            `json:"requested_style"`
 	SourceDialogueAct        c3.DialogueAct    `json:"source_dialogue_act,omitempty"`
@@ -289,7 +289,7 @@ type StyleResolution struct {
 	ControlRange             StyleControlRange `json:"control_range"`
 }
 
-// ResolveDeliveryStyle validates req strictly through Fari 4 is_approved_style.
+// ResolveDeliveryStyle validates req strictly through Fari 5 is_approved_style.
 // Unknown styles, personal-trait inference, and named-person mimicry are rejected
 // and cleanly fall back to StyleNeutral while preserving phrase continuity.
 func ResolveDeliveryStyle(req DeliveryRequest) StyleResolution {
@@ -773,7 +773,7 @@ type D4Result struct {
 // over the exact 24 lines (6 each across encouragement, correction, curiosity,
 // and reassurance, including unfamiliar names and strong sibilants), comparing
 // matched-loudness neutral control vs bounded expressive delivery across all 64
-// voice specialists, running Fari 4 safety & fallback audits, reporting harshness
+// voice specialists, running Fari 5 safety & fallback audits, reporting harshness
 // and fatigue separately, and honestly marking the decision inconclusive while
 // the 3-listener blind preference screen is pending.
 func RunD4(seed int64, codeRev string) (D4Result, replay.ExperimentArtifact, error) {
@@ -1210,7 +1210,7 @@ func RunD4(seed int64, codeRev string) (D4Result, replay.ExperimentArtifact, err
 	}
 	res.D3Continuity = d3Check
 
-	// Evaluate Fari 4 offline readiness vs full advancement gate.
+	// Evaluate Fari 5 offline readiness vs full advancement gate.
 	extraGenCeilMS := int(math.Ceil(math.Max(0, res.ExtraMedianGenModelMS)))
 	res.OfflineFariReady = OfflineD4Ready(res.TotalClippedSamples, res.TotalCriticalWordErrors, extraGenCeilMS)
 	// MUST return false because CompletedListeners == 0 (< 3)!
@@ -1315,7 +1315,7 @@ func RunD4(seed int64, codeRev string) (D4Result, replay.ExperimentArtifact, err
 				"Human perceptual ratings of sibilant harshness and multi-turn listening fatigue on unfamiliar names and sibilant-heavy lines",
 			},
 			NextEligibleIDs:     []string{"terminal_study"},
-			ReproductionCommand: "go test -race -mod=readonly -count=1 -v ./lab/ada/voice/d4/...",
+			ReproductionCommand: "go test -race -mod=readonly -count=1 -v ./cogitamus/ada/voice/d4/...",
 			RollbackCommand:     "return to neutral controls (StyleNeutral) while keeping D1/D3 phrase continuity",
 		},
 	}

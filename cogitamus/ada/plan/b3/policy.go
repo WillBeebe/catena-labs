@@ -7,20 +7,20 @@ package b3
 
 import "github.com/WillBeebe/catena-labs/cogitamus/ada/plan/b3/internal/b3policy"
 
-//go:generate sh -c "mkdir -p internal/b3policy && faric go -package b3policy policy.fari > internal/b3policy/policy_gen.go"
+//go:generate sh -c "mkdir -p internal/b3policy && GOWORK=off go run -mod=readonly github.com/WillBeebe/fari/wire/cmd/faric app -experimental-app -profile go -target go_lib -package b3policy -o - policy.fari > internal/b3policy/policy_gen.go"
 
 const (
 	maxFariMillionths = 1_000_000
 	maxFariSlots      = 16
 
-	// Locked Fari 4 strategy thresholds (in millionths, matching policy.fari).
+	// Locked Fari 5 strategy thresholds (in millionths, matching policy.fari).
 	HighConfidenceThreshPPM = 700_000
 	ConfidentStopMaxProbPPM = 150_000
 	MinAbstainSketchConfPPM = 100_000
 )
 
-// Strategy is the bounded speculation decision produced by the Fari 4
-// choose_strategy refrain.
+// Strategy is the bounded speculation decision produced by the Fari 5
+// choose_strategy function.
 type Strategy string
 
 const (
@@ -32,7 +32,7 @@ const (
 // PolicySourceSHA256 returns the exact SHA-256 digest of the compiled
 // policy.fari source.
 func PolicySourceSHA256() string {
-	return b3policy.SourceSHA256
+	return b3policy.FariSourceDigest
 }
 
 // StrategyInput holds the strictly causal inputs passed to Fari choose_strategy.
@@ -47,23 +47,23 @@ type StrategyInput struct {
 
 func fromFariStrategy(s b3policy.Strategy) Strategy {
 	switch s {
-	case b3policy.StrategySingleDraft:
+	case b3policy.Strategy_SingleDraft():
 		return StrategySingleDraft
-	case b3policy.StrategyDualSketch:
+	case b3policy.Strategy_DualSketch():
 		return StrategyDualSketch
 	default:
 		return StrategyDefer
 	}
 }
 
-// ChooseStrategy evaluates the compiled Fari 4 choose_strategy refrain.
+// ChooseStrategy evaluates the compiled Fari 5 choose_strategy function.
 // Disabled or out-of-range inputs fail closed to StrategyDefer.
 func ChooseStrategy(in StrategyInput) Strategy {
 	if in.ContProbPPM < 0 || in.ContProbPPM > maxFariMillionths ||
 		in.ConfidencePPM < 0 || in.ConfidencePPM > maxFariMillionths {
 		return StrategyDefer
 	}
-	res, err := b3policy.ChooseStrategy(
+	res, err := b3policy.TryChooseStrategy(
 		in.Enabled,
 		uint64(in.ContProbPPM),
 		uint64(in.ConfidencePPM),
@@ -71,27 +71,27 @@ func ChooseStrategy(in StrategyInput) Strategy {
 		in.SlotBusy,
 		in.LateNegationRisk,
 	)
-	if err != nil {
+	if err != nil || !res.Ok {
 		return StrategyDefer
 	}
-	return fromFariStrategy(res)
+	return fromFariStrategy(res.Val)
 }
 
-// CanCommitSketch evaluates the compiled Fari 4 can_commit_sketch safety guard.
+// CanCommitSketch evaluates the compiled Fari 5 can_commit_sketch safety guard.
 // Out-of-range slot counts fail closed to false.
 func CanCommitSketch(finalEvidenceArrived, inventedFact, staleNegation bool, llmSlotsUsed, maxLLMSlots int) bool {
 	if llmSlotsUsed < 0 || llmSlotsUsed > maxFariSlots ||
 		maxLLMSlots < 0 || maxLLMSlots > maxFariSlots {
 		return false
 	}
-	ok, err := b3policy.CanCommitSketch(
+	res, err := b3policy.TryCanCommitSketch(
 		finalEvidenceArrived,
 		inventedFact,
 		staleNegation,
 		uint64(llmSlotsUsed),
 		uint64(maxLLMSlots),
 	)
-	return err == nil && ok
+	return err == nil && res.Ok && res.Val
 }
 
 // Pure Go reference implementations retained for exhaustive Go-vs-Fari parity tests.

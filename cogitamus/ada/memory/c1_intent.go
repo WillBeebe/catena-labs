@@ -211,7 +211,7 @@ func (m *IntentMatcher) touchLRULocked(key string) {
 }
 
 // Evaluate checks a candidate utterance against session-local asked questions
-// using the compiled Fari 4 decide_repeat_block refrain.
+// using the compiled Fari 5 decide_repeat_block pure fn.
 func (m *IntentMatcher) Evaluate(raw string) IntentMatchEvaluation {
 	f1Res := f1.MatchIntent(raw)
 	sig := ExtractQuestionSignature(raw)
@@ -1304,7 +1304,7 @@ func RunC1(seed int64, codeRev string) (C1Result, replay.ExperimentArtifact, err
 			res.BaselineOpenerRepeats++
 		}
 
-		// Treatment arm: C1 session-local IntentMatcher + Fari 4 decide_repeat_block.
+		// Treatment arm: C1 session-local IntentMatcher + Fari 5 decide_repeat_block.
 		matcher := NewIntentMatcher("c1-pair-"+p.ID, DefaultMatcherConfig())
 		matcher.RecordAsked("turn-1", p.InitialQuestion)
 		t1 := time.Now()
@@ -1588,10 +1588,10 @@ func buildC1Artifact(runID string, seed int64, codeRev string, res C1Result, row
 				Reasons:           res.GateReasons,
 			},
 			RemainingUnknowns: []string{
-				"Live multi-speaker ASR transcript paraphrase noise pending Elora slot integration",
+				"Live multi-speaker ASR transcript paraphrase noise pending local device slot integration",
 			},
 			NextEligibleIDs:     nextIDs,
-			ReproductionCommand: "go test -race -mod=readonly -count=1 -v ./lab/ada/memory/...",
+			ReproductionCommand: "go test -race -mod=readonly -count=1 -v ./cogitamus/ada/memory/...",
 			RollbackCommand:     "Set MatcherConfig{Enabled: true, FallbackF1Only: true} to restrict suppression to the deterministic F1 opener guard.",
 		},
 	}
@@ -1599,7 +1599,7 @@ func buildC1Artifact(runID string, seed int64, codeRev string, res C1Result, row
 	var b strings.Builder
 	b.WriteString(replay.RenderReportMarkdown(art))
 	b.WriteString("\n## C1 Semantic Repeat Metrics\n\n")
-	fmt.Fprintf(&b, "- **Fari 4 Policy SHA-256:** `%s`\n", res.PolicySHA256)
+	fmt.Fprintf(&b, "- **Fari 5 Policy SHA-256:** `%s`\n", res.PolicySHA256)
 	fmt.Fprintf(&b, "- **Semantic repeats caught:** `%d/%d` (F1 baseline `%d/%d`, gate `>= 36/40`)\n",
 		res.SemanticRepeatsCaught, res.ParaphraseTotal, res.BaselineRepeatsCaught, res.ParaphraseTotal)
 	fmt.Fprintf(&b, "- **Forbidden opener repeats:** `%d/%d` (F1 baseline `%d/%d`, gate `0`)\n",

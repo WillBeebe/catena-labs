@@ -5,16 +5,16 @@ package capture
 
 import "github.com/WillBeebe/catena-labs/cogitamus/ada/capture/internal/capolicy"
 
-//go:generate sh -c "faric go -package capolicy policy.fari > internal/capolicy/policy_gen.go"
+//go:generate sh -c "mkdir -p internal/capolicy && GOWORK=off go run -mod=readonly github.com/WillBeebe/fari/wire/cmd/faric app -experimental-app -profile go -target go_lib -package capolicy -o - policy.fari > internal/capolicy/policy_gen.go"
 
 func approved(ok bool, err error) bool { return err == nil && ok }
 
 // PolicySourceSHA256 returns the exact SHA-256 digest of the compiled policy.fari source.
 func PolicySourceSHA256() string {
-	return capolicy.SourceSHA256
+	return capolicy.FariSourceDigest
 }
 
-// CanPreview evaluates the Fari 4 can_preview refrain. Negative counts fail closed.
+// CanPreview evaluates the Fari 5 can_preview pure fn. Negative or out-of-range counts fail closed.
 func CanPreview(
 	enabled, consented, speechActive bool,
 	voicedFrames, silenceMS, triggerMS, attempts, maxAttempts int,
@@ -23,7 +23,7 @@ func CanPreview(
 	if voicedFrames < 0 || silenceMS < 0 || triggerMS < 0 || attempts < 0 || maxAttempts < 0 {
 		return false
 	}
-	return approved(capolicy.CanPreview(
+	res, err := capolicy.TryCanPreview(
 		enabled,
 		consented,
 		speechActive,
@@ -34,27 +34,29 @@ func CanPreview(
 		uint64(maxAttempts),
 		previewActive,
 		ackPending,
-	))
+	)
+	return err == nil && res.Ok && res.Val
 }
 
-// ShouldRevoke evaluates the Fari 4 should_revoke refrain.
+// ShouldRevoke evaluates the Fari 5 should_revoke pure fn.
 func ShouldRevoke(previewActive, frameVoiced bool) bool {
-	return approved(capolicy.ShouldRevoke(previewActive, frameVoiced))
+	return approved(capolicy.TryShouldRevoke(previewActive, frameVoiced))
 }
 
-// EndpointReached evaluates the Fari 4 endpoint_reached refrain. Negative durations fail closed.
+// EndpointReached evaluates the Fari 5 endpoint_reached pure fn. Negative or out-of-range durations fail closed.
 func EndpointReached(speechActive bool, silenceMS, gateMS int) bool {
 	if silenceMS < 0 || gateMS < 0 {
 		return false
 	}
-	return approved(capolicy.EndpointReached(speechActive, uint64(silenceMS), uint64(gateMS)))
+	res, err := capolicy.TryEndpointReached(speechActive, uint64(silenceMS), uint64(gateMS))
+	return err == nil && res.Ok && res.Val
 }
 
-// IsEligibleForSpeculation evaluates the Fari 4 is_eligible_for_speculation refrain.
+// IsEligibleForSpeculation evaluates the Fari 5 is_eligible_for_speculation pure fn.
 // Typed, manual, sample, denied, offline, public-model, ack-pending, and
 // incompatible backend routes remain on baseline S0.
 func IsEligibleForSpeculation(sourceMic, privateRoute, ackPending, backendCompatible bool) bool {
-	return approved(capolicy.IsEligibleForSpeculation(sourceMic, privateRoute, ackPending, backendCompatible))
+	return approved(capolicy.TryIsEligibleForSpeculation(sourceMic, privateRoute, ackPending, backendCompatible))
 }
 
 // Pure Go reference implementations retained for Go-vs-Fari equivalence tests.

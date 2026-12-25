@@ -1,29 +1,165 @@
 package a3
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"math/rand"
 	"os"
+	"os/exec"
 	"path/filepath"
+	goruntime "runtime"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/WillBeebe/catena-labs/cogitamus/ada/capture"
 	"github.com/WillBeebe/catena-labs/cogitamus/ada/listen"
+	"github.com/WillBeebe/catena-labs/cogitamus/ada/listen/a3/internal/a3policy"
 	"github.com/WillBeebe/catena-labs/cogitamus/ada/replay"
 	"github.com/WillBeebe/catena-labs/cogitamus/ada/runtime"
 )
 
-func TestFariPolicySHA256Pin(t *testing.T) {
-	raw, err := os.ReadFile("policy.fari")
+func sha256HexFile(t *testing.T, path string) string {
+	t.Helper()
+	raw, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatalf("read policy.fari: %v", err)
+		t.Fatalf("read %s: %v", path, err)
 	}
 	sum := sha256.Sum256(raw)
-	want := hex.EncodeToString(sum[:])
+	return hex.EncodeToString(sum[:])
+}
+
+func assertLinePresent(t *testing.T, path, wantTrimmedLine string) {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read %s: %v", path, err)
+	}
+	for _, line := range strings.Split(string(raw), "\n") {
+		if strings.TrimSpace(line) == wantTrimmedLine {
+			return
+		}
+	}
+	t.Fatalf("%s missing pinned compiler entry %q", path, wantTrimmedLine)
+}
+
+func envWithGoWorkOff() []string {
+	env := make([]string, 0, len(os.Environ())+1)
+	for _, kv := range os.Environ() {
+		if strings.HasPrefix(kv, "GOWORK=") {
+			continue
+		}
+		env = append(env, kv)
+	}
+	return append(env, "GOWORK=off")
+}
+
+func runPinnedFaricGoLib(t *testing.T, pkgName, sourcePath string) []byte {
+	t.Helper()
+	goBin := "go"
+	if root := goruntime.GOROOT(); root != "" {
+		goBin = filepath.Join(root, "bin", "go")
+	}
+	cmd := exec.Command(
+		goBin, "run", "-mod=readonly",
+		"github.com/WillBeebe/fari/wire/cmd/faric",
+		"app", "-experimental-app", "-profile", "go", "-target", "go_lib",
+		"-package", pkgName, "-o", "-", sourcePath,
+	)
+	cmd.Env = envWithGoWorkOff()
+	out, err := cmd.Output()
+	if err != nil {
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			t.Fatalf("go.mod-pinned faric failed: %v\nstderr:\n%s", err, string(ee.Stderr))
+		}
+		t.Fatalf("go.mod-pinned faric failed: %v", err)
+	}
+	return out
+}
+
+func TestFariPolicySHA256Pin(t *testing.T) {
+	const (
+		wantCompilerModLine   = "github.com/WillBeebe/fari/wire v0.0.0-20261224061007-f0b860dd2fc2"
+		wantCompilerSumLine   = "github.com/WillBeebe/fari/wire v0.0.0-20261224061007-f0b860dd2fc2 h1:dfYgK0lcXCWEE1xFDVTBuEnBFgxPxYurCzHPJ7iAv84="
+		wantSourceDigest      = "13e31f5c0bf818a067b71d18ae3476e99ace5bc162dcd37eaf42d1d089f9cdf0"
+		wantInterfaceDigest   = "69b640269ae4f2eb686f04e1262ad2d9719ce8bd3a1bd2c5a7e6ebed20b6eade"
+		wantPlanDigest        = "ba91e4a469f8501cf8b672163f0b2b494e337cfcf7c0c7148f3d90942420f862"
+		wantGeneratedGoSHA256 = "6ea92e0a7f60260b259c77c0843d2d643ce5d88ddc571f61f24595d0956cd4cf"
+	)
+
+	// Pin compiler module revision & checksum in go.mod / go.sum.
+	assertLinePresent(t, filepath.Join("..", "..", "..", "..", "go.mod"), wantCompilerModLine)
+	assertLinePresent(t, filepath.Join("..", "..", "..", "..", "go.sum"), wantCompilerSumLine)
+
+	if a3policy.FariABI != "fari.application/1" {
+		t.Fatalf("a3policy.FariABI = %q, want %q", a3policy.FariABI, "fari.application/1")
+	}
+	if a3policy.FariEdition != "fari 5" {
+		t.Fatalf("a3policy.FariEdition = %q, want %q", a3policy.FariEdition, "fari 5")
+	}
+	if a3policy.FariModule != "a3policy" {
+		t.Fatalf("a3policy.FariModule = %q, want %q", a3policy.FariModule, "a3policy")
+	}
+	if a3policy.FariTarget != "go_lib" {
+		t.Fatalf("a3policy.FariTarget = %q, want %q", a3policy.FariTarget, "go_lib")
+	}
+	if a3policy.FariSchemaVersion != "1" {
+		t.Fatalf("a3policy.FariSchemaVersion = %q, want %q", a3policy.FariSchemaVersion, "1")
+	}
+	if a3policy.FariCompilerProfile != "ada_listen_a3_policy" {
+		t.Fatalf("a3policy.FariCompilerProfile = %q, want %q", a3policy.FariCompilerProfile, "ada_listen_a3_policy")
+	}
+
+	want := sha256HexFile(t, "policy.fari")
 	got := PolicySourceSHA256()
-	if got != want {
-		t.Fatalf("policy.fari SHA-256 mismatch: compiled=%s disk=%s (run go generate ./lab/ada/listen/a3/...)", got, want)
+	if got != want || a3policy.FariSourceDigest != want {
+		t.Fatalf("policy.fari SHA-256 mismatch: compiled=%s digest=%s disk=%s (run go generate ./cogitamus/ada/listen/a3/...)",
+			got, a3policy.FariSourceDigest, want)
+	}
+	if want != wantSourceDigest {
+		t.Fatalf("policy.fari SHA-256 = %s, want pinned %s", want, wantSourceDigest)
+	}
+	if a3policy.FariInterfaceDigest != wantInterfaceDigest {
+		t.Fatalf("a3policy.FariInterfaceDigest = %s, want pinned %s", a3policy.FariInterfaceDigest, wantInterfaceDigest)
+	}
+	if a3policy.FariPlanDigest != wantPlanDigest {
+		t.Fatalf("a3policy.FariPlanDigest = %s, want pinned %s", a3policy.FariPlanDigest, wantPlanDigest)
+	}
+
+	genPath := filepath.Join("internal", "a3policy", "policy_gen.go")
+	diskGen, err := os.ReadFile(genPath)
+	if err != nil {
+		t.Fatalf("read %s: %v", genPath, err)
+	}
+	diskSum := sha256.Sum256(diskGen)
+	if genSHA := hex.EncodeToString(diskSum[:]); genSHA != wantGeneratedGoSHA256 {
+		t.Fatalf("generated policy_gen.go SHA-256 = %s, want pinned %s", genSHA, wantGeneratedGoSHA256)
+	}
+
+	// Unconditionally invoke the go.mod-pinned compiler and verify exact byte parity.
+	reGen := runPinnedFaricGoLib(t, "a3policy", "policy.fari")
+	reSum := sha256.Sum256(reGen)
+	if gotRe := hex.EncodeToString(reSum[:]); gotRe != wantGeneratedGoSHA256 {
+		t.Fatalf("go.mod-pinned faric output SHA-256 = %s, want %s", gotRe, wantGeneratedGoSHA256)
+	}
+	if !bytes.Equal(reGen, diskGen) {
+		t.Fatalf("go.mod-pinned faric output bytes differ from checked-in %s", genPath)
+	}
+
+	// Pin reference manifest and pre-migration Fari 4 recorded A3 corpus on disk.
+	corpusPins := map[string]string{
+		filepath.Join("..", "..", "testdata", "manifest.json"):                  "fde5ce370af1cb68e5ec95f2102552861b55da26ba5582db0487d4b6a4615e7b",
+		filepath.Join("..", "..", "results", "A3", "run-001", "manifest.json"): "4b2aac77e27241348b0d814124ae0363574ff290d8abd41eb1a692da108005c5",
+		filepath.Join("..", "..", "results", "A3", "run-001", "summary.json"):  "c47ba9d36ad7fe53b0173be4276e41ad574b0491a8eb3365d78eec4fb2a1f160",
+		filepath.Join("..", "..", "results", "A3", "run-001", "rows.jsonl"):    "2a1bad05d09f65c9e015c5f7ab1489a269bf487a00db138a2c15fe7bae821ffd",
+	}
+	for path, wantHash := range corpusPins {
+		if gotHash := sha256HexFile(t, path); gotHash != wantHash {
+			t.Fatalf("pinned reference corpus %s SHA-256 = %s, want %s", path, gotHash, wantHash)
+		}
 	}
 }
 
@@ -87,6 +223,121 @@ func TestGoVsFariEquivalenceCorpus(t *testing.T) {
 	}
 	if sweepCases < 100 {
 		t.Fatalf("expected >= 100 thresholded cases, got %d", sweepCases)
+	}
+
+	// Direct Fari 5 Try* boundary, out-of-range fail-closed, and randomized parity vectors.
+	if g, err := a3policy.TrySelectReleaseGate(true, false, maxPPM+1, 900_000, false, true, false); err != nil || g != Gate560MS {
+		t.Fatalf("expected out-of-range TrySelectReleaseGate fail-closed 560, got (%d, %v)", g, err)
+	}
+	if g, err := a3policy.TrySelectReleaseGateThresholded(true, false, 50_000, 900_000, false, true, false, maxPPM+1, 80_000, 720_000, 140_000, 600_000, 200_000); err != nil || g != Gate560MS {
+		t.Fatalf("expected out-of-range TrySelectReleaseGateThresholded fail-closed 560, got (%d, %v)", g, err)
+	}
+	rng := rand.New(rand.NewSource(70713))
+	randPPM := func() int {
+		switch rng.Intn(6) {
+		case 0:
+			return -1
+		case 1:
+			return 0
+		case 2:
+			return maxPPM
+		case 3:
+			return maxPPM + 1
+		default:
+			return rng.Intn(maxPPM + 1)
+		}
+	}
+	for i := 0; i < 2000; i++ {
+		en, sh, ab, tr, inc := rng.Intn(2) == 1, rng.Intn(2) == 1, rng.Intn(2) == 1, rng.Intn(2) == 1, rng.Intn(2) == 1
+		cp, cf := randPPM(), randPPM()
+		if got, want := EvalSelectReleaseGate(en, sh, cp, cf, ab, tr, inc), selectReleaseGateRef(en, sh, cp, cf, ab, tr, inc); got != want {
+			t.Fatalf("rand EvalSelectReleaseGate iter %d mismatch: got=%d want=%d", i, got, want)
+		}
+		th := ReleaseThresholds{
+			MinConf320PPM: randPPM(),
+			MaxCont320PPM: randPPM(),
+			MinConf400PPM: randPPM(),
+			MaxCont400PPM: randPPM(),
+			MinConf480PPM: randPPM(),
+			MaxCont480PPM: randPPM(),
+		}
+		if got, want := EvalSelectReleaseGateThresholded(en, sh, cp, cf, ab, tr, inc, th), selectReleaseGateThresholdedRef(en, sh, cp, cf, ab, tr, inc, th); got != want {
+			t.Fatalf("rand EvalSelectReleaseGateThresholded iter %d mismatch: got=%d want=%d", i, got, want)
+		}
+	}
+
+	// Hardcoded pre-migration Fari 4 input/verdict vectors (independent of Go ref helpers).
+	type recordedA3Vector struct {
+		name                             string
+		en, sh, abstain, trReady, incomp bool
+		contProb, conf                   int
+		want                             int
+	}
+	for _, tc := range []recordedA3Vector{
+		{name: "disabled_fallback_560", en: false, sh: false, contProb: 80_000, conf: 840_000, trReady: true, want: 560},
+		{name: "shadow_complete_560", en: true, sh: true, contProb: 80_000, conf: 840_000, trReady: true, want: 560},
+		{name: "shadow_incomplete_560", en: true, sh: true, contProb: 500_000, conf: 200_000, abstain: true, incomp: true, want: 560},
+		{name: "incomplete_abstention_900", en: true, sh: false, contProb: 80_000, conf: 840_000, abstain: true, trReady: true, incomp: true, want: 900},
+		{name: "incomplete_low_conf_900", en: true, sh: false, contProb: 80_000, conf: 839_999, trReady: true, incomp: true, want: 900},
+		{name: "incomplete_high_cont_tie_900", en: true, sh: false, contProb: 200_000, conf: 840_000, trReady: true, incomp: true, want: 900},
+		{name: "incomplete_confident_560", en: true, sh: false, contProb: 199_999, conf: 840_000, trReady: true, incomp: true, want: 560},
+		{name: "complete_abstain_560", en: true, sh: false, contProb: 80_000, conf: 840_000, abstain: true, trReady: true, want: 560},
+		{name: "complete_unverified_transport_560", en: true, sh: false, contProb: 80_000, conf: 840_000, trReady: false, want: 560},
+		{name: "exact_320_tie_80000_840000", en: true, sh: false, contProb: 80_000, conf: 840_000, trReady: true, want: 320},
+		{name: "just_outside_320_cont_falls_to_400", en: true, sh: false, contProb: 80_001, conf: 840_000, trReady: true, want: 400},
+		{name: "just_outside_320_conf_falls_to_400", en: true, sh: false, contProb: 80_000, conf: 839_999, trReady: true, want: 400},
+		{name: "exact_400_tie_140000_720000", en: true, sh: false, contProb: 140_000, conf: 720_000, trReady: true, want: 400},
+		{name: "just_outside_400_cont_falls_to_480", en: true, sh: false, contProb: 140_001, conf: 720_000, trReady: true, want: 480},
+		{name: "exact_480_tie_200000_600000", en: true, sh: false, contProb: 200_000, conf: 600_000, trReady: true, want: 480},
+		{name: "just_outside_480_cont_560", en: true, sh: false, contProb: 200_001, conf: 600_000, trReady: true, want: 560},
+		{name: "just_outside_480_conf_560", en: true, sh: false, contProb: 200_000, conf: 599_999, trReady: true, want: 560},
+		{name: "negative_cont_fail_closed_560", en: true, sh: false, contProb: -1, conf: 900_000, trReady: true, want: 560},
+		{name: "over_max_conf_fail_closed_560", en: true, sh: false, contProb: 10_000, conf: maxPPM + 1, trReady: true, want: 560},
+	} {
+		if got := EvalSelectReleaseGate(tc.en, tc.sh, tc.contProb, tc.conf, tc.abstain, tc.trReady, tc.incomp); got != tc.want {
+			t.Fatalf("recorded A3 vector %s: got=%d want=%d", tc.name, got, tc.want)
+		}
+		if got := EvalSelectReleaseGateThresholded(tc.en, tc.sh, tc.contProb, tc.conf, tc.abstain, tc.trReady, tc.incomp, defTh); got != tc.want {
+			t.Fatalf("recorded A3 thresholded vector %s: got=%d want=%d", tc.name, got, tc.want)
+		}
+		if tc.contProb >= 0 && tc.conf >= 0 {
+			if rawGate, err := a3policy.TrySelectReleaseGate(tc.en, tc.sh, uint64(tc.contProb), uint64(tc.conf), tc.abstain, tc.trReady, tc.incomp); err != nil || int(rawGate) != tc.want {
+				t.Fatalf("recorded TrySelectReleaseGate %s: got=(%d,%v) want=%d", tc.name, rawGate, err, tc.want)
+			}
+		}
+	}
+}
+
+func TestFari5A3RecordedCorpusReplayParity(t *testing.T) {
+	recA3, err := replay.ReadArtifactDir(filepath.Join("..", "..", "results", "A3", "run-001"))
+	if err != nil {
+		t.Fatalf("ReadArtifactDir(A3): %v", err)
+	}
+	if !strings.Contains(string(recA3.Manifest.FrozenManifest), "82437a8341de22827615ef1f4a88e8fef1188372097532b4139907a7714da98f") {
+		t.Fatalf("expected pre-migration Fari 4 A3 policy sha in manifest, got %s", string(recA3.Manifest.FrozenManifest))
+	}
+
+	_, gotA3, err := RunA3(7107, "430425f")
+	if err != nil {
+		t.Fatalf("RunA3(7107): %v", err)
+	}
+	if gotA3.Summary.Decision != recA3.Summary.Decision || gotA3.Summary.ChosenArm != recA3.Summary.ChosenArm {
+		t.Fatalf("A3 summary mismatch: got=(%s,%s) want=(%s,%s)",
+			gotA3.Summary.Decision, gotA3.Summary.ChosenArm, recA3.Summary.Decision, recA3.Summary.ChosenArm)
+	}
+	if len(gotA3.Rows) != len(recA3.Rows) {
+		t.Fatalf("A3 row count = %d, want %d", len(gotA3.Rows), len(recA3.Rows))
+	}
+	for i := range recA3.Rows {
+		g, w := gotA3.Rows[i], recA3.Rows[i]
+		if g.TrialID != w.TrialID || g.Arm != w.Arm || g.Category != w.Category ||
+			!slices.Equal(g.EventSequence, w.EventSequence) ||
+			g.FinalDisposition != w.FinalDisposition || g.CorrectnessLabel != w.CorrectnessLabel ||
+			g.CutoffCount != w.CutoffCount || g.SafetyViolation != w.SafetyViolation {
+			t.Fatalf("A3 recorded row[%d] (%s) drift: got={disp=%s label=%s cutoff=%d seq=%v} want={disp=%s label=%s cutoff=%d seq=%v}",
+				i, w.TrialID, g.FinalDisposition, g.CorrectnessLabel, g.CutoffCount, g.EventSequence,
+				w.FinalDisposition, w.CorrectnessLabel, w.CutoffCount, w.EventSequence)
+		}
 	}
 }
 

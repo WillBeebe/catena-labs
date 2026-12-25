@@ -1,4 +1,4 @@
-// Package f1 implements "F1 · Ask the opener once" from lab/ada/SWARM.md:
+// Package f1 implements "F1 · Ask the opener once" from cogitamus/ada/SWARM.md:
 // bounded RAM-only Memoria session tracking, deterministic English intent matching,
 // streaming output guarding ahead of delta display and clause splitting, compact
 // provider context summaries, and a controlled offline evaluation suite.
@@ -12,7 +12,12 @@ import (
 	"github.com/WillBeebe/catena-labs/cogitamus/ada/f1/internal/f1policy"
 )
 
-//go:generate sh -c "faric go -package f1policy policy.fari > internal/f1policy/policy_gen.go"
+//go:generate sh -c "mkdir -p internal/f1policy && GOWORK=off go run -mod=readonly github.com/WillBeebe/fari/wire/cmd/faric app -experimental-app -profile go -target go_lib -package f1policy -o - policy.fari > internal/f1policy/policy_gen.go"
+
+// PolicySourceSHA256 returns the exact SHA-256 digest of the compiled policy.fari source.
+func PolicySourceSHA256() string {
+	return f1policy.FariSourceDigest
+}
 
 const (
 	// IntentOpenTopic is the canonical key for the unsolicited open-topic invitation.
@@ -21,7 +26,7 @@ const (
 	// MaxOtherIntents caps non-pinned intent keys stored per session in RAM LRU.
 	MaxOtherIntents = 32
 
-	// MaxAcknowledgedHistory mirrors the local Elora RAM window of five acknowledged exchanges.
+	// MaxAcknowledgedHistory mirrors the local host RAM window of five acknowledged exchanges.
 	MaxAcknowledgedHistory = 5
 )
 
@@ -225,7 +230,7 @@ func (s *SessionMemory) SetModel(modelID string) {
 	}
 }
 
-// CanAskOpener evaluates opener eligibility via the compiled Fari 4 refrain.
+// CanAskOpener evaluates opener eligibility via the compiled Fari 5 pure fn.
 func (s *SessionMemory) CanAskOpener() bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -254,7 +259,7 @@ func (s *SessionMemory) canAskOpenerLocked() bool {
 		reserved = true
 	}
 	sessionLatched := s.latch.Epoch == s.epoch && s.latch.PresentedIntent == IntentOpenTopic && s.latch.PresentedTurnID != ""
-	ok, err := f1policy.OpenerEligible(s.epoch > 0, asked, reserved, presented, suppressed, sessionLatched)
+	ok, err := f1policy.TryOpenerEligible(s.epoch > 0, asked, reserved, presented, suppressed, sessionLatched)
 	return err == nil && ok
 }
 
@@ -333,11 +338,11 @@ func (s *SessionMemory) Reserve(epoch uint64, turnID, intent string, isDraft boo
 	alreadySuppressed := s.isSuppressedLocked(intent)
 	alreadyReservedOther := s.isReservedOtherTurnLocked(intent, turnID)
 
-	outcome, err := f1policy.DecideLatch(false, false, true, alreadyPresented, alreadySuppressed, alreadyReservedOther, false, false)
+	outcome, err := f1policy.TryDecideLatch(false, false, true, alreadyPresented, alreadySuppressed, alreadyReservedOther, false, false)
 	if err != nil {
 		return false, err
 	}
-	if outcome != f1policy.LatchOutcomeMarkReserved {
+	if outcome != f1policy.LatchOutcome_MarkReserved() {
 		return false, nil
 	}
 
@@ -407,22 +412,22 @@ func (s *SessionMemory) MarkPresented(epoch uint64, turnID, intent string, isDra
 	defer s.mu.Unlock()
 
 	alreadyPresented := s.isServerPresentedLocked(intent)
-	mut, err := f1policy.RecordPresented(isDraft, epoch == s.epoch, alreadyPresented)
+	mut, err := f1policy.TryRecordPresented(isDraft, epoch == s.epoch, alreadyPresented)
 	if err != nil {
 		return false, err
 	}
 	switch mut {
-	case f1policy.MemoryMutationDenyDraft:
+	case f1policy.MemoryMutation_DenyDraft():
 		return false, ErrDraftMutationForbidden
-	case f1policy.MemoryMutationDenyStaleEpoch:
+	case f1policy.MemoryMutation_DenyStaleEpoch():
 		return false, ErrStaleEpoch
-	case f1policy.MemoryMutationIdempotentNoop:
+	case f1policy.MemoryMutation_IdempotentNoop():
 		// Clear pending resend flag once server confirms receipt.
 		if intent == IntentOpenTopic && s.latch.PendingReceipt {
 			s.latch.PendingReceipt = false
 		}
 		return false, nil
-	case f1policy.MemoryMutationApply:
+	case f1policy.MemoryMutation_Apply():
 		s.seq++
 		rec := s.getRecordLocked(intent)
 		if rec == nil {
@@ -470,11 +475,11 @@ func (s *SessionMemory) DiscardUnseenReservation(epoch uint64, turnID, intent st
 	delete(s.pendingExchanges, turnID)
 
 	alreadyPresented := s.isPresentedLocked(intent)
-	outcome, err := f1policy.DecideLatch(false, false, true, alreadyPresented, s.isSuppressedLocked(intent), false, true, false)
+	outcome, err := f1policy.TryDecideLatch(false, false, true, alreadyPresented, s.isSuppressedLocked(intent), false, true, false)
 	if err != nil {
 		return false, err
 	}
-	if outcome != f1policy.LatchOutcomeDiscardReservation {
+	if outcome != f1policy.LatchOutcome_DiscardReservation() {
 		return false, nil
 	}
 
@@ -504,11 +509,11 @@ func (s *SessionMemory) SuppressOnAmbiguousDelivery(epoch uint64, intent string)
 	if epoch != s.epoch {
 		return ErrStaleEpoch
 	}
-	outcome, err := f1policy.DecideLatch(false, false, true, s.isPresentedLocked(intent), s.isSuppressedLocked(intent), false, false, true)
+	outcome, err := f1policy.TryDecideLatch(false, false, true, s.isPresentedLocked(intent), s.isSuppressedLocked(intent), false, false, true)
 	if err != nil {
 		return err
 	}
-	if outcome != f1policy.LatchOutcomeMarkSuppressed {
+	if outcome != f1policy.LatchOutcome_MarkSuppressed() {
 		return nil
 	}
 	s.seq++
@@ -563,14 +568,14 @@ func (s *SessionMemory) AckTurn(epoch uint64, turnID string, isDraft bool) (bool
 	stopped := s.stoppedTurns[turnID]
 	alreadyCommitted := s.ackedTurns[turnID]
 
-	mut, err := f1policy.CommitAck(isDraft, epoch == s.epoch, validPending, stopped, alreadyCommitted)
+	mut, err := f1policy.TryCommitAck(isDraft, epoch == s.epoch, validPending, stopped, alreadyCommitted)
 	if err != nil {
 		return false, err
 	}
 	switch mut {
-	case f1policy.MemoryMutationDenyDraft:
+	case f1policy.MemoryMutation_DenyDraft():
 		return false, ErrDraftMutationForbidden
-	case f1policy.MemoryMutationDenyStaleEpoch:
+	case f1policy.MemoryMutation_DenyStaleEpoch():
 		if epoch != s.epoch {
 			return false, ErrStaleEpoch
 		}
@@ -578,9 +583,9 @@ func (s *SessionMemory) AckTurn(epoch uint64, turnID string, isDraft bool) (bool
 			return false, ErrStoppedTurn
 		}
 		return false, ErrUnknownPendingTurn
-	case f1policy.MemoryMutationIdempotentNoop:
+	case f1policy.MemoryMutation_IdempotentNoop():
 		return false, nil
-	case f1policy.MemoryMutationApply:
+	case f1policy.MemoryMutation_Apply():
 		pending := s.pendingExchanges[turnID]
 		delete(s.pendingExchanges, turnID)
 		s.ackedTurns[turnID] = true
@@ -665,7 +670,7 @@ func (s *SessionMemory) RecordOtherIntent(epoch uint64, turnID, intent string, s
 func (s *SessionMemory) Clear() uint64 {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, _ = f1policy.DecideLatch(true, false, true, false, false, false, false, false)
+	_, _ = f1policy.TryDecideLatch(true, false, true, false, false, false, false, false)
 	s.epoch++
 	s.stateVersion++
 	s.pinned = nil
@@ -700,8 +705,8 @@ func (s *SessionMemory) putRecordLocked(rec *IntentRecord) {
 	s.others[rec.Intent] = rec
 	s.lruOrder = append(s.lruOrder, rec.Intent)
 	for {
-		evict, err := f1policy.ShouldEvictKey(false, uint64(len(s.others)), MaxOtherIntents)
-		if err != nil || !evict || len(s.lruOrder) == 0 {
+		evictRes, err := f1policy.TryShouldEvictKey(false, uint64(len(s.others)), MaxOtherIntents)
+		if err != nil || !evictRes.Ok || !evictRes.Val || len(s.lruOrder) == 0 {
 			break
 		}
 		oldest := s.lruOrder[0]

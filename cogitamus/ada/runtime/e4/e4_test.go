@@ -128,8 +128,9 @@ func TestWave3ParentsIntegratedAndZeroWave4Imports(t *testing.T) {
 }
 
 func TestChronologicalPostOutcomeOnlyLearningNoLookahead(t *testing.T) {
-	// 1. Reject unfinalized outcome updates.
+	// 1. Reject unfinalized outcome updates even when online learning is enabled.
 	ctrl := NewAdaptiveController("sess-causal", ActionASROnly, FallbackS0)
+	ctrl.SetLearningEnabled(true)
 	err := ctrl.ObserveOutcome(RegimeStableIdle, TurnOutcome{
 		SessionID: "sess-causal",
 		TurnID:    "t-001",
@@ -165,6 +166,7 @@ func TestChronologicalPostOutcomeOnlyLearningNoLookahead(t *testing.T) {
 	runPrefix := func(turns []WorkloadTurn) []SpecAction {
 		env := newSessionEnv(turns[0].SessionID, 77, false)
 		c := NewAdaptiveController(turns[0].SessionID, ActionPlan, FallbackS0)
+		c.SetLearningEnabled(true)
 		chosen := make([]SpecAction, 20)
 		for i := 0; i < 20; i++ {
 			cctx, err := rig.buildCausalContext(turns[i], env)
@@ -203,6 +205,7 @@ func TestChronologicalPostOutcomeOnlyLearningNoLookahead(t *testing.T) {
 
 func TestPerSessionResetZeroCrossSessionLeak(t *testing.T) {
 	ctrl := NewAdaptiveController("sess-alpha", ActionPlan, FallbackS0)
+	ctrl.SetLearningEnabled(true)
 
 	// Train heavily in sess-alpha so SilentRender dominates RegimeStableIdle.
 	for i := 0; i < 20; i++ {
@@ -244,6 +247,7 @@ func TestPerSessionResetZeroCrossSessionLeak(t *testing.T) {
 
 	// Decisions in sess-beta must match a brand-new fresh controller identically.
 	fresh := NewAdaptiveController("sess-beta", ActionPlan, FallbackS0)
+	fresh.SetLearningEnabled(true)
 	cctx := CausalContext{
 		SessionID:    "sess-beta",
 		TurnID:       "beta-1",
@@ -261,6 +265,7 @@ func TestPerSessionResetZeroCrossSessionLeak(t *testing.T) {
 
 func TestHardCodedEndpointPrivacyAndLoadLimits(t *testing.T) {
 	ctrl := NewAdaptiveController("sess-guard", ActionSilentRender, FallbackBestFixed)
+	ctrl.SetLearningEnabled(true)
 	// Strongly reward ActionSilentRender in RegimeStableIdle so learner always prefers it.
 	for _, a := range AllSpecActions {
 		lat := 1100.0

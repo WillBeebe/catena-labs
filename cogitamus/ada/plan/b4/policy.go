@@ -7,12 +7,12 @@ package b4
 
 import "github.com/WillBeebe/catena-labs/cogitamus/ada/plan/b4/internal/b4policy"
 
-//go:generate sh -c "mkdir -p internal/b4policy && faric go -package b4policy policy.fari > internal/b4policy/policy_gen.go"
+//go:generate sh -c "mkdir -p internal/b4policy && GOWORK=off go run -mod=readonly github.com/WillBeebe/fari/wire/cmd/faric app -experimental-app -profile go -target go_lib -package b4policy -o - policy.fari > internal/b4policy/policy_gen.go"
 
 const maxFariClauseCount = 64
 
 // RepairAction is the deterministic in-flight repair vs restart decision produced
-// by the compiled Fari 4 choose_repair_action refrain.
+// by the compiled Fari 5 choose_repair_action function.
 type RepairAction string
 
 const (
@@ -25,7 +25,7 @@ const (
 // PolicySourceSHA256 returns the exact SHA-256 digest of the compiled
 // policy.fari source.
 func PolicySourceSHA256() string {
-	return b4policy.SourceSHA256
+	return b4policy.FariSourceDigest
 }
 
 // RepairPolicyInput holds the causal inputs passed to Fari choose_repair_action.
@@ -39,41 +39,41 @@ type RepairPolicyInput struct {
 
 func fromFariRepairAction(a b4policy.RepairAction) RepairAction {
 	switch a {
-	case b4policy.RepairActionFreshRestart:
+	case b4policy.RepairAction_FreshRestart():
 		return ActionFreshRestart
-	case b4policy.RepairActionSilentReplace:
+	case b4policy.RepairAction_SilentReplace():
 		return ActionSilentReplace
-	case b4policy.RepairActionRepairContinue:
+	case b4policy.RepairAction_RepairContinue():
 		return ActionRepairContinue
 	default:
 		return ActionFenceWait
 	}
 }
 
-// ChooseRepairAction evaluates the compiled Fari 4 choose_repair_action refrain.
+// ChooseRepairAction evaluates the compiled Fari 5 choose_repair_action function.
 // Out-of-range clause counts fail closed to ActionFenceWait.
 func ChooseRepairAction(in RepairPolicyInput) RepairAction {
 	if in.PlayedClauses < 0 || in.PlayedClauses > maxFariClauseCount ||
 		in.QueuedClauses < 0 || in.QueuedClauses > maxFariClauseCount {
 		return ActionFenceWait
 	}
-	res, err := b4policy.ChooseRepairAction(
+	res, err := b4policy.TryChooseRepairAction(
 		in.Enabled,
 		in.StopFenced,
 		in.AudibleContradiction,
 		uint64(in.PlayedClauses),
 		uint64(in.QueuedClauses),
 	)
-	if err != nil {
+	if err != nil || !res.Ok {
 		return ActionFenceWait
 	}
-	return fromFariRepairAction(res)
+	return fromFariRepairAction(res.Val)
 }
 
-// AllowEmitTail evaluates the compiled Fari 4 allow_emit_tail safety guard.
+// AllowEmitTail evaluates the compiled Fari 5 allow_emit_tail safety guard.
 // Once stopFenceActive is true, any obsolete tail is strictly blocked (false).
 func AllowEmitTail(stopFenceActive, isObsoleteTail bool) bool {
-	ok, err := b4policy.AllowEmitTail(stopFenceActive, isObsoleteTail)
+	ok, err := b4policy.TryAllowEmitTail(stopFenceActive, isObsoleteTail)
 	return err == nil && ok
 }
 
