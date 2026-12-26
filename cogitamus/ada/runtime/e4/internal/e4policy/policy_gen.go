@@ -28,11 +28,14 @@ func (e F5TrapError) Error() string { return f5fmt.Sprintf("%s: %s", e.Code, e.M
 const f5MaxCallDepth = 8
 
 func f5AssertDepth(depth int) int {
-	next := depth + 1
-	if next > f5MaxCallDepth {
-		panic(F5TrapError{Code: "F5-BOUND", Message: f5fmt.Sprintf("call depth %d exceeds MaxCallDepth %d", next, f5MaxCallDepth)})
+	if depth >= f5MaxCallDepth {
+		f5TrapDepth(depth + 1)
 	}
-	return next
+	return depth + 1
+}
+
+func f5TrapDepth(depth int) {
+	panic(F5TrapError{Code: "F5-BOUND", Message: f5fmt.Sprintf("call depth %d exceeds MaxCallDepth %d", depth, f5MaxCallDepth)})
 }
 
 type SpecAction struct {
@@ -101,17 +104,7 @@ func SpecAction_SilentRender() SpecAction {
 	return SpecAction{Tag: "SilentRender"}
 }
 
-func f5Cmp_3(a, b uint64) int {
-	if a < b {
-		return -1
-	}
-	if a > b {
-		return 1
-	}
-	return 0
-}
-
-func f5Valid_13(v SpecAction) error {
+func f5Valid_12(v SpecAction) error {
 	switch v.Tag {
 	case "Defer":
 	case "ASROnly":
@@ -124,14 +117,12 @@ func f5Valid_13(v SpecAction) error {
 	return nil
 }
 
-func f5Eq_33(a, b uint64) bool { return f5Cmp_3(a, b) == 0 }
-
 func f5Impl_in_count_range(f5Depth int, v_v_1 uint64) bool {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
 	_ = v_v_1
 	var _f5Ret_2 bool
-	_f5Ret_2 = f5Cmp_3(v_v_1, uint64(1000000000)) <= 0
+	_f5Ret_2 = (v_v_1 <= uint64(1000000000))
 	return _f5Ret_2
 }
 
@@ -139,108 +130,108 @@ func fn_in_count_range(v_v_1 uint64) bool {
 	return f5Impl_in_count_range(0, v_v_1)
 }
 
-func f5Impl_in_basis_points_range(f5Depth int, v_v_4 uint64) bool {
+func f5Impl_in_basis_points_range(f5Depth int, v_v_3 uint64) bool {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_v_4
-	var _f5Ret_5 bool
-	_f5Ret_5 = f5Cmp_3(v_v_4, uint64(100000)) <= 0
-	return _f5Ret_5
+	_ = v_v_3
+	var _f5Ret_4 bool
+	_f5Ret_4 = (v_v_3 <= uint64(100000))
+	return _f5Ret_4
 }
 
-func fn_in_basis_points_range(v_v_4 uint64) bool {
-	return f5Impl_in_basis_points_range(0, v_v_4)
+func fn_in_basis_points_range(v_v_3 uint64) bool {
+	return f5Impl_in_basis_points_range(0, v_v_3)
 }
 
-func f5Impl_in_millis_range(f5Depth int, v_v_6 uint64) bool {
+func f5Impl_in_millis_range(f5Depth int, v_v_5 uint64) bool {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_v_6
-	var _f5Ret_7 bool
-	_f5Ret_7 = f5Cmp_3(v_v_6, uint64(60000)) <= 0
-	return _f5Ret_7
+	_ = v_v_5
+	var _f5Ret_6 bool
+	_f5Ret_6 = (v_v_5 <= uint64(60000))
+	return _f5Ret_6
 }
 
-func fn_in_millis_range(v_v_6 uint64) bool {
-	return f5Impl_in_millis_range(0, v_v_6)
+func fn_in_millis_range(v_v_5 uint64) bool {
+	return f5Impl_in_millis_range(0, v_v_5)
 }
 
-func f5Impl_validate_action(f5Depth int, v_learning_enabled_8 bool, v_endpoint_safe_9 bool, v_privacy_safe_10 bool, v_under_high_load_11 bool, v_requested_action_12 SpecAction) SpecAction {
+func f5Impl_validate_action(f5Depth int, v_learning_enabled_7 bool, v_endpoint_safe_8 bool, v_privacy_safe_9 bool, v_under_high_load_10 bool, v_requested_action_11 SpecAction) SpecAction {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_learning_enabled_8
-	_ = v_endpoint_safe_9
-	_ = v_privacy_safe_10
-	_ = v_under_high_load_11
-	_ = v_requested_action_12
-	if err := f5Valid_13(v_requested_action_12); err != nil {
+	_ = v_learning_enabled_7
+	_ = v_endpoint_safe_8
+	_ = v_privacy_safe_9
+	_ = v_under_high_load_10
+	_ = v_requested_action_11
+	if err := f5Valid_12(v_requested_action_11); err != nil {
 		panic(F5TrapError{Code: "F5-BOUND", Message: err.Error()})
 	}
-	var _f5Ret_14 SpecAction
+	var _f5Ret_13 SpecAction
+	var _tmp_14 bool
+	_ = _tmp_14
 	var _tmp_15 bool
 	_ = _tmp_15
 	var _tmp_16 bool
 	_ = _tmp_16
-	var _tmp_17 bool
-	_ = _tmp_17
-	_tmp_17 = !v_learning_enabled_8
-	if _tmp_17 {
-		_tmp_16 = true
-	} else {
-		_tmp_16 = !v_endpoint_safe_9
-	}
+	_tmp_16 = !v_learning_enabled_7
 	if _tmp_16 {
 		_tmp_15 = true
 	} else {
-		_tmp_15 = !v_privacy_safe_10
+		_tmp_15 = !v_endpoint_safe_8
 	}
 	if _tmp_15 {
-		_f5Ret_14 = SpecAction{Tag: "Defer"}
+		_tmp_14 = true
 	} else {
-		_scrut_18 := v_requested_action_12
-		_ = _scrut_18
-		_matched_19 := false
-		if !_matched_19 {
-			if _scrut_18.Tag == "Defer" {
-				_matched_19 = true
-				_f5Ret_14 = SpecAction{Tag: "Defer"}
+		_tmp_14 = !v_privacy_safe_9
+	}
+	if _tmp_14 {
+		_f5Ret_13 = SpecAction{Tag: "Defer"}
+	} else {
+		_scrut_17 := v_requested_action_11
+		_ = _scrut_17
+		_matched_18 := false
+		if !_matched_18 {
+			if _scrut_17.Tag == "Defer" {
+				_matched_18 = true
+				_f5Ret_13 = SpecAction{Tag: "Defer"}
 			}
 		}
-		if !_matched_19 {
-			if _scrut_18.Tag == "ASROnly" {
-				_matched_19 = true
-				_f5Ret_14 = SpecAction{Tag: "ASROnly"}
+		if !_matched_18 {
+			if _scrut_17.Tag == "ASROnly" {
+				_matched_18 = true
+				_f5Ret_13 = SpecAction{Tag: "ASROnly"}
 			}
 		}
-		if !_matched_19 {
-			if _scrut_18.Tag == "Plan" {
-				_matched_19 = true
-				_f5Ret_14 = SpecAction{Tag: "Plan"}
+		if !_matched_18 {
+			if _scrut_17.Tag == "Plan" {
+				_matched_18 = true
+				_f5Ret_13 = SpecAction{Tag: "Plan"}
 			}
 		}
-		if !_matched_19 {
-			if _scrut_18.Tag == "SilentRender" {
-				_matched_19 = true
-				if v_under_high_load_11 {
-					_f5Ret_14 = SpecAction{Tag: "ASROnly"}
+		if !_matched_18 {
+			if _scrut_17.Tag == "SilentRender" {
+				_matched_18 = true
+				if v_under_high_load_10 {
+					_f5Ret_13 = SpecAction{Tag: "ASROnly"}
 				} else {
-					_f5Ret_14 = SpecAction{Tag: "SilentRender"}
+					_f5Ret_13 = SpecAction{Tag: "SilentRender"}
 				}
 			}
 		}
-		if !_matched_19 {
+		if !_matched_18 {
 			panic(F5TrapError{Code: "F5-COVER", Message: "non-exhaustive match"})
 		}
 	}
-	return _f5Ret_14
+	return _f5Ret_13
 }
 
-func ValidateAction(v_learning_enabled_8 bool, v_endpoint_safe_9 bool, v_privacy_safe_10 bool, v_under_high_load_11 bool, v_requested_action_12 SpecAction) SpecAction {
-	return f5Impl_validate_action(0, v_learning_enabled_8, v_endpoint_safe_9, v_privacy_safe_10, v_under_high_load_11, v_requested_action_12)
+func ValidateAction(v_learning_enabled_7 bool, v_endpoint_safe_8 bool, v_privacy_safe_9 bool, v_under_high_load_10 bool, v_requested_action_11 SpecAction) SpecAction {
+	return f5Impl_validate_action(0, v_learning_enabled_7, v_endpoint_safe_8, v_privacy_safe_9, v_under_high_load_10, v_requested_action_11)
 }
 
 // TryValidateAction validates bounds before evaluation and converts runtime traps to error.
-func TryValidateAction(v_learning_enabled_8 bool, v_endpoint_safe_9 bool, v_privacy_safe_10 bool, v_under_high_load_11 bool, v_requested_action_12 SpecAction) (ret SpecAction, err error) {
+func TryValidateAction(v_learning_enabled_7 bool, v_endpoint_safe_8 bool, v_privacy_safe_9 bool, v_under_high_load_10 bool, v_requested_action_11 SpecAction) (ret SpecAction, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -250,18 +241,20 @@ func TryValidateAction(v_learning_enabled_8 bool, v_endpoint_safe_9 bool, v_priv
 			panic(r)
 		}
 	}()
-	return ValidateAction(v_learning_enabled_8, v_endpoint_safe_9, v_privacy_safe_10, v_under_high_load_11, v_requested_action_12), nil
+	return ValidateAction(v_learning_enabled_7, v_endpoint_safe_8, v_privacy_safe_9, v_under_high_load_10, v_requested_action_11), nil
 }
 
-func f5Impl_accept_e4_advancement(f5Depth int, v_safety_violations_20 uint64, v_median_gain_bps_21 uint64, v_ci_above_zero_22 bool, v_compute_ok_23 bool, v_max_slice_regression_ms_24 uint64) bool {
+func f5Impl_accept_e4_advancement(f5Depth int, v_safety_violations_19 uint64, v_median_gain_bps_20 uint64, v_ci_above_zero_21 bool, v_compute_ok_22 bool, v_max_slice_regression_ms_23 uint64) bool {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_safety_violations_20
-	_ = v_median_gain_bps_21
-	_ = v_ci_above_zero_22
-	_ = v_compute_ok_23
-	_ = v_max_slice_regression_ms_24
-	var _f5Ret_25 bool
+	_ = v_safety_violations_19
+	_ = v_median_gain_bps_20
+	_ = v_ci_above_zero_21
+	_ = v_compute_ok_22
+	_ = v_max_slice_regression_ms_23
+	var _f5Ret_24 bool
+	var _tmp_25 bool
+	_ = _tmp_25
 	var _tmp_26 bool
 	_ = _tmp_26
 	var _tmp_27 bool
@@ -274,53 +267,51 @@ func f5Impl_accept_e4_advancement(f5Depth int, v_safety_violations_20 uint64, v_
 	_ = _tmp_30
 	var _tmp_31 bool
 	_ = _tmp_31
-	var _tmp_32 bool
-	_ = _tmp_32
-	_tmp_32 = f5Impl_in_count_range(f5Depth, v_safety_violations_20)
-	if _tmp_32 {
-		_tmp_31 = f5Impl_in_basis_points_range(f5Depth, v_median_gain_bps_21)
-	} else {
-		_tmp_31 = false
-	}
+	_tmp_31 = f5Impl_in_count_range(f5Depth, v_safety_violations_19)
 	if _tmp_31 {
-		_tmp_30 = f5Impl_in_millis_range(f5Depth, v_max_slice_regression_ms_24)
+		_tmp_30 = f5Impl_in_basis_points_range(f5Depth, v_median_gain_bps_20)
 	} else {
 		_tmp_30 = false
 	}
 	if _tmp_30 {
-		_tmp_29 = f5Eq_33(v_safety_violations_20, uint64(0))
+		_tmp_29 = f5Impl_in_millis_range(f5Depth, v_max_slice_regression_ms_23)
 	} else {
 		_tmp_29 = false
 	}
 	if _tmp_29 {
-		_tmp_28 = f5Cmp_3(v_median_gain_bps_21, uint64(1000)) >= 0
+		_tmp_28 = (v_safety_violations_19 == uint64(0))
 	} else {
 		_tmp_28 = false
 	}
 	if _tmp_28 {
-		_tmp_27 = v_ci_above_zero_22
+		_tmp_27 = (v_median_gain_bps_20 >= uint64(1000))
 	} else {
 		_tmp_27 = false
 	}
 	if _tmp_27 {
-		_tmp_26 = v_compute_ok_23
+		_tmp_26 = v_ci_above_zero_21
 	} else {
 		_tmp_26 = false
 	}
 	if _tmp_26 {
-		_f5Ret_25 = f5Cmp_3(v_max_slice_regression_ms_24, uint64(75)) <= 0
+		_tmp_25 = v_compute_ok_22
 	} else {
-		_f5Ret_25 = false
+		_tmp_25 = false
 	}
-	return _f5Ret_25
+	if _tmp_25 {
+		_f5Ret_24 = (v_max_slice_regression_ms_23 <= uint64(75))
+	} else {
+		_f5Ret_24 = false
+	}
+	return _f5Ret_24
 }
 
-func AcceptE4Advancement(v_safety_violations_20 uint64, v_median_gain_bps_21 uint64, v_ci_above_zero_22 bool, v_compute_ok_23 bool, v_max_slice_regression_ms_24 uint64) bool {
-	return f5Impl_accept_e4_advancement(0, v_safety_violations_20, v_median_gain_bps_21, v_ci_above_zero_22, v_compute_ok_23, v_max_slice_regression_ms_24)
+func AcceptE4Advancement(v_safety_violations_19 uint64, v_median_gain_bps_20 uint64, v_ci_above_zero_21 bool, v_compute_ok_22 bool, v_max_slice_regression_ms_23 uint64) bool {
+	return f5Impl_accept_e4_advancement(0, v_safety_violations_19, v_median_gain_bps_20, v_ci_above_zero_21, v_compute_ok_22, v_max_slice_regression_ms_23)
 }
 
 // TryAcceptE4Advancement validates bounds before evaluation and converts runtime traps to error.
-func TryAcceptE4Advancement(v_safety_violations_20 uint64, v_median_gain_bps_21 uint64, v_ci_above_zero_22 bool, v_compute_ok_23 bool, v_max_slice_regression_ms_24 uint64) (ret bool, err error) {
+func TryAcceptE4Advancement(v_safety_violations_19 uint64, v_median_gain_bps_20 uint64, v_ci_above_zero_21 bool, v_compute_ok_22 bool, v_max_slice_regression_ms_23 uint64) (ret bool, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -330,5 +321,5 @@ func TryAcceptE4Advancement(v_safety_violations_20 uint64, v_median_gain_bps_21 
 			panic(r)
 		}
 	}()
-	return AcceptE4Advancement(v_safety_violations_20, v_median_gain_bps_21, v_ci_above_zero_22, v_compute_ok_23, v_max_slice_regression_ms_24), nil
+	return AcceptE4Advancement(v_safety_violations_19, v_median_gain_bps_20, v_ci_above_zero_21, v_compute_ok_22, v_max_slice_regression_ms_23), nil
 }

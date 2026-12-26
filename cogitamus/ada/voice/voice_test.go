@@ -21,11 +21,11 @@ import (
 )
 
 const (
-	pinnedFariCompilerModule   = "github.com/WillBeebe/fari/wire@v0.0.0-20261224061007-f0b860dd2fc2"
+	pinnedFariCompilerModule   = "github.com/WillBeebe/fari/wire@v0.2.0"
 	pinnedVoiceSourceSHA256    = "99df568d35146976f3e7a944ee4b5d217fa008894a2bc2c089b70ad96ed308a5"
 	pinnedVoiceIfaceDigest     = "0df437869d78273863dd2706927fbe71a4e7c3a3400862146ce1150aa682ed7b"
 	pinnedVoicePlanDigest      = "05c2e0d00925d174ee3ac046bf65f7bc48e9df17b186dca3a7cbe6369e2839e5"
-	pinnedVoiceGenGoSHA256     = "a4737bde79d4078e6279ab2f06d3658b9613f39bbdc2735bbc4e3a77952b21ea"
+	pinnedVoiceGenGoSHA256     = "c7d7443e20399ba0d91979602ed578a23ab963d84d171a7b6a0a30a7ab7bf1fe"
 	headFari4VoiceCommit       = "091f2fba48e242e87b378597a6c646967b0fc758"
 	headFari4VoiceSourceSHA    = "e6f0b4911f2ea5949016df4596350b6aef252cabda13d670d7fbbb028ba156c9"
 	headFari4VoiceGenGoSHA256  = "da16e2577a23636ebd4f98f4b342d3e5bdb300e42fac88635b74b01fa4e551d5"

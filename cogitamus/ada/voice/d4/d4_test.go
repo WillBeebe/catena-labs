@@ -21,11 +21,11 @@ import (
 )
 
 const (
-	pinnedD4CompilerModule  = "github.com/WillBeebe/fari/wire@v0.0.0-20261224061007-f0b860dd2fc2"
+	pinnedD4CompilerModule  = "github.com/WillBeebe/fari/wire@v0.2.0"
 	pinnedD4SourceSHA256    = "07242960d06a74e5cf3365fda18507a04f058924e94a7d4a8c9ed100428cfe49"
 	pinnedD4IfaceDigest     = "8cd7a7ec21190fe02c2d82ca2353e89d68fd873b46a102adbbcc7db5004b9bc3"
 	pinnedD4PlanDigest      = "8fc426667f14a9ae2a7e75f71936eb938a96c0a4170c9541f5a3acdbc395bfbc"
-	pinnedD4GenGoSHA256     = "108cba76c48e3a56c15a281d2cd4e14fb15be6781e7ae99c5ee7b45410f9fa53"
+	pinnedD4GenGoSHA256     = "6ae5815b50228ca10e4c1b09aefa1d0298e4b2c4b3fec531873ac924fd0a59fc"
 	headFari4D4Commit       = "091f2fba48e242e87b378597a6c646967b0fc758"
 	headFari4D4SourceSHA    = "cf6069fbb62fc4436387a0a5949fe00bda093db3b6e11c8b6256065ff3969606"
 	headFari4D4GenGoSHA256  = "42aafbf718820b51bcf6e4353879c12ae753af1425c457beea277a8ac4e643d1"

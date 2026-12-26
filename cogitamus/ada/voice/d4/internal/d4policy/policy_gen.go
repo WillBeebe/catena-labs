@@ -28,11 +28,14 @@ func (e F5TrapError) Error() string { return f5fmt.Sprintf("%s: %s", e.Code, e.M
 const f5MaxCallDepth = 8
 
 func f5AssertDepth(depth int) int {
-	next := depth + 1
-	if next > f5MaxCallDepth {
-		panic(F5TrapError{Code: "F5-BOUND", Message: f5fmt.Sprintf("call depth %d exceeds MaxCallDepth %d", next, f5MaxCallDepth)})
+	if depth >= f5MaxCallDepth {
+		f5TrapDepth(depth + 1)
 	}
-	return next
+	return depth + 1
+}
+
+func f5TrapDepth(depth int) {
+	panic(F5TrapError{Code: "F5-BOUND", Message: f5fmt.Sprintf("call depth %d exceeds MaxCallDepth %d", depth, f5MaxCallDepth)})
 }
 
 type F5Result[T any, E any] struct {
@@ -129,24 +132,12 @@ func RangeError_MillisOutOfRange() RangeError {
 	return RangeError{Tag: "MillisOutOfRange"}
 }
 
-func f5Cmp_3(a, b f5UserTy_StyleID) int {
-	if a < b {
-		return -1
-	}
-	if a > b {
-		return 1
-	}
-	return 0
-}
-
-func f5Eq_39(a, b f5UserTy_Count) bool { return f5Cmp_3(a, b) == 0 }
-
 func f5Impl_valid_style_id(f5Depth int, v_v_1 f5UserTy_StyleID) bool {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
 	_ = v_v_1
 	var _f5Ret_2 bool
-	_f5Ret_2 = f5Cmp_3(v_v_1, uint64(100)) <= 0
+	_f5Ret_2 = (v_v_1 <= uint64(100))
 	return _f5Ret_2
 }
 
@@ -154,84 +145,84 @@ func fn_valid_style_id(v_v_1 f5UserTy_StyleID) bool {
 	return f5Impl_valid_style_id(0, v_v_1)
 }
 
-func f5Impl_valid_count(f5Depth int, v_v_4 f5UserTy_Count) bool {
+func f5Impl_valid_count(f5Depth int, v_v_3 f5UserTy_Count) bool {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_v_4
-	var _f5Ret_5 bool
-	_f5Ret_5 = f5Cmp_3(v_v_4, uint64(1000000000)) <= 0
-	return _f5Ret_5
+	_ = v_v_3
+	var _f5Ret_4 bool
+	_f5Ret_4 = (v_v_3 <= uint64(1000000000))
+	return _f5Ret_4
 }
 
-func fn_valid_count(v_v_4 f5UserTy_Count) bool {
-	return f5Impl_valid_count(0, v_v_4)
+func fn_valid_count(v_v_3 f5UserTy_Count) bool {
+	return f5Impl_valid_count(0, v_v_3)
 }
 
-func f5Impl_valid_millis(f5Depth int, v_v_6 f5UserTy_Millis) bool {
+func f5Impl_valid_millis(f5Depth int, v_v_5 f5UserTy_Millis) bool {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_v_6
-	var _f5Ret_7 bool
-	_f5Ret_7 = f5Cmp_3(v_v_6, uint64(60000)) <= 0
-	return _f5Ret_7
+	_ = v_v_5
+	var _f5Ret_6 bool
+	_f5Ret_6 = (v_v_5 <= uint64(60000))
+	return _f5Ret_6
 }
 
-func fn_valid_millis(v_v_6 f5UserTy_Millis) bool {
-	return f5Impl_valid_millis(0, v_v_6)
+func fn_valid_millis(v_v_5 f5UserTy_Millis) bool {
+	return f5Impl_valid_millis(0, v_v_5)
 }
 
-func f5Impl_is_approved_style(f5Depth int, v_style_id_8 f5UserTy_StyleID, v_infers_personal_trait_9 bool, v_mimics_named_person_10 bool) F5Result[bool, RangeError] {
+func f5Impl_is_approved_style(f5Depth int, v_style_id_7 f5UserTy_StyleID, v_infers_personal_trait_8 bool, v_mimics_named_person_9 bool) F5Result[bool, RangeError] {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_style_id_8
-	_ = v_infers_personal_trait_9
-	_ = v_mimics_named_person_10
-	var _f5Ret_11 F5Result[bool, RangeError]
+	_ = v_style_id_7
+	_ = v_infers_personal_trait_8
+	_ = v_mimics_named_person_9
+	var _f5Ret_10 F5Result[bool, RangeError]
 	{
+		var _tmp_11 bool
+		_ = _tmp_11
 		var _tmp_12 bool
 		_ = _tmp_12
-		var _tmp_13 bool
-		_ = _tmp_13
-		_tmp_13 = f5Impl_valid_style_id(f5Depth, v_style_id_8)
-		_tmp_12 = !_tmp_13
-		if _tmp_12 {
-			var _tmp_14 F5Result[bool, RangeError]
+		_tmp_12 = f5Impl_valid_style_id(f5Depth, v_style_id_7)
+		_tmp_11 = !_tmp_12
+		if _tmp_11 {
+			var _tmp_13 F5Result[bool, RangeError]
+			_ = _tmp_13
+			var _tmp_14 RangeError
 			_ = _tmp_14
-			var _tmp_15 RangeError
-			_ = _tmp_15
-			_tmp_15 = RangeError{Tag: "StyleIDOutOfRange"}
-			_tmp_14 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_15}
-			var _retV_16 F5Result[bool, RangeError] = _tmp_14
-			return _retV_16
+			_tmp_14 = RangeError{Tag: "StyleIDOutOfRange"}
+			_tmp_13 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_14}
+			var _retV_15 F5Result[bool, RangeError] = _tmp_13
+			return _retV_15
 		}
+		var _tmp_16 bool
+		_ = _tmp_16
 		var _tmp_17 bool
 		_ = _tmp_17
 		var _tmp_18 bool
 		_ = _tmp_18
-		var _tmp_19 bool
-		_ = _tmp_19
-		_tmp_19 = f5Cmp_3(v_style_id_8, uint64(4)) <= 0
-		if _tmp_19 {
-			_tmp_18 = !v_infers_personal_trait_9
-		} else {
-			_tmp_18 = false
-		}
+		_tmp_18 = (v_style_id_7 <= uint64(4))
 		if _tmp_18 {
-			_tmp_17 = !v_mimics_named_person_10
+			_tmp_17 = !v_infers_personal_trait_8
 		} else {
 			_tmp_17 = false
 		}
-		_f5Ret_11 = F5Result[bool, RangeError]{Ok: true, Val: _tmp_17}
+		if _tmp_17 {
+			_tmp_16 = !v_mimics_named_person_9
+		} else {
+			_tmp_16 = false
+		}
+		_f5Ret_10 = F5Result[bool, RangeError]{Ok: true, Val: _tmp_16}
 	}
-	return _f5Ret_11
+	return _f5Ret_10
 }
 
-func IsApprovedStyle(v_style_id_8 f5UserTy_StyleID, v_infers_personal_trait_9 bool, v_mimics_named_person_10 bool) F5Result[bool, RangeError] {
-	return f5Impl_is_approved_style(0, v_style_id_8, v_infers_personal_trait_9, v_mimics_named_person_10)
+func IsApprovedStyle(v_style_id_7 f5UserTy_StyleID, v_infers_personal_trait_8 bool, v_mimics_named_person_9 bool) F5Result[bool, RangeError] {
+	return f5Impl_is_approved_style(0, v_style_id_7, v_infers_personal_trait_8, v_mimics_named_person_9)
 }
 
 // TryIsApprovedStyle validates bounds before evaluation and converts runtime traps to error.
-func TryIsApprovedStyle(v_style_id_8 f5UserTy_StyleID, v_infers_personal_trait_9 bool, v_mimics_named_person_10 bool) (ret F5Result[bool, RangeError], err error) {
+func TryIsApprovedStyle(v_style_id_7 f5UserTy_StyleID, v_infers_personal_trait_8 bool, v_mimics_named_person_9 bool) (ret F5Result[bool, RangeError], err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -241,87 +232,87 @@ func TryIsApprovedStyle(v_style_id_8 f5UserTy_StyleID, v_infers_personal_trait_9
 			panic(r)
 		}
 	}()
-	return IsApprovedStyle(v_style_id_8, v_infers_personal_trait_9, v_mimics_named_person_10), nil
+	return IsApprovedStyle(v_style_id_7, v_infers_personal_trait_8, v_mimics_named_person_9), nil
 }
 
-func f5Impl_offline_d4_ready(f5Depth int, v_clipped_samples_20 f5UserTy_Count, v_word_errors_21 f5UserTy_Count, v_extra_gen_ms_22 f5UserTy_Millis) F5Result[bool, RangeError] {
+func f5Impl_offline_d4_ready(f5Depth int, v_clipped_samples_19 f5UserTy_Count, v_word_errors_20 f5UserTy_Count, v_extra_gen_ms_21 f5UserTy_Millis) F5Result[bool, RangeError] {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_clipped_samples_20
-	_ = v_word_errors_21
-	_ = v_extra_gen_ms_22
-	var _f5Ret_23 F5Result[bool, RangeError]
+	_ = v_clipped_samples_19
+	_ = v_word_errors_20
+	_ = v_extra_gen_ms_21
+	var _f5Ret_22 F5Result[bool, RangeError]
 	{
+		var _tmp_23 bool
+		_ = _tmp_23
 		var _tmp_24 bool
 		_ = _tmp_24
 		var _tmp_25 bool
 		_ = _tmp_25
-		var _tmp_26 bool
-		_ = _tmp_26
-		_tmp_26 = f5Impl_valid_count(f5Depth, v_clipped_samples_20)
-		_tmp_25 = !_tmp_26
-		if _tmp_25 {
-			_tmp_24 = true
-		} else {
-			var _tmp_27 bool
-			_ = _tmp_27
-			_tmp_27 = f5Impl_valid_count(f5Depth, v_word_errors_21)
-			_tmp_24 = !_tmp_27
-		}
+		_tmp_25 = f5Impl_valid_count(f5Depth, v_clipped_samples_19)
+		_tmp_24 = !_tmp_25
 		if _tmp_24 {
-			var _tmp_28 F5Result[bool, RangeError]
-			_ = _tmp_28
-			var _tmp_29 RangeError
-			_ = _tmp_29
-			_tmp_29 = RangeError{Tag: "CountOutOfRange"}
-			_tmp_28 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_29}
-			var _retV_30 F5Result[bool, RangeError] = _tmp_28
-			return _retV_30
+			_tmp_23 = true
+		} else {
+			var _tmp_26 bool
+			_ = _tmp_26
+			_tmp_26 = f5Impl_valid_count(f5Depth, v_word_errors_20)
+			_tmp_23 = !_tmp_26
 		}
+		if _tmp_23 {
+			var _tmp_27 F5Result[bool, RangeError]
+			_ = _tmp_27
+			var _tmp_28 RangeError
+			_ = _tmp_28
+			_tmp_28 = RangeError{Tag: "CountOutOfRange"}
+			_tmp_27 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_28}
+			var _retV_29 F5Result[bool, RangeError] = _tmp_27
+			return _retV_29
+		}
+		var _tmp_30 bool
+		_ = _tmp_30
 		var _tmp_31 bool
 		_ = _tmp_31
-		var _tmp_32 bool
-		_ = _tmp_32
-		_tmp_32 = f5Impl_valid_millis(f5Depth, v_extra_gen_ms_22)
-		_tmp_31 = !_tmp_32
-		if _tmp_31 {
-			var _tmp_33 F5Result[bool, RangeError]
+		_tmp_31 = f5Impl_valid_millis(f5Depth, v_extra_gen_ms_21)
+		_tmp_30 = !_tmp_31
+		if _tmp_30 {
+			var _tmp_32 F5Result[bool, RangeError]
+			_ = _tmp_32
+			var _tmp_33 RangeError
 			_ = _tmp_33
-			var _tmp_34 RangeError
-			_ = _tmp_34
-			_tmp_34 = RangeError{Tag: "MillisOutOfRange"}
-			_tmp_33 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_34}
-			var _retV_35 F5Result[bool, RangeError] = _tmp_33
-			return _retV_35
+			_tmp_33 = RangeError{Tag: "MillisOutOfRange"}
+			_tmp_32 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_33}
+			var _retV_34 F5Result[bool, RangeError] = _tmp_32
+			return _retV_34
 		}
+		var _tmp_35 bool
+		_ = _tmp_35
 		var _tmp_36 bool
 		_ = _tmp_36
 		var _tmp_37 bool
 		_ = _tmp_37
-		var _tmp_38 bool
-		_ = _tmp_38
-		_tmp_38 = f5Eq_39(v_clipped_samples_20, uint64(0))
-		if _tmp_38 {
-			_tmp_37 = f5Eq_39(v_word_errors_21, uint64(0))
-		} else {
-			_tmp_37 = false
-		}
+		_tmp_37 = (v_clipped_samples_19 == uint64(0))
 		if _tmp_37 {
-			_tmp_36 = f5Cmp_3(v_extra_gen_ms_22, uint64(40)) <= 0
+			_tmp_36 = (v_word_errors_20 == uint64(0))
 		} else {
 			_tmp_36 = false
 		}
-		_f5Ret_23 = F5Result[bool, RangeError]{Ok: true, Val: _tmp_36}
+		if _tmp_36 {
+			_tmp_35 = (v_extra_gen_ms_21 <= uint64(40))
+		} else {
+			_tmp_35 = false
+		}
+		_f5Ret_22 = F5Result[bool, RangeError]{Ok: true, Val: _tmp_35}
 	}
-	return _f5Ret_23
+	return _f5Ret_22
 }
 
-func OfflineD4Ready(v_clipped_samples_20 f5UserTy_Count, v_word_errors_21 f5UserTy_Count, v_extra_gen_ms_22 f5UserTy_Millis) F5Result[bool, RangeError] {
-	return f5Impl_offline_d4_ready(0, v_clipped_samples_20, v_word_errors_21, v_extra_gen_ms_22)
+func OfflineD4Ready(v_clipped_samples_19 f5UserTy_Count, v_word_errors_20 f5UserTy_Count, v_extra_gen_ms_21 f5UserTy_Millis) F5Result[bool, RangeError] {
+	return f5Impl_offline_d4_ready(0, v_clipped_samples_19, v_word_errors_20, v_extra_gen_ms_21)
 }
 
 // TryOfflineD4Ready validates bounds before evaluation and converts runtime traps to error.
-func TryOfflineD4Ready(v_clipped_samples_20 f5UserTy_Count, v_word_errors_21 f5UserTy_Count, v_extra_gen_ms_22 f5UserTy_Millis) (ret F5Result[bool, RangeError], err error) {
+func TryOfflineD4Ready(v_clipped_samples_19 f5UserTy_Count, v_word_errors_20 f5UserTy_Count, v_extra_gen_ms_21 f5UserTy_Millis) (ret F5Result[bool, RangeError], err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -331,136 +322,136 @@ func TryOfflineD4Ready(v_clipped_samples_20 f5UserTy_Count, v_word_errors_21 f5U
 			panic(r)
 		}
 	}()
-	return OfflineD4Ready(v_clipped_samples_20, v_word_errors_21, v_extra_gen_ms_22), nil
+	return OfflineD4Ready(v_clipped_samples_19, v_word_errors_20, v_extra_gen_ms_21), nil
 }
 
-func f5Impl_accept_d4_advancement(f5Depth int, v_clipped_samples_40 f5UserTy_Count, v_word_errors_41 f5UserTy_Count, v_extra_gen_ms_42 f5UserTy_Millis, v_listeners_43 f5UserTy_Count, v_majority_wins_44 f5UserTy_Count) F5Result[bool, RangeError] {
+func f5Impl_accept_d4_advancement(f5Depth int, v_clipped_samples_38 f5UserTy_Count, v_word_errors_39 f5UserTy_Count, v_extra_gen_ms_40 f5UserTy_Millis, v_listeners_41 f5UserTy_Count, v_majority_wins_42 f5UserTy_Count) F5Result[bool, RangeError] {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_clipped_samples_40
-	_ = v_word_errors_41
-	_ = v_extra_gen_ms_42
-	_ = v_listeners_43
-	_ = v_majority_wins_44
-	var _f5Ret_45 F5Result[bool, RangeError]
+	_ = v_clipped_samples_38
+	_ = v_word_errors_39
+	_ = v_extra_gen_ms_40
+	_ = v_listeners_41
+	_ = v_majority_wins_42
+	var _f5Ret_43 F5Result[bool, RangeError]
 	{
+		var _tmp_44 bool
+		_ = _tmp_44
+		var _tmp_45 bool
+		_ = _tmp_45
 		var _tmp_46 bool
 		_ = _tmp_46
-		var _tmp_47 bool
-		_ = _tmp_47
-		var _tmp_48 bool
-		_ = _tmp_48
-		_tmp_48 = f5Impl_valid_count(f5Depth, v_clipped_samples_40)
-		_tmp_47 = !_tmp_48
-		if _tmp_47 {
-			_tmp_46 = true
+		_tmp_46 = f5Impl_valid_count(f5Depth, v_clipped_samples_38)
+		_tmp_45 = !_tmp_46
+		if _tmp_45 {
+			_tmp_44 = true
 		} else {
-			var _tmp_49 bool
+			var _tmp_47 bool
+			_ = _tmp_47
+			_tmp_47 = f5Impl_valid_count(f5Depth, v_word_errors_39)
+			_tmp_44 = !_tmp_47
+		}
+		if _tmp_44 {
+			var _tmp_48 F5Result[bool, RangeError]
+			_ = _tmp_48
+			var _tmp_49 RangeError
 			_ = _tmp_49
-			_tmp_49 = f5Impl_valid_count(f5Depth, v_word_errors_41)
-			_tmp_46 = !_tmp_49
+			_tmp_49 = RangeError{Tag: "CountOutOfRange"}
+			_tmp_48 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_49}
+			var _retV_50 F5Result[bool, RangeError] = _tmp_48
+			return _retV_50
 		}
-		if _tmp_46 {
-			var _tmp_50 F5Result[bool, RangeError]
-			_ = _tmp_50
-			var _tmp_51 RangeError
-			_ = _tmp_51
-			_tmp_51 = RangeError{Tag: "CountOutOfRange"}
-			_tmp_50 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_51}
-			var _retV_52 F5Result[bool, RangeError] = _tmp_50
-			return _retV_52
+		var _tmp_51 bool
+		_ = _tmp_51
+		var _tmp_52 bool
+		_ = _tmp_52
+		_tmp_52 = f5Impl_valid_millis(f5Depth, v_extra_gen_ms_40)
+		_tmp_51 = !_tmp_52
+		if _tmp_51 {
+			var _tmp_53 F5Result[bool, RangeError]
+			_ = _tmp_53
+			var _tmp_54 RangeError
+			_ = _tmp_54
+			_tmp_54 = RangeError{Tag: "MillisOutOfRange"}
+			_tmp_53 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_54}
+			var _retV_55 F5Result[bool, RangeError] = _tmp_53
+			return _retV_55
 		}
-		var _tmp_53 bool
-		_ = _tmp_53
-		var _tmp_54 bool
-		_ = _tmp_54
-		_tmp_54 = f5Impl_valid_millis(f5Depth, v_extra_gen_ms_42)
-		_tmp_53 = !_tmp_54
-		if _tmp_53 {
-			var _tmp_55 F5Result[bool, RangeError]
-			_ = _tmp_55
-			var _tmp_56 RangeError
-			_ = _tmp_56
-			_tmp_56 = RangeError{Tag: "MillisOutOfRange"}
-			_tmp_55 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_56}
-			var _retV_57 F5Result[bool, RangeError] = _tmp_55
-			return _retV_57
-		}
+		var _tmp_56 bool
+		_ = _tmp_56
+		var _tmp_57 bool
+		_ = _tmp_57
 		var _tmp_58 bool
 		_ = _tmp_58
-		var _tmp_59 bool
-		_ = _tmp_59
-		var _tmp_60 bool
-		_ = _tmp_60
-		_tmp_60 = f5Impl_valid_count(f5Depth, v_listeners_43)
-		_tmp_59 = !_tmp_60
-		if _tmp_59 {
-			_tmp_58 = true
+		_tmp_58 = f5Impl_valid_count(f5Depth, v_listeners_41)
+		_tmp_57 = !_tmp_58
+		if _tmp_57 {
+			_tmp_56 = true
 		} else {
-			var _tmp_61 bool
+			var _tmp_59 bool
+			_ = _tmp_59
+			_tmp_59 = f5Impl_valid_count(f5Depth, v_majority_wins_42)
+			_tmp_56 = !_tmp_59
+		}
+		if _tmp_56 {
+			var _tmp_60 F5Result[bool, RangeError]
+			_ = _tmp_60
+			var _tmp_61 RangeError
 			_ = _tmp_61
-			_tmp_61 = f5Impl_valid_count(f5Depth, v_majority_wins_44)
-			_tmp_58 = !_tmp_61
+			_tmp_61 = RangeError{Tag: "CountOutOfRange"}
+			_tmp_60 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_61}
+			var _retV_62 F5Result[bool, RangeError] = _tmp_60
+			return _retV_62
 		}
-		if _tmp_58 {
-			var _tmp_62 F5Result[bool, RangeError]
-			_ = _tmp_62
-			var _tmp_63 RangeError
-			_ = _tmp_63
-			_tmp_63 = RangeError{Tag: "CountOutOfRange"}
-			_tmp_62 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_63}
-			var _retV_64 F5Result[bool, RangeError] = _tmp_62
-			return _retV_64
-		}
+		var _tmp_63 bool
+		_ = _tmp_63
+		var _tmp_64 bool
+		_ = _tmp_64
 		var _tmp_65 bool
 		_ = _tmp_65
-		var _tmp_66 bool
-		_ = _tmp_66
+		_tmp_65 = (v_clipped_samples_38 == uint64(0))
+		if _tmp_65 {
+			_tmp_64 = (v_word_errors_39 == uint64(0))
+		} else {
+			_tmp_64 = false
+		}
+		if _tmp_64 {
+			_tmp_63 = (v_extra_gen_ms_40 <= uint64(40))
+		} else {
+			_tmp_63 = false
+		}
+		var v_offline_ok_66 bool = _tmp_63
+		_ = v_offline_ok_66
 		var _tmp_67 bool
 		_ = _tmp_67
-		_tmp_67 = f5Eq_39(v_clipped_samples_40, uint64(0))
-		if _tmp_67 {
-			_tmp_66 = f5Eq_39(v_word_errors_41, uint64(0))
+		var _tmp_68 bool
+		_ = _tmp_68
+		_tmp_68 = (v_listeners_41 >= uint64(3))
+		if _tmp_68 {
+			_tmp_67 = (v_majority_wins_42 >= uint64(16))
 		} else {
-			_tmp_66 = false
+			_tmp_67 = false
 		}
-		if _tmp_66 {
-			_tmp_65 = f5Cmp_3(v_extra_gen_ms_42, uint64(40)) <= 0
-		} else {
-			_tmp_65 = false
-		}
-		var v_offline_ok_68 bool = _tmp_65
-		_ = v_offline_ok_68
-		var _tmp_69 bool
-		_ = _tmp_69
+		var v_screen_ok_69 bool = _tmp_67
+		_ = v_screen_ok_69
 		var _tmp_70 bool
 		_ = _tmp_70
-		_tmp_70 = f5Cmp_3(v_listeners_43, uint64(3)) >= 0
-		if _tmp_70 {
-			_tmp_69 = f5Cmp_3(v_majority_wins_44, uint64(16)) >= 0
+		if v_offline_ok_66 {
+			_tmp_70 = v_screen_ok_69
 		} else {
-			_tmp_69 = false
+			_tmp_70 = false
 		}
-		var v_screen_ok_71 bool = _tmp_69
-		_ = v_screen_ok_71
-		var _tmp_72 bool
-		_ = _tmp_72
-		if v_offline_ok_68 {
-			_tmp_72 = v_screen_ok_71
-		} else {
-			_tmp_72 = false
-		}
-		_f5Ret_45 = F5Result[bool, RangeError]{Ok: true, Val: _tmp_72}
+		_f5Ret_43 = F5Result[bool, RangeError]{Ok: true, Val: _tmp_70}
 	}
-	return _f5Ret_45
+	return _f5Ret_43
 }
 
-func AcceptD4Advancement(v_clipped_samples_40 f5UserTy_Count, v_word_errors_41 f5UserTy_Count, v_extra_gen_ms_42 f5UserTy_Millis, v_listeners_43 f5UserTy_Count, v_majority_wins_44 f5UserTy_Count) F5Result[bool, RangeError] {
-	return f5Impl_accept_d4_advancement(0, v_clipped_samples_40, v_word_errors_41, v_extra_gen_ms_42, v_listeners_43, v_majority_wins_44)
+func AcceptD4Advancement(v_clipped_samples_38 f5UserTy_Count, v_word_errors_39 f5UserTy_Count, v_extra_gen_ms_40 f5UserTy_Millis, v_listeners_41 f5UserTy_Count, v_majority_wins_42 f5UserTy_Count) F5Result[bool, RangeError] {
+	return f5Impl_accept_d4_advancement(0, v_clipped_samples_38, v_word_errors_39, v_extra_gen_ms_40, v_listeners_41, v_majority_wins_42)
 }
 
 // TryAcceptD4Advancement validates bounds before evaluation and converts runtime traps to error.
-func TryAcceptD4Advancement(v_clipped_samples_40 f5UserTy_Count, v_word_errors_41 f5UserTy_Count, v_extra_gen_ms_42 f5UserTy_Millis, v_listeners_43 f5UserTy_Count, v_majority_wins_44 f5UserTy_Count) (ret F5Result[bool, RangeError], err error) {
+func TryAcceptD4Advancement(v_clipped_samples_38 f5UserTy_Count, v_word_errors_39 f5UserTy_Count, v_extra_gen_ms_40 f5UserTy_Millis, v_listeners_41 f5UserTy_Count, v_majority_wins_42 f5UserTy_Count) (ret F5Result[bool, RangeError], err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -470,5 +461,5 @@ func TryAcceptD4Advancement(v_clipped_samples_40 f5UserTy_Count, v_word_errors_4
 			panic(r)
 		}
 	}()
-	return AcceptD4Advancement(v_clipped_samples_40, v_word_errors_41, v_extra_gen_ms_42, v_listeners_43, v_majority_wins_44), nil
+	return AcceptD4Advancement(v_clipped_samples_38, v_word_errors_39, v_extra_gen_ms_40, v_listeners_41, v_majority_wins_42), nil
 }

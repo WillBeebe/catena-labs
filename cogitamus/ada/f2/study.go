@@ -3,6 +3,7 @@ package f2
 import (
 	"fmt"
 	"math"
+	"slices"
 )
 
 // DelayCaseResult records one cell of the independent delay-injection matrix.
@@ -862,4 +863,23 @@ func runAdversarialSuite(seed int64) (AdversarialSummary, error) {
 		adv.CuePreviewCancels == 0
 
 	return adv, nil
+}
+
+func percentile(vals []float64, p float64) float64 {
+	if len(vals) == 0 {
+		return 0
+	}
+	cp := slices.Clone(vals)
+	slices.Sort(cp)
+	if len(cp) == 1 {
+		return cp[0]
+	}
+	idx := p * float64(len(cp)-1)
+	lo := int(math.Floor(idx))
+	hi := int(math.Ceil(idx))
+	if lo == hi {
+		return cp[lo]
+	}
+	frac := idx - float64(lo)
+	return cp[lo]*(1-frac) + cp[hi]*frac
 }

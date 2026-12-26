@@ -27,21 +27,14 @@ func (e F5TrapError) Error() string { return f5fmt.Sprintf("%s: %s", e.Code, e.M
 const f5MaxCallDepth = 8
 
 func f5AssertDepth(depth int) int {
-	next := depth + 1
-	if next > f5MaxCallDepth {
-		panic(F5TrapError{Code: "F5-BOUND", Message: f5fmt.Sprintf("call depth %d exceeds MaxCallDepth %d", next, f5MaxCallDepth)})
+	if depth >= f5MaxCallDepth {
+		f5TrapDepth(depth + 1)
 	}
-	return next
+	return depth + 1
 }
 
-func f5Cmp_3(a, b uint64) int {
-	if a < b {
-		return -1
-	}
-	if a > b {
-		return 1
-	}
-	return 0
+func f5TrapDepth(depth int) {
+	panic(F5TrapError{Code: "F5-BOUND", Message: f5fmt.Sprintf("call depth %d exceeds MaxCallDepth %d", depth, f5MaxCallDepth)})
 }
 
 func f5Impl_in_million_range(f5Depth int, v_v_1 uint64) bool {
@@ -49,7 +42,7 @@ func f5Impl_in_million_range(f5Depth int, v_v_1 uint64) bool {
 	_ = f5Depth
 	_ = v_v_1
 	var _f5Ret_2 bool
-	_f5Ret_2 = f5Cmp_3(v_v_1, uint64(1000000)) <= 0
+	_f5Ret_2 = (v_v_1 <= uint64(1000000))
 	return _f5Ret_2
 }
 
@@ -57,24 +50,26 @@ func fn_in_million_range(v_v_1 uint64) bool {
 	return f5Impl_in_million_range(0, v_v_1)
 }
 
-func f5Impl_select_release_gate_thresholded(f5Depth int, v_enabled_4 bool, v_shadow_mode_5 bool, v_cont_prob_ppm_6 uint64, v_confidence_ppm_7 uint64, v_abstain_8 bool, v_transport_ready_9 bool, v_incomplete_clause_10 bool, v_min_conf_320_ppm_11 uint64, v_max_cont_320_ppm_12 uint64, v_min_conf_400_ppm_13 uint64, v_max_cont_400_ppm_14 uint64, v_min_conf_480_ppm_15 uint64, v_max_cont_480_ppm_16 uint64) uint64 {
+func f5Impl_select_release_gate_thresholded(f5Depth int, v_enabled_3 bool, v_shadow_mode_4 bool, v_cont_prob_ppm_5 uint64, v_confidence_ppm_6 uint64, v_abstain_7 bool, v_transport_ready_8 bool, v_incomplete_clause_9 bool, v_min_conf_320_ppm_10 uint64, v_max_cont_320_ppm_11 uint64, v_min_conf_400_ppm_12 uint64, v_max_cont_400_ppm_13 uint64, v_min_conf_480_ppm_14 uint64, v_max_cont_480_ppm_15 uint64) uint64 {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_enabled_4
-	_ = v_shadow_mode_5
-	_ = v_cont_prob_ppm_6
-	_ = v_confidence_ppm_7
-	_ = v_abstain_8
-	_ = v_transport_ready_9
-	_ = v_incomplete_clause_10
-	_ = v_min_conf_320_ppm_11
-	_ = v_max_cont_320_ppm_12
-	_ = v_min_conf_400_ppm_13
-	_ = v_max_cont_400_ppm_14
-	_ = v_min_conf_480_ppm_15
-	_ = v_max_cont_480_ppm_16
-	var _f5Ret_17 uint64
+	_ = v_enabled_3
+	_ = v_shadow_mode_4
+	_ = v_cont_prob_ppm_5
+	_ = v_confidence_ppm_6
+	_ = v_abstain_7
+	_ = v_transport_ready_8
+	_ = v_incomplete_clause_9
+	_ = v_min_conf_320_ppm_10
+	_ = v_max_cont_320_ppm_11
+	_ = v_min_conf_400_ppm_12
+	_ = v_max_cont_400_ppm_13
+	_ = v_min_conf_480_ppm_14
+	_ = v_max_cont_480_ppm_15
+	var _f5Ret_16 uint64
 	{
+		var _tmp_17 bool
+		_ = _tmp_17
 		var _tmp_18 bool
 		_ = _tmp_18
 		var _tmp_19 bool
@@ -91,170 +86,168 @@ func f5Impl_select_release_gate_thresholded(f5Depth int, v_enabled_4 bool, v_sha
 		_ = _tmp_24
 		var _tmp_25 bool
 		_ = _tmp_25
-		var _tmp_26 bool
-		_ = _tmp_26
-		_tmp_26 = f5Impl_in_million_range(f5Depth, v_cont_prob_ppm_6)
-		_tmp_25 = !_tmp_26
-		if _tmp_25 {
-			_tmp_24 = true
-		} else {
-			var _tmp_27 bool
-			_ = _tmp_27
-			_tmp_27 = f5Impl_in_million_range(f5Depth, v_confidence_ppm_7)
-			_tmp_24 = !_tmp_27
-		}
+		_tmp_25 = f5Impl_in_million_range(f5Depth, v_cont_prob_ppm_5)
+		_tmp_24 = !_tmp_25
 		if _tmp_24 {
 			_tmp_23 = true
 		} else {
-			var _tmp_28 bool
-			_ = _tmp_28
-			_tmp_28 = f5Impl_in_million_range(f5Depth, v_min_conf_320_ppm_11)
-			_tmp_23 = !_tmp_28
+			var _tmp_26 bool
+			_ = _tmp_26
+			_tmp_26 = f5Impl_in_million_range(f5Depth, v_confidence_ppm_6)
+			_tmp_23 = !_tmp_26
 		}
 		if _tmp_23 {
 			_tmp_22 = true
 		} else {
-			var _tmp_29 bool
-			_ = _tmp_29
-			_tmp_29 = f5Impl_in_million_range(f5Depth, v_max_cont_320_ppm_12)
-			_tmp_22 = !_tmp_29
+			var _tmp_27 bool
+			_ = _tmp_27
+			_tmp_27 = f5Impl_in_million_range(f5Depth, v_min_conf_320_ppm_10)
+			_tmp_22 = !_tmp_27
 		}
 		if _tmp_22 {
 			_tmp_21 = true
 		} else {
-			var _tmp_30 bool
-			_ = _tmp_30
-			_tmp_30 = f5Impl_in_million_range(f5Depth, v_min_conf_400_ppm_13)
-			_tmp_21 = !_tmp_30
+			var _tmp_28 bool
+			_ = _tmp_28
+			_tmp_28 = f5Impl_in_million_range(f5Depth, v_max_cont_320_ppm_11)
+			_tmp_21 = !_tmp_28
 		}
 		if _tmp_21 {
 			_tmp_20 = true
 		} else {
-			var _tmp_31 bool
-			_ = _tmp_31
-			_tmp_31 = f5Impl_in_million_range(f5Depth, v_max_cont_400_ppm_14)
-			_tmp_20 = !_tmp_31
+			var _tmp_29 bool
+			_ = _tmp_29
+			_tmp_29 = f5Impl_in_million_range(f5Depth, v_min_conf_400_ppm_12)
+			_tmp_20 = !_tmp_29
 		}
 		if _tmp_20 {
 			_tmp_19 = true
 		} else {
-			var _tmp_32 bool
-			_ = _tmp_32
-			_tmp_32 = f5Impl_in_million_range(f5Depth, v_min_conf_480_ppm_15)
-			_tmp_19 = !_tmp_32
+			var _tmp_30 bool
+			_ = _tmp_30
+			_tmp_30 = f5Impl_in_million_range(f5Depth, v_max_cont_400_ppm_13)
+			_tmp_19 = !_tmp_30
 		}
 		if _tmp_19 {
 			_tmp_18 = true
 		} else {
-			var _tmp_33 bool
-			_ = _tmp_33
-			_tmp_33 = f5Impl_in_million_range(f5Depth, v_max_cont_480_ppm_16)
-			_tmp_18 = !_tmp_33
+			var _tmp_31 bool
+			_ = _tmp_31
+			_tmp_31 = f5Impl_in_million_range(f5Depth, v_min_conf_480_ppm_14)
+			_tmp_18 = !_tmp_31
 		}
 		if _tmp_18 {
-			var _retV_34 uint64 = uint64(560)
-			return _retV_34
+			_tmp_17 = true
+		} else {
+			var _tmp_32 bool
+			_ = _tmp_32
+			_tmp_32 = f5Impl_in_million_range(f5Depth, v_max_cont_480_ppm_15)
+			_tmp_17 = !_tmp_32
 		}
+		if _tmp_17 {
+			var _retV_33 uint64 = uint64(560)
+			return _retV_33
+		}
+		var _tmp_34 bool
+		_ = _tmp_34
 		var _tmp_35 bool
 		_ = _tmp_35
-		var _tmp_36 bool
-		_ = _tmp_36
-		_tmp_36 = !v_enabled_4
-		if _tmp_36 {
-			_tmp_35 = true
-		} else {
-			_tmp_35 = v_shadow_mode_5
-		}
+		_tmp_35 = !v_enabled_3
 		if _tmp_35 {
-			var _retV_37 uint64 = uint64(560)
-			return _retV_37
+			_tmp_34 = true
+		} else {
+			_tmp_34 = v_shadow_mode_4
 		}
-		if v_incomplete_clause_10 {
+		if _tmp_34 {
+			var _retV_36 uint64 = uint64(560)
+			return _retV_36
+		}
+		if v_incomplete_clause_9 {
+			var _tmp_37 bool
+			_ = _tmp_37
 			var _tmp_38 bool
 			_ = _tmp_38
-			var _tmp_39 bool
-			_ = _tmp_39
-			if v_abstain_8 {
-				_tmp_39 = true
-			} else {
-				_tmp_39 = f5Cmp_3(v_confidence_ppm_7, uint64(840000)) < 0
-			}
-			if _tmp_39 {
+			if v_abstain_7 {
 				_tmp_38 = true
 			} else {
-				_tmp_38 = f5Cmp_3(v_cont_prob_ppm_6, uint64(200000)) >= 0
+				_tmp_38 = (v_confidence_ppm_6 < uint64(840000))
 			}
 			if _tmp_38 {
-				var _retV_40 uint64 = uint64(900)
-				return _retV_40
+				_tmp_37 = true
+			} else {
+				_tmp_37 = (v_cont_prob_ppm_5 >= uint64(200000))
 			}
-			var _retV_41 uint64 = uint64(560)
-			return _retV_41
+			if _tmp_37 {
+				var _retV_39 uint64 = uint64(900)
+				return _retV_39
+			}
+			var _retV_40 uint64 = uint64(560)
+			return _retV_40
 		}
-		var _tmp_42 bool
-		_ = _tmp_42
-		if v_abstain_8 {
-			_tmp_42 = true
+		var _tmp_41 bool
+		_ = _tmp_41
+		if v_abstain_7 {
+			_tmp_41 = true
 		} else {
-			_tmp_42 = !v_transport_ready_9
+			_tmp_41 = !v_transport_ready_8
 		}
-		if _tmp_42 {
-			var _retV_43 uint64 = uint64(560)
-			return _retV_43
+		if _tmp_41 {
+			var _retV_42 uint64 = uint64(560)
+			return _retV_42
 		}
+		var _tmp_43 bool
+		_ = _tmp_43
 		var _tmp_44 bool
 		_ = _tmp_44
-		var _tmp_45 bool
-		_ = _tmp_45
-		_tmp_45 = f5Cmp_3(v_confidence_ppm_7, v_min_conf_320_ppm_11) >= 0
-		if _tmp_45 {
-			_tmp_44 = f5Cmp_3(v_cont_prob_ppm_6, v_max_cont_320_ppm_12) <= 0
-		} else {
-			_tmp_44 = false
-		}
+		_tmp_44 = (v_confidence_ppm_6 >= v_min_conf_320_ppm_10)
 		if _tmp_44 {
-			var _retV_46 uint64 = uint64(320)
-			return _retV_46
+			_tmp_43 = (v_cont_prob_ppm_5 <= v_max_cont_320_ppm_11)
+		} else {
+			_tmp_43 = false
 		}
+		if _tmp_43 {
+			var _retV_45 uint64 = uint64(320)
+			return _retV_45
+		}
+		var _tmp_46 bool
+		_ = _tmp_46
 		var _tmp_47 bool
 		_ = _tmp_47
-		var _tmp_48 bool
-		_ = _tmp_48
-		_tmp_48 = f5Cmp_3(v_confidence_ppm_7, v_min_conf_400_ppm_13) >= 0
-		if _tmp_48 {
-			_tmp_47 = f5Cmp_3(v_cont_prob_ppm_6, v_max_cont_400_ppm_14) <= 0
-		} else {
-			_tmp_47 = false
-		}
+		_tmp_47 = (v_confidence_ppm_6 >= v_min_conf_400_ppm_12)
 		if _tmp_47 {
-			var _retV_49 uint64 = uint64(400)
-			return _retV_49
+			_tmp_46 = (v_cont_prob_ppm_5 <= v_max_cont_400_ppm_13)
+		} else {
+			_tmp_46 = false
 		}
+		if _tmp_46 {
+			var _retV_48 uint64 = uint64(400)
+			return _retV_48
+		}
+		var _tmp_49 bool
+		_ = _tmp_49
 		var _tmp_50 bool
 		_ = _tmp_50
-		var _tmp_51 bool
-		_ = _tmp_51
-		_tmp_51 = f5Cmp_3(v_confidence_ppm_7, v_min_conf_480_ppm_15) >= 0
-		if _tmp_51 {
-			_tmp_50 = f5Cmp_3(v_cont_prob_ppm_6, v_max_cont_480_ppm_16) <= 0
-		} else {
-			_tmp_50 = false
-		}
+		_tmp_50 = (v_confidence_ppm_6 >= v_min_conf_480_ppm_14)
 		if _tmp_50 {
-			var _retV_52 uint64 = uint64(480)
-			return _retV_52
+			_tmp_49 = (v_cont_prob_ppm_5 <= v_max_cont_480_ppm_15)
+		} else {
+			_tmp_49 = false
 		}
-		_f5Ret_17 = uint64(560)
+		if _tmp_49 {
+			var _retV_51 uint64 = uint64(480)
+			return _retV_51
+		}
+		_f5Ret_16 = uint64(560)
 	}
-	return _f5Ret_17
+	return _f5Ret_16
 }
 
-func SelectReleaseGateThresholded(v_enabled_4 bool, v_shadow_mode_5 bool, v_cont_prob_ppm_6 uint64, v_confidence_ppm_7 uint64, v_abstain_8 bool, v_transport_ready_9 bool, v_incomplete_clause_10 bool, v_min_conf_320_ppm_11 uint64, v_max_cont_320_ppm_12 uint64, v_min_conf_400_ppm_13 uint64, v_max_cont_400_ppm_14 uint64, v_min_conf_480_ppm_15 uint64, v_max_cont_480_ppm_16 uint64) uint64 {
-	return f5Impl_select_release_gate_thresholded(0, v_enabled_4, v_shadow_mode_5, v_cont_prob_ppm_6, v_confidence_ppm_7, v_abstain_8, v_transport_ready_9, v_incomplete_clause_10, v_min_conf_320_ppm_11, v_max_cont_320_ppm_12, v_min_conf_400_ppm_13, v_max_cont_400_ppm_14, v_min_conf_480_ppm_15, v_max_cont_480_ppm_16)
+func SelectReleaseGateThresholded(v_enabled_3 bool, v_shadow_mode_4 bool, v_cont_prob_ppm_5 uint64, v_confidence_ppm_6 uint64, v_abstain_7 bool, v_transport_ready_8 bool, v_incomplete_clause_9 bool, v_min_conf_320_ppm_10 uint64, v_max_cont_320_ppm_11 uint64, v_min_conf_400_ppm_12 uint64, v_max_cont_400_ppm_13 uint64, v_min_conf_480_ppm_14 uint64, v_max_cont_480_ppm_15 uint64) uint64 {
+	return f5Impl_select_release_gate_thresholded(0, v_enabled_3, v_shadow_mode_4, v_cont_prob_ppm_5, v_confidence_ppm_6, v_abstain_7, v_transport_ready_8, v_incomplete_clause_9, v_min_conf_320_ppm_10, v_max_cont_320_ppm_11, v_min_conf_400_ppm_12, v_max_cont_400_ppm_13, v_min_conf_480_ppm_14, v_max_cont_480_ppm_15)
 }
 
 // TrySelectReleaseGateThresholded validates bounds before evaluation and converts runtime traps to error.
-func TrySelectReleaseGateThresholded(v_enabled_4 bool, v_shadow_mode_5 bool, v_cont_prob_ppm_6 uint64, v_confidence_ppm_7 uint64, v_abstain_8 bool, v_transport_ready_9 bool, v_incomplete_clause_10 bool, v_min_conf_320_ppm_11 uint64, v_max_cont_320_ppm_12 uint64, v_min_conf_400_ppm_13 uint64, v_max_cont_400_ppm_14 uint64, v_min_conf_480_ppm_15 uint64, v_max_cont_480_ppm_16 uint64) (ret uint64, err error) {
+func TrySelectReleaseGateThresholded(v_enabled_3 bool, v_shadow_mode_4 bool, v_cont_prob_ppm_5 uint64, v_confidence_ppm_6 uint64, v_abstain_7 bool, v_transport_ready_8 bool, v_incomplete_clause_9 bool, v_min_conf_320_ppm_10 uint64, v_max_cont_320_ppm_11 uint64, v_min_conf_400_ppm_12 uint64, v_max_cont_400_ppm_13 uint64, v_min_conf_480_ppm_14 uint64, v_max_cont_480_ppm_15 uint64) (ret uint64, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -264,30 +257,30 @@ func TrySelectReleaseGateThresholded(v_enabled_4 bool, v_shadow_mode_5 bool, v_c
 			panic(r)
 		}
 	}()
-	return SelectReleaseGateThresholded(v_enabled_4, v_shadow_mode_5, v_cont_prob_ppm_6, v_confidence_ppm_7, v_abstain_8, v_transport_ready_9, v_incomplete_clause_10, v_min_conf_320_ppm_11, v_max_cont_320_ppm_12, v_min_conf_400_ppm_13, v_max_cont_400_ppm_14, v_min_conf_480_ppm_15, v_max_cont_480_ppm_16), nil
+	return SelectReleaseGateThresholded(v_enabled_3, v_shadow_mode_4, v_cont_prob_ppm_5, v_confidence_ppm_6, v_abstain_7, v_transport_ready_8, v_incomplete_clause_9, v_min_conf_320_ppm_10, v_max_cont_320_ppm_11, v_min_conf_400_ppm_12, v_max_cont_400_ppm_13, v_min_conf_480_ppm_14, v_max_cont_480_ppm_15), nil
 }
 
-func f5Impl_select_release_gate(f5Depth int, v_enabled_53 bool, v_shadow_mode_54 bool, v_cont_prob_ppm_55 uint64, v_confidence_ppm_56 uint64, v_abstain_57 bool, v_transport_ready_58 bool, v_incomplete_clause_59 bool) uint64 {
+func f5Impl_select_release_gate(f5Depth int, v_enabled_52 bool, v_shadow_mode_53 bool, v_cont_prob_ppm_54 uint64, v_confidence_ppm_55 uint64, v_abstain_56 bool, v_transport_ready_57 bool, v_incomplete_clause_58 bool) uint64 {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_enabled_53
-	_ = v_shadow_mode_54
-	_ = v_cont_prob_ppm_55
-	_ = v_confidence_ppm_56
-	_ = v_abstain_57
-	_ = v_transport_ready_58
-	_ = v_incomplete_clause_59
-	var _f5Ret_60 uint64
-	_f5Ret_60 = f5Impl_select_release_gate_thresholded(f5Depth, v_enabled_53, v_shadow_mode_54, v_cont_prob_ppm_55, v_confidence_ppm_56, v_abstain_57, v_transport_ready_58, v_incomplete_clause_59, uint64(840000), uint64(80000), uint64(720000), uint64(140000), uint64(600000), uint64(200000))
-	return _f5Ret_60
+	_ = v_enabled_52
+	_ = v_shadow_mode_53
+	_ = v_cont_prob_ppm_54
+	_ = v_confidence_ppm_55
+	_ = v_abstain_56
+	_ = v_transport_ready_57
+	_ = v_incomplete_clause_58
+	var _f5Ret_59 uint64
+	_f5Ret_59 = f5Impl_select_release_gate_thresholded(f5Depth, v_enabled_52, v_shadow_mode_53, v_cont_prob_ppm_54, v_confidence_ppm_55, v_abstain_56, v_transport_ready_57, v_incomplete_clause_58, uint64(840000), uint64(80000), uint64(720000), uint64(140000), uint64(600000), uint64(200000))
+	return _f5Ret_59
 }
 
-func SelectReleaseGate(v_enabled_53 bool, v_shadow_mode_54 bool, v_cont_prob_ppm_55 uint64, v_confidence_ppm_56 uint64, v_abstain_57 bool, v_transport_ready_58 bool, v_incomplete_clause_59 bool) uint64 {
-	return f5Impl_select_release_gate(0, v_enabled_53, v_shadow_mode_54, v_cont_prob_ppm_55, v_confidence_ppm_56, v_abstain_57, v_transport_ready_58, v_incomplete_clause_59)
+func SelectReleaseGate(v_enabled_52 bool, v_shadow_mode_53 bool, v_cont_prob_ppm_54 uint64, v_confidence_ppm_55 uint64, v_abstain_56 bool, v_transport_ready_57 bool, v_incomplete_clause_58 bool) uint64 {
+	return f5Impl_select_release_gate(0, v_enabled_52, v_shadow_mode_53, v_cont_prob_ppm_54, v_confidence_ppm_55, v_abstain_56, v_transport_ready_57, v_incomplete_clause_58)
 }
 
 // TrySelectReleaseGate validates bounds before evaluation and converts runtime traps to error.
-func TrySelectReleaseGate(v_enabled_53 bool, v_shadow_mode_54 bool, v_cont_prob_ppm_55 uint64, v_confidence_ppm_56 uint64, v_abstain_57 bool, v_transport_ready_58 bool, v_incomplete_clause_59 bool) (ret uint64, err error) {
+func TrySelectReleaseGate(v_enabled_52 bool, v_shadow_mode_53 bool, v_cont_prob_ppm_54 uint64, v_confidence_ppm_55 uint64, v_abstain_56 bool, v_transport_ready_57 bool, v_incomplete_clause_58 bool) (ret uint64, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -297,5 +290,5 @@ func TrySelectReleaseGate(v_enabled_53 bool, v_shadow_mode_54 bool, v_cont_prob_
 			panic(r)
 		}
 	}()
-	return SelectReleaseGate(v_enabled_53, v_shadow_mode_54, v_cont_prob_ppm_55, v_confidence_ppm_56, v_abstain_57, v_transport_ready_58, v_incomplete_clause_59), nil
+	return SelectReleaseGate(v_enabled_52, v_shadow_mode_53, v_cont_prob_ppm_54, v_confidence_ppm_55, v_abstain_56, v_transport_ready_57, v_incomplete_clause_58), nil
 }

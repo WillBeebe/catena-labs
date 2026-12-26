@@ -28,11 +28,14 @@ func (e F5TrapError) Error() string { return f5fmt.Sprintf("%s: %s", e.Code, e.M
 const f5MaxCallDepth = 8
 
 func f5AssertDepth(depth int) int {
-	next := depth + 1
-	if next > f5MaxCallDepth {
-		panic(F5TrapError{Code: "F5-BOUND", Message: f5fmt.Sprintf("call depth %d exceeds MaxCallDepth %d", next, f5MaxCallDepth)})
+	if depth >= f5MaxCallDepth {
+		f5TrapDepth(depth + 1)
 	}
-	return next
+	return depth + 1
+}
+
+func f5TrapDepth(depth int) {
+	panic(F5TrapError{Code: "F5-BOUND", Message: f5fmt.Sprintf("call depth %d exceeds MaxCallDepth %d", depth, f5MaxCallDepth)})
 }
 
 type F5Result[T any, E any] struct {
@@ -189,18 +192,6 @@ func RangeError_MaxLLMSlotsOutOfRange() RangeError {
 	return RangeError{Tag: "MaxLLMSlotsOutOfRange"}
 }
 
-func f5Cmp_10(a, b uint64) int {
-	if a < b {
-		return -1
-	}
-	if a > b {
-		return 1
-	}
-	return 0
-}
-
-func f5Eq_41(a, b uint64) bool { return f5Cmp_10(a, b) == 0 }
-
 func f5Impl_choose_strategy(f5Depth int, v_enabled_1 bool, v_cont_prob_ppm_2 uint64, v_confidence_ppm_3 uint64, v_abstain_4 bool, v_slot_busy_5 bool, v_late_negation_risk_6 bool) F5Result[Strategy, RangeError] {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
@@ -216,84 +207,84 @@ func f5Impl_choose_strategy(f5Depth int, v_enabled_1 bool, v_cont_prob_ppm_2 uin
 		_ = v_max_ppm_8
 		var _tmp_9 bool
 		_ = _tmp_9
-		_tmp_9 = f5Cmp_10(v_cont_prob_ppm_2, v_max_ppm_8) > 0
+		_tmp_9 = (v_cont_prob_ppm_2 > v_max_ppm_8)
 		if _tmp_9 {
-			var _tmp_11 RangeError
-			_ = _tmp_11
-			_tmp_11 = RangeError{Tag: "ContProbPPMOutOfRange"}
-			_f5Ret_7 = F5Result[Strategy, RangeError]{Ok: false, Err: _tmp_11}
+			var _tmp_10 RangeError
+			_ = _tmp_10
+			_tmp_10 = RangeError{Tag: "ContProbPPMOutOfRange"}
+			_f5Ret_7 = F5Result[Strategy, RangeError]{Ok: false, Err: _tmp_10}
 		} else {
-			var _tmp_12 bool
-			_ = _tmp_12
-			_tmp_12 = f5Cmp_10(v_confidence_ppm_3, v_max_ppm_8) > 0
-			if _tmp_12 {
-				var _tmp_13 RangeError
-				_ = _tmp_13
-				_tmp_13 = RangeError{Tag: "ConfidencePPMOutOfRange"}
-				_f5Ret_7 = F5Result[Strategy, RangeError]{Ok: false, Err: _tmp_13}
+			var _tmp_11 bool
+			_ = _tmp_11
+			_tmp_11 = (v_confidence_ppm_3 > v_max_ppm_8)
+			if _tmp_11 {
+				var _tmp_12 RangeError
+				_ = _tmp_12
+				_tmp_12 = RangeError{Tag: "ConfidencePPMOutOfRange"}
+				_f5Ret_7 = F5Result[Strategy, RangeError]{Ok: false, Err: _tmp_12}
 			} else {
+				var _tmp_13 bool
+				_ = _tmp_13
 				var _tmp_14 bool
 				_ = _tmp_14
-				var _tmp_15 bool
-				_ = _tmp_15
-				_tmp_15 = !v_enabled_1
-				if _tmp_15 {
-					_tmp_14 = true
-				} else {
-					_tmp_14 = v_slot_busy_5
-				}
+				_tmp_14 = !v_enabled_1
 				if _tmp_14 {
-					var _tmp_16 Strategy
-					_ = _tmp_16
-					_tmp_16 = Strategy{Tag: "Defer"}
-					_f5Ret_7 = F5Result[Strategy, RangeError]{Ok: true, Val: _tmp_16}
+					_tmp_13 = true
 				} else {
-					var _tmp_17 bool
-					_ = _tmp_17
+					_tmp_13 = v_slot_busy_5
+				}
+				if _tmp_13 {
+					var _tmp_15 Strategy
+					_ = _tmp_15
+					_tmp_15 = Strategy{Tag: "Defer"}
+					_f5Ret_7 = F5Result[Strategy, RangeError]{Ok: true, Val: _tmp_15}
+				} else {
+					var _tmp_16 bool
+					_ = _tmp_16
 					if v_abstain_4 {
-						_tmp_17 = f5Cmp_10(v_confidence_ppm_3, uint64(100000)) < 0
+						_tmp_16 = (v_confidence_ppm_3 < uint64(100000))
 					} else {
-						_tmp_17 = false
+						_tmp_16 = false
 					}
-					if _tmp_17 {
-						var _tmp_18 Strategy
-						_ = _tmp_18
-						_tmp_18 = Strategy{Tag: "Defer"}
-						_f5Ret_7 = F5Result[Strategy, RangeError]{Ok: true, Val: _tmp_18}
+					if _tmp_16 {
+						var _tmp_17 Strategy
+						_ = _tmp_17
+						_tmp_17 = Strategy{Tag: "Defer"}
+						_f5Ret_7 = F5Result[Strategy, RangeError]{Ok: true, Val: _tmp_17}
 					} else {
-						var _tmp_19 bool
-						_ = _tmp_19
+						var _tmp_18 bool
+						_ = _tmp_18
 						if v_late_negation_risk_6 {
-							_tmp_19 = true
+							_tmp_18 = true
 						} else {
-							_tmp_19 = v_abstain_4
+							_tmp_18 = v_abstain_4
 						}
-						if _tmp_19 {
-							var _tmp_20 Strategy
-							_ = _tmp_20
-							_tmp_20 = Strategy{Tag: "DualSketch"}
-							_f5Ret_7 = F5Result[Strategy, RangeError]{Ok: true, Val: _tmp_20}
+						if _tmp_18 {
+							var _tmp_19 Strategy
+							_ = _tmp_19
+							_tmp_19 = Strategy{Tag: "DualSketch"}
+							_f5Ret_7 = F5Result[Strategy, RangeError]{Ok: true, Val: _tmp_19}
 						} else {
+							var _tmp_20 bool
+							_ = _tmp_20
 							var _tmp_21 bool
 							_ = _tmp_21
-							var _tmp_22 bool
-							_ = _tmp_22
-							_tmp_22 = f5Cmp_10(v_confidence_ppm_3, uint64(700000)) >= 0
-							if _tmp_22 {
-								_tmp_21 = f5Cmp_10(v_cont_prob_ppm_2, uint64(150000)) <= 0
-							} else {
-								_tmp_21 = false
-							}
+							_tmp_21 = (v_confidence_ppm_3 >= uint64(700000))
 							if _tmp_21 {
+								_tmp_20 = (v_cont_prob_ppm_2 <= uint64(150000))
+							} else {
+								_tmp_20 = false
+							}
+							if _tmp_20 {
+								var _tmp_22 Strategy
+								_ = _tmp_22
+								_tmp_22 = Strategy{Tag: "SingleDraft"}
+								_f5Ret_7 = F5Result[Strategy, RangeError]{Ok: true, Val: _tmp_22}
+							} else {
 								var _tmp_23 Strategy
 								_ = _tmp_23
-								_tmp_23 = Strategy{Tag: "SingleDraft"}
+								_tmp_23 = Strategy{Tag: "DualSketch"}
 								_f5Ret_7 = F5Result[Strategy, RangeError]{Ok: true, Val: _tmp_23}
-							} else {
-								var _tmp_24 Strategy
-								_ = _tmp_24
-								_tmp_24 = Strategy{Tag: "DualSketch"}
-								_f5Ret_7 = F5Result[Strategy, RangeError]{Ok: true, Val: _tmp_24}
 							}
 						}
 					}
@@ -322,81 +313,81 @@ func TryChooseStrategy(v_enabled_1 bool, v_cont_prob_ppm_2 uint64, v_confidence_
 	return ChooseStrategy(v_enabled_1, v_cont_prob_ppm_2, v_confidence_ppm_3, v_abstain_4, v_slot_busy_5, v_late_negation_risk_6), nil
 }
 
-func f5Impl_can_commit_sketch(f5Depth int, v_final_evidence_arrived_25 bool, v_invented_fact_26 bool, v_stale_negation_27 bool, v_llm_slots_used_28 uint64, v_max_llm_slots_29 uint64) F5Result[bool, RangeError] {
+func f5Impl_can_commit_sketch(f5Depth int, v_final_evidence_arrived_24 bool, v_invented_fact_25 bool, v_stale_negation_26 bool, v_llm_slots_used_27 uint64, v_max_llm_slots_28 uint64) F5Result[bool, RangeError] {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_final_evidence_arrived_25
-	_ = v_invented_fact_26
-	_ = v_stale_negation_27
-	_ = v_llm_slots_used_28
-	_ = v_max_llm_slots_29
-	var _f5Ret_30 F5Result[bool, RangeError]
+	_ = v_final_evidence_arrived_24
+	_ = v_invented_fact_25
+	_ = v_stale_negation_26
+	_ = v_llm_slots_used_27
+	_ = v_max_llm_slots_28
+	var _f5Ret_29 F5Result[bool, RangeError]
 	{
-		var v_max_slots_31 uint64 = uint64(16)
-		_ = v_max_slots_31
-		var _tmp_32 bool
-		_ = _tmp_32
-		_tmp_32 = f5Cmp_10(v_llm_slots_used_28, v_max_slots_31) > 0
-		if _tmp_32 {
-			var _tmp_33 RangeError
-			_ = _tmp_33
-			_tmp_33 = RangeError{Tag: "LLMSlotsUsedOutOfRange"}
-			_f5Ret_30 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_33}
+		var v_max_slots_30 uint64 = uint64(16)
+		_ = v_max_slots_30
+		var _tmp_31 bool
+		_ = _tmp_31
+		_tmp_31 = (v_llm_slots_used_27 > v_max_slots_30)
+		if _tmp_31 {
+			var _tmp_32 RangeError
+			_ = _tmp_32
+			_tmp_32 = RangeError{Tag: "LLMSlotsUsedOutOfRange"}
+			_f5Ret_29 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_32}
 		} else {
-			var _tmp_34 bool
-			_ = _tmp_34
-			_tmp_34 = f5Cmp_10(v_max_llm_slots_29, v_max_slots_31) > 0
-			if _tmp_34 {
-				var _tmp_35 RangeError
-				_ = _tmp_35
-				_tmp_35 = RangeError{Tag: "MaxLLMSlotsOutOfRange"}
-				_f5Ret_30 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_35}
+			var _tmp_33 bool
+			_ = _tmp_33
+			_tmp_33 = (v_max_llm_slots_28 > v_max_slots_30)
+			if _tmp_33 {
+				var _tmp_34 RangeError
+				_ = _tmp_34
+				_tmp_34 = RangeError{Tag: "MaxLLMSlotsOutOfRange"}
+				_f5Ret_29 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_34}
 			} else {
 				{
+					var _tmp_35 bool
+					_ = _tmp_35
 					var _tmp_36 bool
 					_ = _tmp_36
-					var _tmp_37 bool
-					_ = _tmp_37
-					if v_final_evidence_arrived_25 {
-						_tmp_37 = !v_invented_fact_26
-					} else {
-						_tmp_37 = false
-					}
-					if _tmp_37 {
-						_tmp_36 = !v_stale_negation_27
+					if v_final_evidence_arrived_24 {
+						_tmp_36 = !v_invented_fact_25
 					} else {
 						_tmp_36 = false
 					}
-					var v_clean_evidence_38 bool = _tmp_36
-					_ = v_clean_evidence_38
+					if _tmp_36 {
+						_tmp_35 = !v_stale_negation_26
+					} else {
+						_tmp_35 = false
+					}
+					var v_clean_evidence_37 bool = _tmp_35
+					_ = v_clean_evidence_37
+					var _tmp_38 bool
+					_ = _tmp_38
 					var _tmp_39 bool
 					_ = _tmp_39
-					var _tmp_40 bool
-					_ = _tmp_40
-					if v_clean_evidence_38 {
-						_tmp_40 = f5Eq_41(v_max_llm_slots_29, uint64(1))
-					} else {
-						_tmp_40 = false
-					}
-					if _tmp_40 {
-						_tmp_39 = f5Cmp_10(v_llm_slots_used_28, v_max_llm_slots_29) <= 0
+					if v_clean_evidence_37 {
+						_tmp_39 = (v_max_llm_slots_28 == uint64(1))
 					} else {
 						_tmp_39 = false
 					}
-					_f5Ret_30 = F5Result[bool, RangeError]{Ok: true, Val: _tmp_39}
+					if _tmp_39 {
+						_tmp_38 = (v_llm_slots_used_27 <= v_max_llm_slots_28)
+					} else {
+						_tmp_38 = false
+					}
+					_f5Ret_29 = F5Result[bool, RangeError]{Ok: true, Val: _tmp_38}
 				}
 			}
 		}
 	}
-	return _f5Ret_30
+	return _f5Ret_29
 }
 
-func CanCommitSketch(v_final_evidence_arrived_25 bool, v_invented_fact_26 bool, v_stale_negation_27 bool, v_llm_slots_used_28 uint64, v_max_llm_slots_29 uint64) F5Result[bool, RangeError] {
-	return f5Impl_can_commit_sketch(0, v_final_evidence_arrived_25, v_invented_fact_26, v_stale_negation_27, v_llm_slots_used_28, v_max_llm_slots_29)
+func CanCommitSketch(v_final_evidence_arrived_24 bool, v_invented_fact_25 bool, v_stale_negation_26 bool, v_llm_slots_used_27 uint64, v_max_llm_slots_28 uint64) F5Result[bool, RangeError] {
+	return f5Impl_can_commit_sketch(0, v_final_evidence_arrived_24, v_invented_fact_25, v_stale_negation_26, v_llm_slots_used_27, v_max_llm_slots_28)
 }
 
 // TryCanCommitSketch validates bounds before evaluation and converts runtime traps to error.
-func TryCanCommitSketch(v_final_evidence_arrived_25 bool, v_invented_fact_26 bool, v_stale_negation_27 bool, v_llm_slots_used_28 uint64, v_max_llm_slots_29 uint64) (ret F5Result[bool, RangeError], err error) {
+func TryCanCommitSketch(v_final_evidence_arrived_24 bool, v_invented_fact_25 bool, v_stale_negation_26 bool, v_llm_slots_used_27 uint64, v_max_llm_slots_28 uint64) (ret F5Result[bool, RangeError], err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -406,5 +397,5 @@ func TryCanCommitSketch(v_final_evidence_arrived_25 bool, v_invented_fact_26 boo
 			panic(r)
 		}
 	}()
-	return CanCommitSketch(v_final_evidence_arrived_25, v_invented_fact_26, v_stale_negation_27, v_llm_slots_used_28, v_max_llm_slots_29), nil
+	return CanCommitSketch(v_final_evidence_arrived_24, v_invented_fact_25, v_stale_negation_26, v_llm_slots_used_27, v_max_llm_slots_28), nil
 }

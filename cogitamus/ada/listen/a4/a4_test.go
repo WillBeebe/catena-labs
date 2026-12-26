@@ -83,12 +83,12 @@ func runPinnedFaricGoLib(t *testing.T, pkgName, sourcePath string) []byte {
 
 func TestFariPolicySHA256Pin(t *testing.T) {
 	const (
-		wantCompilerModLine   = "github.com/WillBeebe/fari/wire v0.0.0-20261224061007-f0b860dd2fc2"
-		wantCompilerSumLine   = "github.com/WillBeebe/fari/wire v0.0.0-20261224061007-f0b860dd2fc2 h1:dfYgK0lcXCWEE1xFDVTBuEnBFgxPxYurCzHPJ7iAv84="
+		wantCompilerModLine   = "github.com/WillBeebe/fari/wire v0.2.0"
+		wantCompilerSumLine   = "github.com/WillBeebe/fari/wire v0.2.0 h1:E8qOHRuVkY+F+fZPkH+0kAc7BA2HuiBEmfrL2j4gjP8="
 		wantSourceDigest      = "d00a9fe9a3990d941c01fcff691fcd10dcaa8eeeb17dbdbefac6d6c6528518e1"
 		wantInterfaceDigest   = "f31afeebb14f47cf985fa51db5fb11805763799e4d547a5fb98989351ccfd085"
 		wantPlanDigest        = "79c1f0fd1f3e010f4109f210c59baa6a5e237678ca7bb77eb5796508726d809d"
-		wantGeneratedGoSHA256 = "302110b81e41d9fd128059ea0a34f91f5a0d71c9f49a7b2c2c46e9766f5c4573"
+		wantGeneratedGoSHA256 = "43768412faf3a70c6223c5c855677581c4d5c7324602ccab6092ee430e2a043b"
 	)
 
 	// Pin compiler module revision & checksum in go.mod / go.sum.

@@ -22,7 +22,7 @@ func TestFari5E3PolicyPinsAndMetadata(t *testing.T) {
 		wantSourceDigest    = "26219ee30d199c2855e2bac379a20bf573a1c0ccbbdb4cb791a44cc0e55543b4"
 		wantInterfaceDigest = "30b8788c9b427126e5c21cbabc7e1c45cd994501c840604d8085ae06447467bf"
 		wantPlanDigest      = "ecfba597f13631ea03495d98d0069f24b294999f5944cc07cdacf534c9d32cfb"
-		wantGeneratedSHA256 = "58bb4d962671bc23b43d66c6355d33e9e81f420410ab08307b81b7e336c3f713"
+		wantGeneratedSHA256 = "ee087fbca2a497249ae0b011043f98d9bc086832d05351a8aa9659d95816e00c"
 	)
 
 	if e3policy.FariABI != "fari.application/1" {

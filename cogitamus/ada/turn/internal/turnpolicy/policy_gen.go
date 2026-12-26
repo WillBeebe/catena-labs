@@ -28,11 +28,14 @@ func (e F5TrapError) Error() string { return f5fmt.Sprintf("%s: %s", e.Code, e.M
 const f5MaxCallDepth = 8
 
 func f5AssertDepth(depth int) int {
-	next := depth + 1
-	if next > f5MaxCallDepth {
-		panic(F5TrapError{Code: "F5-BOUND", Message: f5fmt.Sprintf("call depth %d exceeds MaxCallDepth %d", next, f5MaxCallDepth)})
+	if depth >= f5MaxCallDepth {
+		f5TrapDepth(depth + 1)
 	}
-	return next
+	return depth + 1
+}
+
+func f5TrapDepth(depth int) {
+	panic(F5TrapError{Code: "F5-BOUND", Message: f5fmt.Sprintf("call depth %d exceeds MaxCallDepth %d", depth, f5MaxCallDepth)})
 }
 
 type F5Result[T any, E any] struct {
@@ -103,24 +106,12 @@ func RangeError_CountOutOfRange() RangeError {
 	return RangeError{Tag: "CountOutOfRange"}
 }
 
-func f5Cmp_3(a, b uint64) int {
-	if a < b {
-		return -1
-	}
-	if a > b {
-		return 1
-	}
-	return 0
-}
-
-func f5Eq_73(a, b uint64) bool { return f5Cmp_3(a, b) == 0 }
-
 func f5Impl_in_count_range(f5Depth int, v_v_1 uint64) bool {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
 	_ = v_v_1
 	var _f5Ret_2 bool
-	_f5Ret_2 = f5Cmp_3(v_v_1, uint64(1000000000)) <= 0
+	_f5Ret_2 = (v_v_1 <= uint64(1000000000))
 	return _f5Ret_2
 }
 
@@ -128,19 +119,21 @@ func fn_in_count_range(v_v_1 uint64) bool {
 	return f5Impl_in_count_range(0, v_v_1)
 }
 
-func f5Impl_admit_preview(f5Depth int, v_spec_enabled_4 bool, v_active_drafts_5 uint64, v_max_drafts_6 uint64, v_attempts_7 uint64, v_max_attempts_8 uint64, v_final_or_ack_pending_9 bool, v_fenced_10 bool, v_expired_11 bool, v_wav_valid_12 bool) F5Result[bool, RangeError] {
+func f5Impl_admit_preview(f5Depth int, v_spec_enabled_3 bool, v_active_drafts_4 uint64, v_max_drafts_5 uint64, v_attempts_6 uint64, v_max_attempts_7 uint64, v_final_or_ack_pending_8 bool, v_fenced_9 bool, v_expired_10 bool, v_wav_valid_11 bool) F5Result[bool, RangeError] {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_spec_enabled_4
-	_ = v_active_drafts_5
-	_ = v_max_drafts_6
-	_ = v_attempts_7
-	_ = v_max_attempts_8
-	_ = v_final_or_ack_pending_9
-	_ = v_fenced_10
-	_ = v_expired_11
-	_ = v_wav_valid_12
-	var _f5Ret_13 F5Result[bool, RangeError]
+	_ = v_spec_enabled_3
+	_ = v_active_drafts_4
+	_ = v_max_drafts_5
+	_ = v_attempts_6
+	_ = v_max_attempts_7
+	_ = v_final_or_ack_pending_8
+	_ = v_fenced_9
+	_ = v_expired_10
+	_ = v_wav_valid_11
+	var _f5Ret_12 F5Result[bool, RangeError]
+	var _tmp_13 bool
+	_ = _tmp_13
 	var _tmp_14 bool
 	_ = _tmp_14
 	var _tmp_15 bool
@@ -149,40 +142,40 @@ func f5Impl_admit_preview(f5Depth int, v_spec_enabled_4 bool, v_active_drafts_5 
 	_ = _tmp_16
 	var _tmp_17 bool
 	_ = _tmp_17
-	var _tmp_18 bool
-	_ = _tmp_18
-	_tmp_18 = f5Impl_in_count_range(f5Depth, v_active_drafts_5)
-	_tmp_17 = !_tmp_18
-	if _tmp_17 {
-		_tmp_16 = true
-	} else {
-		var _tmp_19 bool
-		_ = _tmp_19
-		_tmp_19 = f5Impl_in_count_range(f5Depth, v_max_drafts_6)
-		_tmp_16 = !_tmp_19
-	}
+	_tmp_17 = f5Impl_in_count_range(f5Depth, v_active_drafts_4)
+	_tmp_16 = !_tmp_17
 	if _tmp_16 {
 		_tmp_15 = true
 	} else {
-		var _tmp_20 bool
-		_ = _tmp_20
-		_tmp_20 = f5Impl_in_count_range(f5Depth, v_attempts_7)
-		_tmp_15 = !_tmp_20
+		var _tmp_18 bool
+		_ = _tmp_18
+		_tmp_18 = f5Impl_in_count_range(f5Depth, v_max_drafts_5)
+		_tmp_15 = !_tmp_18
 	}
 	if _tmp_15 {
 		_tmp_14 = true
 	} else {
-		var _tmp_21 bool
-		_ = _tmp_21
-		_tmp_21 = f5Impl_in_count_range(f5Depth, v_max_attempts_8)
-		_tmp_14 = !_tmp_21
+		var _tmp_19 bool
+		_ = _tmp_19
+		_tmp_19 = f5Impl_in_count_range(f5Depth, v_attempts_6)
+		_tmp_14 = !_tmp_19
 	}
 	if _tmp_14 {
-		var _tmp_22 RangeError
-		_ = _tmp_22
-		_tmp_22 = RangeError{Tag: "CountOutOfRange"}
-		_f5Ret_13 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_22}
+		_tmp_13 = true
 	} else {
+		var _tmp_20 bool
+		_ = _tmp_20
+		_tmp_20 = f5Impl_in_count_range(f5Depth, v_max_attempts_7)
+		_tmp_13 = !_tmp_20
+	}
+	if _tmp_13 {
+		var _tmp_21 RangeError
+		_ = _tmp_21
+		_tmp_21 = RangeError{Tag: "CountOutOfRange"}
+		_f5Ret_12 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_21}
+	} else {
+		var _tmp_22 bool
+		_ = _tmp_22
 		var _tmp_23 bool
 		_ = _tmp_23
 		var _tmp_24 bool
@@ -193,49 +186,47 @@ func f5Impl_admit_preview(f5Depth int, v_spec_enabled_4 bool, v_active_drafts_5 
 		_ = _tmp_26
 		var _tmp_27 bool
 		_ = _tmp_27
-		var _tmp_28 bool
-		_ = _tmp_28
-		if v_spec_enabled_4 {
-			_tmp_28 = f5Cmp_3(v_active_drafts_5, v_max_drafts_6) < 0
-		} else {
-			_tmp_28 = false
-		}
-		if _tmp_28 {
-			_tmp_27 = f5Cmp_3(v_attempts_7, v_max_attempts_8) < 0
+		if v_spec_enabled_3 {
+			_tmp_27 = (v_active_drafts_4 < v_max_drafts_5)
 		} else {
 			_tmp_27 = false
 		}
 		if _tmp_27 {
-			_tmp_26 = !v_final_or_ack_pending_9
+			_tmp_26 = (v_attempts_6 < v_max_attempts_7)
 		} else {
 			_tmp_26 = false
 		}
 		if _tmp_26 {
-			_tmp_25 = !v_fenced_10
+			_tmp_25 = !v_final_or_ack_pending_8
 		} else {
 			_tmp_25 = false
 		}
 		if _tmp_25 {
-			_tmp_24 = !v_expired_11
+			_tmp_24 = !v_fenced_9
 		} else {
 			_tmp_24 = false
 		}
 		if _tmp_24 {
-			_tmp_23 = v_wav_valid_12
+			_tmp_23 = !v_expired_10
 		} else {
 			_tmp_23 = false
 		}
-		_f5Ret_13 = F5Result[bool, RangeError]{Ok: true, Val: _tmp_23}
+		if _tmp_23 {
+			_tmp_22 = v_wav_valid_11
+		} else {
+			_tmp_22 = false
+		}
+		_f5Ret_12 = F5Result[bool, RangeError]{Ok: true, Val: _tmp_22}
 	}
-	return _f5Ret_13
+	return _f5Ret_12
 }
 
-func AdmitPreview(v_spec_enabled_4 bool, v_active_drafts_5 uint64, v_max_drafts_6 uint64, v_attempts_7 uint64, v_max_attempts_8 uint64, v_final_or_ack_pending_9 bool, v_fenced_10 bool, v_expired_11 bool, v_wav_valid_12 bool) F5Result[bool, RangeError] {
-	return f5Impl_admit_preview(0, v_spec_enabled_4, v_active_drafts_5, v_max_drafts_6, v_attempts_7, v_max_attempts_8, v_final_or_ack_pending_9, v_fenced_10, v_expired_11, v_wav_valid_12)
+func AdmitPreview(v_spec_enabled_3 bool, v_active_drafts_4 uint64, v_max_drafts_5 uint64, v_attempts_6 uint64, v_max_attempts_7 uint64, v_final_or_ack_pending_8 bool, v_fenced_9 bool, v_expired_10 bool, v_wav_valid_11 bool) F5Result[bool, RangeError] {
+	return f5Impl_admit_preview(0, v_spec_enabled_3, v_active_drafts_4, v_max_drafts_5, v_attempts_6, v_max_attempts_7, v_final_or_ack_pending_8, v_fenced_9, v_expired_10, v_wav_valid_11)
 }
 
 // TryAdmitPreview validates bounds before evaluation and converts runtime traps to error.
-func TryAdmitPreview(v_spec_enabled_4 bool, v_active_drafts_5 uint64, v_max_drafts_6 uint64, v_attempts_7 uint64, v_max_attempts_8 uint64, v_final_or_ack_pending_9 bool, v_fenced_10 bool, v_expired_11 bool, v_wav_valid_12 bool) (ret F5Result[bool, RangeError], err error) {
+func TryAdmitPreview(v_spec_enabled_3 bool, v_active_drafts_4 uint64, v_max_drafts_5 uint64, v_attempts_6 uint64, v_max_attempts_7 uint64, v_final_or_ack_pending_8 bool, v_fenced_9 bool, v_expired_10 bool, v_wav_valid_11 bool) (ret F5Result[bool, RangeError], err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -245,23 +236,25 @@ func TryAdmitPreview(v_spec_enabled_4 bool, v_active_drafts_5 uint64, v_max_draf
 			panic(r)
 		}
 	}()
-	return AdmitPreview(v_spec_enabled_4, v_active_drafts_5, v_max_drafts_6, v_attempts_7, v_max_attempts_8, v_final_or_ack_pending_9, v_fenced_10, v_expired_11, v_wav_valid_12), nil
+	return AdmitPreview(v_spec_enabled_3, v_active_drafts_4, v_max_drafts_5, v_attempts_6, v_max_attempts_7, v_final_or_ack_pending_8, v_fenced_9, v_expired_10, v_wav_valid_11), nil
 }
 
-func f5Impl_can_promote(f5Depth int, v_draft_present_29 bool, v_revision_match_30 bool, v_gen_match_31 bool, v_context_match_32 bool, v_model_match_33 bool, v_prompt_match_34 bool, v_wav_exact_match_35 bool, v_fenced_36 bool, v_expired_37 bool, v_already_promoted_38 bool) bool {
+func f5Impl_can_promote(f5Depth int, v_draft_present_28 bool, v_revision_match_29 bool, v_gen_match_30 bool, v_context_match_31 bool, v_model_match_32 bool, v_prompt_match_33 bool, v_wav_exact_match_34 bool, v_fenced_35 bool, v_expired_36 bool, v_already_promoted_37 bool) bool {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_draft_present_29
-	_ = v_revision_match_30
-	_ = v_gen_match_31
-	_ = v_context_match_32
-	_ = v_model_match_33
-	_ = v_prompt_match_34
-	_ = v_wav_exact_match_35
-	_ = v_fenced_36
-	_ = v_expired_37
-	_ = v_already_promoted_38
-	var _f5Ret_39 bool
+	_ = v_draft_present_28
+	_ = v_revision_match_29
+	_ = v_gen_match_30
+	_ = v_context_match_31
+	_ = v_model_match_32
+	_ = v_prompt_match_33
+	_ = v_wav_exact_match_34
+	_ = v_fenced_35
+	_ = v_expired_36
+	_ = v_already_promoted_37
+	var _f5Ret_38 bool
+	var _tmp_39 bool
+	_ = _tmp_39
 	var _tmp_40 bool
 	_ = _tmp_40
 	var _tmp_41 bool
@@ -276,62 +269,60 @@ func f5Impl_can_promote(f5Depth int, v_draft_present_29 bool, v_revision_match_3
 	_ = _tmp_45
 	var _tmp_46 bool
 	_ = _tmp_46
-	var _tmp_47 bool
-	_ = _tmp_47
-	if v_draft_present_29 {
-		_tmp_47 = v_revision_match_30
-	} else {
-		_tmp_47 = false
-	}
-	if _tmp_47 {
-		_tmp_46 = v_gen_match_31
+	if v_draft_present_28 {
+		_tmp_46 = v_revision_match_29
 	} else {
 		_tmp_46 = false
 	}
 	if _tmp_46 {
-		_tmp_45 = v_context_match_32
+		_tmp_45 = v_gen_match_30
 	} else {
 		_tmp_45 = false
 	}
 	if _tmp_45 {
-		_tmp_44 = v_model_match_33
+		_tmp_44 = v_context_match_31
 	} else {
 		_tmp_44 = false
 	}
 	if _tmp_44 {
-		_tmp_43 = v_prompt_match_34
+		_tmp_43 = v_model_match_32
 	} else {
 		_tmp_43 = false
 	}
 	if _tmp_43 {
-		_tmp_42 = v_wav_exact_match_35
+		_tmp_42 = v_prompt_match_33
 	} else {
 		_tmp_42 = false
 	}
 	if _tmp_42 {
-		_tmp_41 = !v_fenced_36
+		_tmp_41 = v_wav_exact_match_34
 	} else {
 		_tmp_41 = false
 	}
 	if _tmp_41 {
-		_tmp_40 = !v_expired_37
+		_tmp_40 = !v_fenced_35
 	} else {
 		_tmp_40 = false
 	}
 	if _tmp_40 {
-		_f5Ret_39 = !v_already_promoted_38
+		_tmp_39 = !v_expired_36
 	} else {
-		_f5Ret_39 = false
+		_tmp_39 = false
 	}
-	return _f5Ret_39
+	if _tmp_39 {
+		_f5Ret_38 = !v_already_promoted_37
+	} else {
+		_f5Ret_38 = false
+	}
+	return _f5Ret_38
 }
 
-func CanPromote(v_draft_present_29 bool, v_revision_match_30 bool, v_gen_match_31 bool, v_context_match_32 bool, v_model_match_33 bool, v_prompt_match_34 bool, v_wav_exact_match_35 bool, v_fenced_36 bool, v_expired_37 bool, v_already_promoted_38 bool) bool {
-	return f5Impl_can_promote(0, v_draft_present_29, v_revision_match_30, v_gen_match_31, v_context_match_32, v_model_match_33, v_prompt_match_34, v_wav_exact_match_35, v_fenced_36, v_expired_37, v_already_promoted_38)
+func CanPromote(v_draft_present_28 bool, v_revision_match_29 bool, v_gen_match_30 bool, v_context_match_31 bool, v_model_match_32 bool, v_prompt_match_33 bool, v_wav_exact_match_34 bool, v_fenced_35 bool, v_expired_36 bool, v_already_promoted_37 bool) bool {
+	return f5Impl_can_promote(0, v_draft_present_28, v_revision_match_29, v_gen_match_30, v_context_match_31, v_model_match_32, v_prompt_match_33, v_wav_exact_match_34, v_fenced_35, v_expired_36, v_already_promoted_37)
 }
 
 // TryCanPromote validates bounds before evaluation and converts runtime traps to error.
-func TryCanPromote(v_draft_present_29 bool, v_revision_match_30 bool, v_gen_match_31 bool, v_context_match_32 bool, v_model_match_33 bool, v_prompt_match_34 bool, v_wav_exact_match_35 bool, v_fenced_36 bool, v_expired_37 bool, v_already_promoted_38 bool) (ret bool, err error) {
+func TryCanPromote(v_draft_present_28 bool, v_revision_match_29 bool, v_gen_match_30 bool, v_context_match_31 bool, v_model_match_32 bool, v_prompt_match_33 bool, v_wav_exact_match_34 bool, v_fenced_35 bool, v_expired_36 bool, v_already_promoted_37 bool) (ret bool, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -341,61 +332,61 @@ func TryCanPromote(v_draft_present_29 bool, v_revision_match_30 bool, v_gen_matc
 			panic(r)
 		}
 	}()
-	return CanPromote(v_draft_present_29, v_revision_match_30, v_gen_match_31, v_context_match_32, v_model_match_33, v_prompt_match_34, v_wav_exact_match_35, v_fenced_36, v_expired_37, v_already_promoted_38), nil
+	return CanPromote(v_draft_present_28, v_revision_match_29, v_gen_match_30, v_context_match_31, v_model_match_32, v_prompt_match_33, v_wav_exact_match_34, v_fenced_35, v_expired_36, v_already_promoted_37), nil
 }
 
-func f5Impl_can_commit_ack(f5Depth int, v_turn_finished_48 bool, v_playback_ok_49 bool, v_already_acked_50 bool, v_stopped_51 bool, v_cleared_52 bool, v_epoch_match_53 bool) bool {
+func f5Impl_can_commit_ack(f5Depth int, v_turn_finished_47 bool, v_playback_ok_48 bool, v_already_acked_49 bool, v_stopped_50 bool, v_cleared_51 bool, v_epoch_match_52 bool) bool {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_turn_finished_48
-	_ = v_playback_ok_49
-	_ = v_already_acked_50
-	_ = v_stopped_51
-	_ = v_cleared_52
-	_ = v_epoch_match_53
-	var _f5Ret_54 bool
+	_ = v_turn_finished_47
+	_ = v_playback_ok_48
+	_ = v_already_acked_49
+	_ = v_stopped_50
+	_ = v_cleared_51
+	_ = v_epoch_match_52
+	var _f5Ret_53 bool
+	var _tmp_54 bool
+	_ = _tmp_54
 	var _tmp_55 bool
 	_ = _tmp_55
 	var _tmp_56 bool
 	_ = _tmp_56
 	var _tmp_57 bool
 	_ = _tmp_57
-	var _tmp_58 bool
-	_ = _tmp_58
-	if v_turn_finished_48 {
-		_tmp_58 = v_playback_ok_49
-	} else {
-		_tmp_58 = false
-	}
-	if _tmp_58 {
-		_tmp_57 = !v_already_acked_50
+	if v_turn_finished_47 {
+		_tmp_57 = v_playback_ok_48
 	} else {
 		_tmp_57 = false
 	}
 	if _tmp_57 {
-		_tmp_56 = !v_stopped_51
+		_tmp_56 = !v_already_acked_49
 	} else {
 		_tmp_56 = false
 	}
 	if _tmp_56 {
-		_tmp_55 = !v_cleared_52
+		_tmp_55 = !v_stopped_50
 	} else {
 		_tmp_55 = false
 	}
 	if _tmp_55 {
-		_f5Ret_54 = v_epoch_match_53
+		_tmp_54 = !v_cleared_51
 	} else {
-		_f5Ret_54 = false
+		_tmp_54 = false
 	}
-	return _f5Ret_54
+	if _tmp_54 {
+		_f5Ret_53 = v_epoch_match_52
+	} else {
+		_f5Ret_53 = false
+	}
+	return _f5Ret_53
 }
 
-func CanCommitAck(v_turn_finished_48 bool, v_playback_ok_49 bool, v_already_acked_50 bool, v_stopped_51 bool, v_cleared_52 bool, v_epoch_match_53 bool) bool {
-	return f5Impl_can_commit_ack(0, v_turn_finished_48, v_playback_ok_49, v_already_acked_50, v_stopped_51, v_cleared_52, v_epoch_match_53)
+func CanCommitAck(v_turn_finished_47 bool, v_playback_ok_48 bool, v_already_acked_49 bool, v_stopped_50 bool, v_cleared_51 bool, v_epoch_match_52 bool) bool {
+	return f5Impl_can_commit_ack(0, v_turn_finished_47, v_playback_ok_48, v_already_acked_49, v_stopped_50, v_cleared_51, v_epoch_match_52)
 }
 
 // TryCanCommitAck validates bounds before evaluation and converts runtime traps to error.
-func TryCanCommitAck(v_turn_finished_48 bool, v_playback_ok_49 bool, v_already_acked_50 bool, v_stopped_51 bool, v_cleared_52 bool, v_epoch_match_53 bool) (ret bool, err error) {
+func TryCanCommitAck(v_turn_finished_47 bool, v_playback_ok_48 bool, v_already_acked_49 bool, v_stopped_50 bool, v_cleared_51 bool, v_epoch_match_52 bool) (ret bool, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -405,40 +396,40 @@ func TryCanCommitAck(v_turn_finished_48 bool, v_playback_ok_49 bool, v_already_a
 			panic(r)
 		}
 	}()
-	return CanCommitAck(v_turn_finished_48, v_playback_ok_49, v_already_acked_50, v_stopped_51, v_cleared_52, v_epoch_match_53), nil
+	return CanCommitAck(v_turn_finished_47, v_playback_ok_48, v_already_acked_49, v_stopped_50, v_cleared_51, v_epoch_match_52), nil
 }
 
-func f5Impl_can_accept_presented(f5Depth int, v_is_draft_59 bool, v_epoch_match_60 bool, v_turn_valid_61 bool) bool {
+func f5Impl_can_accept_presented(f5Depth int, v_is_draft_58 bool, v_epoch_match_59 bool, v_turn_valid_60 bool) bool {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_is_draft_59
-	_ = v_epoch_match_60
-	_ = v_turn_valid_61
-	var _f5Ret_62 bool
+	_ = v_is_draft_58
+	_ = v_epoch_match_59
+	_ = v_turn_valid_60
+	var _f5Ret_61 bool
+	var _tmp_62 bool
+	_ = _tmp_62
 	var _tmp_63 bool
 	_ = _tmp_63
-	var _tmp_64 bool
-	_ = _tmp_64
-	_tmp_64 = !v_is_draft_59
-	if _tmp_64 {
-		_tmp_63 = v_epoch_match_60
-	} else {
-		_tmp_63 = false
-	}
+	_tmp_63 = !v_is_draft_58
 	if _tmp_63 {
-		_f5Ret_62 = v_turn_valid_61
+		_tmp_62 = v_epoch_match_59
 	} else {
-		_f5Ret_62 = false
+		_tmp_62 = false
 	}
-	return _f5Ret_62
+	if _tmp_62 {
+		_f5Ret_61 = v_turn_valid_60
+	} else {
+		_f5Ret_61 = false
+	}
+	return _f5Ret_61
 }
 
-func CanAcceptPresented(v_is_draft_59 bool, v_epoch_match_60 bool, v_turn_valid_61 bool) bool {
-	return f5Impl_can_accept_presented(0, v_is_draft_59, v_epoch_match_60, v_turn_valid_61)
+func CanAcceptPresented(v_is_draft_58 bool, v_epoch_match_59 bool, v_turn_valid_60 bool) bool {
+	return f5Impl_can_accept_presented(0, v_is_draft_58, v_epoch_match_59, v_turn_valid_60)
 }
 
 // TryCanAcceptPresented validates bounds before evaluation and converts runtime traps to error.
-func TryCanAcceptPresented(v_is_draft_59 bool, v_epoch_match_60 bool, v_turn_valid_61 bool) (ret bool, err error) {
+func TryCanAcceptPresented(v_is_draft_58 bool, v_epoch_match_59 bool, v_turn_valid_60 bool) (ret bool, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -448,48 +439,48 @@ func TryCanAcceptPresented(v_is_draft_59 bool, v_epoch_match_60 bool, v_turn_val
 			panic(r)
 		}
 	}()
-	return CanAcceptPresented(v_is_draft_59, v_epoch_match_60, v_turn_valid_61), nil
+	return CanAcceptPresented(v_is_draft_58, v_epoch_match_59, v_turn_valid_60), nil
 }
 
-func f5Impl_can_retry_adopted(f5Depth int, v_first_event_emitted_65 bool, v_retries_used_66 uint64) F5Result[bool, RangeError] {
+func f5Impl_can_retry_adopted(f5Depth int, v_first_event_emitted_64 bool, v_retries_used_65 uint64) F5Result[bool, RangeError] {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_first_event_emitted_65
-	_ = v_retries_used_66
-	var _f5Ret_67 F5Result[bool, RangeError]
+	_ = v_first_event_emitted_64
+	_ = v_retries_used_65
+	var _f5Ret_66 F5Result[bool, RangeError]
+	var _tmp_67 bool
+	_ = _tmp_67
 	var _tmp_68 bool
 	_ = _tmp_68
-	var _tmp_69 bool
-	_ = _tmp_69
-	_tmp_69 = f5Impl_in_count_range(f5Depth, v_retries_used_66)
-	_tmp_68 = !_tmp_69
-	if _tmp_68 {
-		var _tmp_70 RangeError
-		_ = _tmp_70
-		_tmp_70 = RangeError{Tag: "CountOutOfRange"}
-		_f5Ret_67 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_70}
+	_tmp_68 = f5Impl_in_count_range(f5Depth, v_retries_used_65)
+	_tmp_67 = !_tmp_68
+	if _tmp_67 {
+		var _tmp_69 RangeError
+		_ = _tmp_69
+		_tmp_69 = RangeError{Tag: "CountOutOfRange"}
+		_f5Ret_66 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_69}
 	} else {
+		var _tmp_70 bool
+		_ = _tmp_70
 		var _tmp_71 bool
 		_ = _tmp_71
-		var _tmp_72 bool
-		_ = _tmp_72
-		_tmp_72 = !v_first_event_emitted_65
-		if _tmp_72 {
-			_tmp_71 = f5Eq_73(v_retries_used_66, uint64(0))
+		_tmp_71 = !v_first_event_emitted_64
+		if _tmp_71 {
+			_tmp_70 = (v_retries_used_65 == uint64(0))
 		} else {
-			_tmp_71 = false
+			_tmp_70 = false
 		}
-		_f5Ret_67 = F5Result[bool, RangeError]{Ok: true, Val: _tmp_71}
+		_f5Ret_66 = F5Result[bool, RangeError]{Ok: true, Val: _tmp_70}
 	}
-	return _f5Ret_67
+	return _f5Ret_66
 }
 
-func CanRetryAdopted(v_first_event_emitted_65 bool, v_retries_used_66 uint64) F5Result[bool, RangeError] {
-	return f5Impl_can_retry_adopted(0, v_first_event_emitted_65, v_retries_used_66)
+func CanRetryAdopted(v_first_event_emitted_64 bool, v_retries_used_65 uint64) F5Result[bool, RangeError] {
+	return f5Impl_can_retry_adopted(0, v_first_event_emitted_64, v_retries_used_65)
 }
 
 // TryCanRetryAdopted validates bounds before evaluation and converts runtime traps to error.
-func TryCanRetryAdopted(v_first_event_emitted_65 bool, v_retries_used_66 uint64) (ret F5Result[bool, RangeError], err error) {
+func TryCanRetryAdopted(v_first_event_emitted_64 bool, v_retries_used_65 uint64) (ret F5Result[bool, RangeError], err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -499,5 +490,5 @@ func TryCanRetryAdopted(v_first_event_emitted_65 bool, v_retries_used_66 uint64)
 			panic(r)
 		}
 	}()
-	return CanRetryAdopted(v_first_event_emitted_65, v_retries_used_66), nil
+	return CanRetryAdopted(v_first_event_emitted_64, v_retries_used_65), nil
 }

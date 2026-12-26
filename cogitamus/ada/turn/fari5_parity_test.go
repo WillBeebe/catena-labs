@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	turnPinnedCompilerDep       = "github.com/WillBeebe/fari/wire v0.0.0-20261224061007-f0b860dd2fc2"
+	turnPinnedCompilerDep       = "github.com/WillBeebe/fari/wire v0.2.0"
 	turnPinnedFari4GitRev       = "091f2fba48e242e87b378597a6c646967b0fc758"
 	turnPinnedFari4SourceSHA256 = "c6fa58803722463810764a5c62732d6da8923ff942cd0c176505a0715c3cc9db"
 	turnPinnedFari4GenSHA256    = "599ff47ec7be9d7e69559e4e008c69c413c7c137c9f18b17e9012c22b701de9d"
@@ -22,7 +22,7 @@ const (
 	turnPinnedFari5SourceDigest    = "b047990b715a9be72468b9014a351b61820cb2797117198dc897c036016db0ff"
 	turnPinnedFari5InterfaceDigest = "d45dd99898165b40abab0785622418ed126cceb74ff8861bd6cfc04757043b7e"
 	turnPinnedFari5PlanDigest      = "d870f54b292c1fb2a38b1643653a4028976a0aa754591c7966b15d901050129d"
-	turnPinnedFari5GenSHA256       = "33e99bda3d9a73628883c84af6bc76ccc137ee4a4b0a03b2b52c5bd48dfd8c27"
+	turnPinnedFari5GenSHA256       = "18d123c515d474c991f98fdb16883d8a2c95f4619f505bf043014b2c1d4ce013"
 	turnPinnedCorpusSHA256         = "acd67edd87aac7f2c473ff0605430e6db3570694e2daf7e62d59c53f70b45d77"
 )
 

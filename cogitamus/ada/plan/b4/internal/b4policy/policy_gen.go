@@ -28,11 +28,14 @@ func (e F5TrapError) Error() string { return f5fmt.Sprintf("%s: %s", e.Code, e.M
 const f5MaxCallDepth = 8
 
 func f5AssertDepth(depth int) int {
-	next := depth + 1
-	if next > f5MaxCallDepth {
-		panic(F5TrapError{Code: "F5-BOUND", Message: f5fmt.Sprintf("call depth %d exceeds MaxCallDepth %d", next, f5MaxCallDepth)})
+	if depth >= f5MaxCallDepth {
+		f5TrapDepth(depth + 1)
 	}
-	return next
+	return depth + 1
+}
+
+func f5TrapDepth(depth int) {
+	panic(F5TrapError{Code: "F5-BOUND", Message: f5fmt.Sprintf("call depth %d exceeds MaxCallDepth %d", depth, f5MaxCallDepth)})
 }
 
 type F5Result[T any, E any] struct {
@@ -179,18 +182,6 @@ func RangeError_QueuedClausesOutOfRange() RangeError {
 	return RangeError{Tag: "QueuedClausesOutOfRange"}
 }
 
-func f5Cmp_9(a, b uint64) int {
-	if a < b {
-		return -1
-	}
-	if a > b {
-		return 1
-	}
-	return 0
-}
-
-func f5Eq_22(a, b uint64) bool { return f5Cmp_9(a, b) == 0 }
-
 func f5Impl_choose_repair_action(f5Depth int, v_enabled_1 bool, v_stop_fenced_2 bool, v_audible_contradiction_3 bool, v_played_clauses_4 uint64, v_queued_clauses_5 uint64) F5Result[RepairAction, RangeError] {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
@@ -205,81 +196,81 @@ func f5Impl_choose_repair_action(f5Depth int, v_enabled_1 bool, v_stop_fenced_2 
 		_ = v_max_clauses_7
 		var _tmp_8 bool
 		_ = _tmp_8
-		_tmp_8 = f5Cmp_9(v_played_clauses_4, v_max_clauses_7) > 0
+		_tmp_8 = (v_played_clauses_4 > v_max_clauses_7)
 		if _tmp_8 {
-			var _tmp_10 RangeError
-			_ = _tmp_10
-			_tmp_10 = RangeError{Tag: "PlayedClausesOutOfRange"}
-			_f5Ret_6 = F5Result[RepairAction, RangeError]{Ok: false, Err: _tmp_10}
+			var _tmp_9 RangeError
+			_ = _tmp_9
+			_tmp_9 = RangeError{Tag: "PlayedClausesOutOfRange"}
+			_f5Ret_6 = F5Result[RepairAction, RangeError]{Ok: false, Err: _tmp_9}
 		} else {
-			var _tmp_11 bool
-			_ = _tmp_11
-			_tmp_11 = f5Cmp_9(v_queued_clauses_5, v_max_clauses_7) > 0
-			if _tmp_11 {
-				var _tmp_12 RangeError
-				_ = _tmp_12
-				_tmp_12 = RangeError{Tag: "QueuedClausesOutOfRange"}
-				_f5Ret_6 = F5Result[RepairAction, RangeError]{Ok: false, Err: _tmp_12}
+			var _tmp_10 bool
+			_ = _tmp_10
+			_tmp_10 = (v_queued_clauses_5 > v_max_clauses_7)
+			if _tmp_10 {
+				var _tmp_11 RangeError
+				_ = _tmp_11
+				_tmp_11 = RangeError{Tag: "QueuedClausesOutOfRange"}
+				_f5Ret_6 = F5Result[RepairAction, RangeError]{Ok: false, Err: _tmp_11}
 			} else {
+				var _tmp_12 bool
+				_ = _tmp_12
 				var _tmp_13 bool
 				_ = _tmp_13
-				var _tmp_14 bool
-				_ = _tmp_14
-				_tmp_14 = !v_stop_fenced_2
-				if _tmp_14 {
+				_tmp_13 = !v_stop_fenced_2
+				if _tmp_13 {
+					var _tmp_14 bool
+					_ = _tmp_14
 					var _tmp_15 bool
 					_ = _tmp_15
-					var _tmp_16 bool
-					_ = _tmp_16
-					_tmp_16 = f5Cmp_9(v_queued_clauses_5, uint64(0)) > 0
-					if _tmp_16 {
-						_tmp_15 = true
-					} else {
-						_tmp_15 = f5Cmp_9(v_played_clauses_4, uint64(0)) > 0
-					}
+					_tmp_15 = (v_queued_clauses_5 > uint64(0))
 					if _tmp_15 {
-						_tmp_13 = true
+						_tmp_14 = true
 					} else {
-						_tmp_13 = v_audible_contradiction_3
+						_tmp_14 = (v_played_clauses_4 > uint64(0))
+					}
+					if _tmp_14 {
+						_tmp_12 = true
+					} else {
+						_tmp_12 = v_audible_contradiction_3
 					}
 				} else {
-					_tmp_13 = false
+					_tmp_12 = false
 				}
-				if _tmp_13 {
-					var _tmp_17 RepairAction
-					_ = _tmp_17
-					_tmp_17 = RepairAction{Tag: "FenceWait"}
-					_f5Ret_6 = F5Result[RepairAction, RangeError]{Ok: true, Val: _tmp_17}
+				if _tmp_12 {
+					var _tmp_16 RepairAction
+					_ = _tmp_16
+					_tmp_16 = RepairAction{Tag: "FenceWait"}
+					_f5Ret_6 = F5Result[RepairAction, RangeError]{Ok: true, Val: _tmp_16}
 				} else {
-					var _tmp_18 bool
-					_ = _tmp_18
-					_tmp_18 = !v_enabled_1
-					if _tmp_18 {
-						var _tmp_19 RepairAction
-						_ = _tmp_19
-						_tmp_19 = RepairAction{Tag: "FreshRestart"}
-						_f5Ret_6 = F5Result[RepairAction, RangeError]{Ok: true, Val: _tmp_19}
+					var _tmp_17 bool
+					_ = _tmp_17
+					_tmp_17 = !v_enabled_1
+					if _tmp_17 {
+						var _tmp_18 RepairAction
+						_ = _tmp_18
+						_tmp_18 = RepairAction{Tag: "FreshRestart"}
+						_f5Ret_6 = F5Result[RepairAction, RangeError]{Ok: true, Val: _tmp_18}
 					} else {
+						var _tmp_19 bool
+						_ = _tmp_19
 						var _tmp_20 bool
 						_ = _tmp_20
-						var _tmp_21 bool
-						_ = _tmp_21
-						_tmp_21 = f5Eq_22(v_played_clauses_4, uint64(0))
-						if _tmp_21 {
-							_tmp_20 = !v_audible_contradiction_3
-						} else {
-							_tmp_20 = false
-						}
+						_tmp_20 = (v_played_clauses_4 == uint64(0))
 						if _tmp_20 {
-							var _tmp_23 RepairAction
-							_ = _tmp_23
-							_tmp_23 = RepairAction{Tag: "SilentReplace"}
-							_f5Ret_6 = F5Result[RepairAction, RangeError]{Ok: true, Val: _tmp_23}
+							_tmp_19 = !v_audible_contradiction_3
 						} else {
-							var _tmp_24 RepairAction
-							_ = _tmp_24
-							_tmp_24 = RepairAction{Tag: "RepairContinue"}
-							_f5Ret_6 = F5Result[RepairAction, RangeError]{Ok: true, Val: _tmp_24}
+							_tmp_19 = false
+						}
+						if _tmp_19 {
+							var _tmp_21 RepairAction
+							_ = _tmp_21
+							_tmp_21 = RepairAction{Tag: "SilentReplace"}
+							_f5Ret_6 = F5Result[RepairAction, RangeError]{Ok: true, Val: _tmp_21}
+						} else {
+							var _tmp_22 RepairAction
+							_ = _tmp_22
+							_tmp_22 = RepairAction{Tag: "RepairContinue"}
+							_f5Ret_6 = F5Result[RepairAction, RangeError]{Ok: true, Val: _tmp_22}
 						}
 					}
 				}
@@ -307,29 +298,29 @@ func TryChooseRepairAction(v_enabled_1 bool, v_stop_fenced_2 bool, v_audible_con
 	return ChooseRepairAction(v_enabled_1, v_stop_fenced_2, v_audible_contradiction_3, v_played_clauses_4, v_queued_clauses_5), nil
 }
 
-func f5Impl_allow_emit_tail(f5Depth int, v_stop_fence_active_25 bool, v_is_obsolete_tail_26 bool) bool {
+func f5Impl_allow_emit_tail(f5Depth int, v_stop_fence_active_23 bool, v_is_obsolete_tail_24 bool) bool {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_stop_fence_active_25
-	_ = v_is_obsolete_tail_26
-	var _f5Ret_27 bool
-	var _tmp_28 bool
-	_ = _tmp_28
-	if v_stop_fence_active_25 {
-		_tmp_28 = v_is_obsolete_tail_26
+	_ = v_stop_fence_active_23
+	_ = v_is_obsolete_tail_24
+	var _f5Ret_25 bool
+	var _tmp_26 bool
+	_ = _tmp_26
+	if v_stop_fence_active_23 {
+		_tmp_26 = v_is_obsolete_tail_24
 	} else {
-		_tmp_28 = false
+		_tmp_26 = false
 	}
-	_f5Ret_27 = !_tmp_28
-	return _f5Ret_27
+	_f5Ret_25 = !_tmp_26
+	return _f5Ret_25
 }
 
-func AllowEmitTail(v_stop_fence_active_25 bool, v_is_obsolete_tail_26 bool) bool {
-	return f5Impl_allow_emit_tail(0, v_stop_fence_active_25, v_is_obsolete_tail_26)
+func AllowEmitTail(v_stop_fence_active_23 bool, v_is_obsolete_tail_24 bool) bool {
+	return f5Impl_allow_emit_tail(0, v_stop_fence_active_23, v_is_obsolete_tail_24)
 }
 
 // TryAllowEmitTail validates bounds before evaluation and converts runtime traps to error.
-func TryAllowEmitTail(v_stop_fence_active_25 bool, v_is_obsolete_tail_26 bool) (ret bool, err error) {
+func TryAllowEmitTail(v_stop_fence_active_23 bool, v_is_obsolete_tail_24 bool) (ret bool, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -339,5 +330,5 @@ func TryAllowEmitTail(v_stop_fence_active_25 bool, v_is_obsolete_tail_26 bool) (
 			panic(r)
 		}
 	}()
-	return AllowEmitTail(v_stop_fence_active_25, v_is_obsolete_tail_26), nil
+	return AllowEmitTail(v_stop_fence_active_23, v_is_obsolete_tail_24), nil
 }

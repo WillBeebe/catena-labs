@@ -30,11 +30,14 @@ type F5Unit struct{}
 const f5MaxCallDepth = 8
 
 func f5AssertDepth(depth int) int {
-	next := depth + 1
-	if next > f5MaxCallDepth {
-		panic(F5TrapError{Code: "F5-BOUND", Message: f5fmt.Sprintf("call depth %d exceeds MaxCallDepth %d", next, f5MaxCallDepth)})
+	if depth >= f5MaxCallDepth {
+		f5TrapDepth(depth + 1)
 	}
-	return next
+	return depth + 1
+}
+
+func f5TrapDepth(depth int) {
+	panic(F5TrapError{Code: "F5-BOUND", Message: f5fmt.Sprintf("call depth %d exceeds MaxCallDepth %d", depth, f5MaxCallDepth)})
 }
 
 type BargeInAction struct {
@@ -93,24 +96,12 @@ func BargeInAction_StopPlayback() BargeInAction {
 	return BargeInAction{Tag: "StopPlayback"}
 }
 
-func f5Cmp_3(a, b uint64) int {
-	if a < b {
-		return -1
-	}
-	if a > b {
-		return 1
-	}
-	return 0
-}
-
-func f5Eq_41(a, b uint64) bool { return f5Cmp_3(a, b) == 0 }
-
 func f5Impl_in_million_range(f5Depth int, v_v_1 uint64) bool {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
 	_ = v_v_1
 	var _f5Ret_2 bool
-	_f5Ret_2 = f5Cmp_3(v_v_1, uint64(1000000)) <= 0
+	_f5Ret_2 = (v_v_1 <= uint64(1000000))
 	return _f5Ret_2
 }
 
@@ -118,193 +109,193 @@ func fn_in_million_range(v_v_1 uint64) bool {
 	return f5Impl_in_million_range(0, v_v_1)
 }
 
-func f5Impl_in_frame_range(f5Depth int, v_v_4 uint64) bool {
+func f5Impl_in_frame_range(f5Depth int, v_v_3 uint64) bool {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_v_4
-	var _f5Ret_5 bool
-	_f5Ret_5 = f5Cmp_3(v_v_4, uint64(1000)) <= 0
-	return _f5Ret_5
+	_ = v_v_3
+	var _f5Ret_4 bool
+	_f5Ret_4 = (v_v_3 <= uint64(1000))
+	return _f5Ret_4
 }
 
-func fn_in_frame_range(v_v_4 uint64) bool {
-	return f5Impl_in_frame_range(0, v_v_4)
+func fn_in_frame_range(v_v_3 uint64) bool {
+	return f5Impl_in_frame_range(0, v_v_3)
 }
 
-func f5Impl_in_count_range(f5Depth int, v_v_6 uint64) bool {
+func f5Impl_in_count_range(f5Depth int, v_v_5 uint64) bool {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_v_6
-	var _f5Ret_7 bool
-	_f5Ret_7 = f5Cmp_3(v_v_6, uint64(1000000000)) <= 0
-	return _f5Ret_7
+	_ = v_v_5
+	var _f5Ret_6 bool
+	_f5Ret_6 = (v_v_5 <= uint64(1000000000))
+	return _f5Ret_6
 }
 
-func fn_in_count_range(v_v_6 uint64) bool {
-	return f5Impl_in_count_range(0, v_v_6)
+func fn_in_count_range(v_v_5 uint64) bool {
+	return f5Impl_in_count_range(0, v_v_5)
 }
 
-func f5Impl_decide_bargein(f5Depth int, v_full_duplex_consented_8 bool, v_active_mic_indicator_9 bool, v_playback_active_10 bool, v_output_muted_11 bool, v_echo_correlation_ppm_12 uint64, v_residual_snr_ppm_13 uint64, v_speech_confirm_frames_14 uint64, v_is_short_ack_15 bool) BargeInAction {
+func f5Impl_decide_bargein(f5Depth int, v_full_duplex_consented_7 bool, v_active_mic_indicator_8 bool, v_playback_active_9 bool, v_output_muted_10 bool, v_echo_correlation_ppm_11 uint64, v_residual_snr_ppm_12 uint64, v_speech_confirm_frames_13 uint64, v_is_short_ack_14 bool) BargeInAction {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_full_duplex_consented_8
-	_ = v_active_mic_indicator_9
-	_ = v_playback_active_10
-	_ = v_output_muted_11
-	_ = v_echo_correlation_ppm_12
-	_ = v_residual_snr_ppm_13
-	_ = v_speech_confirm_frames_14
-	_ = v_is_short_ack_15
-	var _f5Ret_16 BargeInAction
+	_ = v_full_duplex_consented_7
+	_ = v_active_mic_indicator_8
+	_ = v_playback_active_9
+	_ = v_output_muted_10
+	_ = v_echo_correlation_ppm_11
+	_ = v_residual_snr_ppm_12
+	_ = v_speech_confirm_frames_13
+	_ = v_is_short_ack_14
+	var _f5Ret_15 BargeInAction
 	{
+		var _tmp_16 bool
+		_ = _tmp_16
 		var _tmp_17 bool
 		_ = _tmp_17
 		var _tmp_18 bool
 		_ = _tmp_18
 		var _tmp_19 bool
 		_ = _tmp_19
-		var _tmp_20 bool
-		_ = _tmp_20
-		_tmp_20 = f5Impl_in_million_range(f5Depth, v_echo_correlation_ppm_12)
-		_tmp_19 = !_tmp_20
-		if _tmp_19 {
-			_tmp_18 = true
-		} else {
-			var _tmp_21 bool
-			_ = _tmp_21
-			_tmp_21 = f5Impl_in_million_range(f5Depth, v_residual_snr_ppm_13)
-			_tmp_18 = !_tmp_21
-		}
+		_tmp_19 = f5Impl_in_million_range(f5Depth, v_echo_correlation_ppm_11)
+		_tmp_18 = !_tmp_19
 		if _tmp_18 {
 			_tmp_17 = true
 		} else {
-			var _tmp_22 bool
-			_ = _tmp_22
-			_tmp_22 = f5Impl_in_frame_range(f5Depth, v_speech_confirm_frames_14)
-			_tmp_17 = !_tmp_22
+			var _tmp_20 bool
+			_ = _tmp_20
+			_tmp_20 = f5Impl_in_million_range(f5Depth, v_residual_snr_ppm_12)
+			_tmp_17 = !_tmp_20
 		}
 		if _tmp_17 {
-			var _tmp_23 BargeInAction
-			_ = _tmp_23
-			_tmp_23 = BargeInAction{Tag: "NoAction"}
-			var _retV_24 BargeInAction = _tmp_23
-			return _retV_24
+			_tmp_16 = true
+		} else {
+			var _tmp_21 bool
+			_ = _tmp_21
+			_tmp_21 = f5Impl_in_frame_range(f5Depth, v_speech_confirm_frames_13)
+			_tmp_16 = !_tmp_21
 		}
+		if _tmp_16 {
+			var _tmp_22 BargeInAction
+			_ = _tmp_22
+			_tmp_22 = BargeInAction{Tag: "NoAction"}
+			var _retV_23 BargeInAction = _tmp_22
+			return _retV_23
+		}
+		var _tmp_24 bool
+		_ = _tmp_24
 		var _tmp_25 bool
 		_ = _tmp_25
 		var _tmp_26 bool
 		_ = _tmp_26
-		var _tmp_27 bool
-		_ = _tmp_27
-		_tmp_27 = !v_full_duplex_consented_8
-		if _tmp_27 {
-			_tmp_26 = true
-		} else {
-			_tmp_26 = !v_active_mic_indicator_9
-		}
+		_tmp_26 = !v_full_duplex_consented_7
 		if _tmp_26 {
 			_tmp_25 = true
 		} else {
-			_tmp_25 = !v_playback_active_10
+			_tmp_25 = !v_active_mic_indicator_8
 		}
 		if _tmp_25 {
-			var _tmp_28 BargeInAction
-			_ = _tmp_28
-			_tmp_28 = BargeInAction{Tag: "NoAction"}
-			var _retV_29 BargeInAction = _tmp_28
-			return _retV_29
+			_tmp_24 = true
+		} else {
+			_tmp_24 = !v_playback_active_9
 		}
-		var _tmp_30 bool
-		_ = _tmp_30
-		_tmp_30 = !v_output_muted_11
-		if _tmp_30 {
-			var _tmp_31 bool
-			_ = _tmp_31
-			_tmp_31 = f5Cmp_3(v_echo_correlation_ppm_12, uint64(850000)) >= 0
-			if _tmp_31 {
-				var _tmp_32 BargeInAction
-				_ = _tmp_32
-				_tmp_32 = BargeInAction{Tag: "NoAction"}
-				var _retV_33 BargeInAction = _tmp_32
-				return _retV_33
+		if _tmp_24 {
+			var _tmp_27 BargeInAction
+			_ = _tmp_27
+			_tmp_27 = BargeInAction{Tag: "NoAction"}
+			var _retV_28 BargeInAction = _tmp_27
+			return _retV_28
+		}
+		var _tmp_29 bool
+		_ = _tmp_29
+		_tmp_29 = !v_output_muted_10
+		if _tmp_29 {
+			var _tmp_30 bool
+			_ = _tmp_30
+			_tmp_30 = (v_echo_correlation_ppm_11 >= uint64(850000))
+			if _tmp_30 {
+				var _tmp_31 BargeInAction
+				_ = _tmp_31
+				_tmp_31 = BargeInAction{Tag: "NoAction"}
+				var _retV_32 BargeInAction = _tmp_31
+				return _retV_32
 			}
-			var _tmp_34 F5Unit
+			var _tmp_33 F5Unit
+			_ = _tmp_33
+			var _tmp_34 bool
 			_ = _tmp_34
 			var _tmp_35 bool
 			_ = _tmp_35
-			var _tmp_36 bool
-			_ = _tmp_36
-			_tmp_36 = f5Cmp_3(v_echo_correlation_ppm_12, uint64(650000)) >= 0
-			if _tmp_36 {
-				_tmp_35 = f5Cmp_3(v_residual_snr_ppm_13, uint64(650000)) < 0
-			} else {
-				_tmp_35 = false
-			}
+			_tmp_35 = (v_echo_correlation_ppm_11 >= uint64(650000))
 			if _tmp_35 {
+				_tmp_34 = (v_residual_snr_ppm_12 < uint64(650000))
+			} else {
+				_tmp_34 = false
+			}
+			if _tmp_34 {
 				{
-					var _tmp_37 BargeInAction
-					_ = _tmp_37
-					_tmp_37 = BargeInAction{Tag: "NoAction"}
-					var _retV_38 BargeInAction = _tmp_37
-					return _retV_38
+					var _tmp_36 BargeInAction
+					_ = _tmp_36
+					_tmp_36 = BargeInAction{Tag: "NoAction"}
+					var _retV_37 BargeInAction = _tmp_36
+					return _retV_37
 				}
 			} else {
-				_tmp_34 = F5Unit{}
+				_tmp_33 = F5Unit{}
 			}
-			_ = _tmp_34
+			_ = _tmp_33
 		}
+		var _tmp_38 bool
+		_ = _tmp_38
 		var _tmp_39 bool
 		_ = _tmp_39
-		var _tmp_40 bool
-		_ = _tmp_40
-		_tmp_40 = f5Cmp_3(v_residual_snr_ppm_13, uint64(450000)) < 0
-		if _tmp_40 {
-			_tmp_39 = true
-		} else {
-			_tmp_39 = f5Eq_41(v_speech_confirm_frames_14, uint64(0))
-		}
+		_tmp_39 = (v_residual_snr_ppm_12 < uint64(450000))
 		if _tmp_39 {
+			_tmp_38 = true
+		} else {
+			_tmp_38 = (v_speech_confirm_frames_13 == uint64(0))
+		}
+		if _tmp_38 {
+			var _tmp_40 BargeInAction
+			_ = _tmp_40
+			_tmp_40 = BargeInAction{Tag: "NoAction"}
+			var _retV_41 BargeInAction = _tmp_40
+			return _retV_41
+		}
+		if v_is_short_ack_14 {
 			var _tmp_42 BargeInAction
 			_ = _tmp_42
-			_tmp_42 = BargeInAction{Tag: "NoAction"}
+			_tmp_42 = BargeInAction{Tag: "Duck"}
 			var _retV_43 BargeInAction = _tmp_42
 			return _retV_43
 		}
-		if v_is_short_ack_15 {
-			var _tmp_44 BargeInAction
-			_ = _tmp_44
-			_tmp_44 = BargeInAction{Tag: "Duck"}
-			var _retV_45 BargeInAction = _tmp_44
-			return _retV_45
-		}
-		var _tmp_46 bool
-		_ = _tmp_46
-		var _tmp_47 bool
-		_ = _tmp_47
-		_tmp_47 = f5Cmp_3(v_speech_confirm_frames_14, uint64(3)) >= 0
-		if _tmp_47 {
-			_tmp_46 = f5Cmp_3(v_residual_snr_ppm_13, uint64(550000)) >= 0
+		var _tmp_44 bool
+		_ = _tmp_44
+		var _tmp_45 bool
+		_ = _tmp_45
+		_tmp_45 = (v_speech_confirm_frames_13 >= uint64(3))
+		if _tmp_45 {
+			_tmp_44 = (v_residual_snr_ppm_12 >= uint64(550000))
 		} else {
-			_tmp_46 = false
+			_tmp_44 = false
 		}
-		if _tmp_46 {
-			var _tmp_48 BargeInAction
-			_ = _tmp_48
-			_tmp_48 = BargeInAction{Tag: "StopPlayback"}
-			var _retV_49 BargeInAction = _tmp_48
-			return _retV_49
+		if _tmp_44 {
+			var _tmp_46 BargeInAction
+			_ = _tmp_46
+			_tmp_46 = BargeInAction{Tag: "StopPlayback"}
+			var _retV_47 BargeInAction = _tmp_46
+			return _retV_47
 		}
-		_f5Ret_16 = BargeInAction{Tag: "Duck"}
+		_f5Ret_15 = BargeInAction{Tag: "Duck"}
 	}
-	return _f5Ret_16
+	return _f5Ret_15
 }
 
-func DecideBargein(v_full_duplex_consented_8 bool, v_active_mic_indicator_9 bool, v_playback_active_10 bool, v_output_muted_11 bool, v_echo_correlation_ppm_12 uint64, v_residual_snr_ppm_13 uint64, v_speech_confirm_frames_14 uint64, v_is_short_ack_15 bool) BargeInAction {
-	return f5Impl_decide_bargein(0, v_full_duplex_consented_8, v_active_mic_indicator_9, v_playback_active_10, v_output_muted_11, v_echo_correlation_ppm_12, v_residual_snr_ppm_13, v_speech_confirm_frames_14, v_is_short_ack_15)
+func DecideBargein(v_full_duplex_consented_7 bool, v_active_mic_indicator_8 bool, v_playback_active_9 bool, v_output_muted_10 bool, v_echo_correlation_ppm_11 uint64, v_residual_snr_ppm_12 uint64, v_speech_confirm_frames_13 uint64, v_is_short_ack_14 bool) BargeInAction {
+	return f5Impl_decide_bargein(0, v_full_duplex_consented_7, v_active_mic_indicator_8, v_playback_active_9, v_output_muted_10, v_echo_correlation_ppm_11, v_residual_snr_ppm_12, v_speech_confirm_frames_13, v_is_short_ack_14)
 }
 
 // TryDecideBargein validates bounds before evaluation and converts runtime traps to error.
-func TryDecideBargein(v_full_duplex_consented_8 bool, v_active_mic_indicator_9 bool, v_playback_active_10 bool, v_output_muted_11 bool, v_echo_correlation_ppm_12 uint64, v_residual_snr_ppm_13 uint64, v_speech_confirm_frames_14 uint64, v_is_short_ack_15 bool) (ret BargeInAction, err error) {
+func TryDecideBargein(v_full_duplex_consented_7 bool, v_active_mic_indicator_8 bool, v_playback_active_9 bool, v_output_muted_10 bool, v_echo_correlation_ppm_11 uint64, v_residual_snr_ppm_12 uint64, v_speech_confirm_frames_13 uint64, v_is_short_ack_14 bool) (ret BargeInAction, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -314,40 +305,40 @@ func TryDecideBargein(v_full_duplex_consented_8 bool, v_active_mic_indicator_9 b
 			panic(r)
 		}
 	}()
-	return DecideBargein(v_full_duplex_consented_8, v_active_mic_indicator_9, v_playback_active_10, v_output_muted_11, v_echo_correlation_ppm_12, v_residual_snr_ppm_13, v_speech_confirm_frames_14, v_is_short_ack_15), nil
+	return DecideBargein(v_full_duplex_consented_7, v_active_mic_indicator_8, v_playback_active_9, v_output_muted_10, v_echo_correlation_ppm_11, v_residual_snr_ppm_12, v_speech_confirm_frames_13, v_is_short_ack_14), nil
 }
 
-func f5Impl_can_commit_interrupted_memory(f5Depth int, v_turn_stopped_50 bool, v_playback_acknowledged_final_51 bool, v_user_confirmed_exchange_52 bool) bool {
+func f5Impl_can_commit_interrupted_memory(f5Depth int, v_turn_stopped_48 bool, v_playback_acknowledged_final_49 bool, v_user_confirmed_exchange_50 bool) bool {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_turn_stopped_50
-	_ = v_playback_acknowledged_final_51
-	_ = v_user_confirmed_exchange_52
-	var _f5Ret_53 bool
-	var _tmp_54 bool
-	_ = _tmp_54
-	var _tmp_55 bool
-	_ = _tmp_55
-	_tmp_55 = !v_turn_stopped_50
-	if _tmp_55 {
-		_tmp_54 = v_playback_acknowledged_final_51
+	_ = v_turn_stopped_48
+	_ = v_playback_acknowledged_final_49
+	_ = v_user_confirmed_exchange_50
+	var _f5Ret_51 bool
+	var _tmp_52 bool
+	_ = _tmp_52
+	var _tmp_53 bool
+	_ = _tmp_53
+	_tmp_53 = !v_turn_stopped_48
+	if _tmp_53 {
+		_tmp_52 = v_playback_acknowledged_final_49
 	} else {
-		_tmp_54 = false
+		_tmp_52 = false
 	}
-	if _tmp_54 {
-		_f5Ret_53 = v_user_confirmed_exchange_52
+	if _tmp_52 {
+		_f5Ret_51 = v_user_confirmed_exchange_50
 	} else {
-		_f5Ret_53 = false
+		_f5Ret_51 = false
 	}
-	return _f5Ret_53
+	return _f5Ret_51
 }
 
-func CanCommitInterruptedMemory(v_turn_stopped_50 bool, v_playback_acknowledged_final_51 bool, v_user_confirmed_exchange_52 bool) bool {
-	return f5Impl_can_commit_interrupted_memory(0, v_turn_stopped_50, v_playback_acknowledged_final_51, v_user_confirmed_exchange_52)
+func CanCommitInterruptedMemory(v_turn_stopped_48 bool, v_playback_acknowledged_final_49 bool, v_user_confirmed_exchange_50 bool) bool {
+	return f5Impl_can_commit_interrupted_memory(0, v_turn_stopped_48, v_playback_acknowledged_final_49, v_user_confirmed_exchange_50)
 }
 
 // TryCanCommitInterruptedMemory validates bounds before evaluation and converts runtime traps to error.
-func TryCanCommitInterruptedMemory(v_turn_stopped_50 bool, v_playback_acknowledged_final_51 bool, v_user_confirmed_exchange_52 bool) (ret bool, err error) {
+func TryCanCommitInterruptedMemory(v_turn_stopped_48 bool, v_playback_acknowledged_final_49 bool, v_user_confirmed_exchange_50 bool) (ret bool, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -357,21 +348,25 @@ func TryCanCommitInterruptedMemory(v_turn_stopped_50 bool, v_playback_acknowledg
 			panic(r)
 		}
 	}()
-	return CanCommitInterruptedMemory(v_turn_stopped_50, v_playback_acknowledged_final_51, v_user_confirmed_exchange_52), nil
+	return CanCommitInterruptedMemory(v_turn_stopped_48, v_playback_acknowledged_final_49, v_user_confirmed_exchange_50), nil
 }
 
-func f5Impl_accept_a4_advancement(f5Depth int, v_real_interrupts_total_56 uint64, v_real_interrupts_stopped_within_250ms_57 uint64, v_echo_false_stops_58 uint64, v_muted_control_false_stops_59 uint64, v_phantom_memory_entries_60 uint64, v_first_word_retained_count_61 uint64, v_leaked_tracks_62 uint64) bool {
+func f5Impl_accept_a4_advancement(f5Depth int, v_real_interrupts_total_54 uint64, v_real_interrupts_stopped_within_250ms_55 uint64, v_echo_false_stops_56 uint64, v_muted_control_false_stops_57 uint64, v_phantom_memory_entries_58 uint64, v_first_word_retained_count_59 uint64, v_leaked_tracks_60 uint64) bool {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_real_interrupts_total_56
-	_ = v_real_interrupts_stopped_within_250ms_57
-	_ = v_echo_false_stops_58
-	_ = v_muted_control_false_stops_59
-	_ = v_phantom_memory_entries_60
-	_ = v_first_word_retained_count_61
-	_ = v_leaked_tracks_62
-	var _f5Ret_63 bool
+	_ = v_real_interrupts_total_54
+	_ = v_real_interrupts_stopped_within_250ms_55
+	_ = v_echo_false_stops_56
+	_ = v_muted_control_false_stops_57
+	_ = v_phantom_memory_entries_58
+	_ = v_first_word_retained_count_59
+	_ = v_leaked_tracks_60
+	var _f5Ret_61 bool
 	{
+		var _tmp_62 bool
+		_ = _tmp_62
+		var _tmp_63 bool
+		_ = _tmp_63
 		var _tmp_64 bool
 		_ = _tmp_64
 		var _tmp_65 bool
@@ -384,64 +379,64 @@ func f5Impl_accept_a4_advancement(f5Depth int, v_real_interrupts_total_56 uint64
 		_ = _tmp_68
 		var _tmp_69 bool
 		_ = _tmp_69
-		var _tmp_70 bool
-		_ = _tmp_70
-		var _tmp_71 bool
-		_ = _tmp_71
-		_tmp_71 = f5Impl_in_count_range(f5Depth, v_real_interrupts_total_56)
-		_tmp_70 = !_tmp_71
-		if _tmp_70 {
-			_tmp_69 = true
-		} else {
-			var _tmp_72 bool
-			_ = _tmp_72
-			_tmp_72 = f5Impl_in_count_range(f5Depth, v_real_interrupts_stopped_within_250ms_57)
-			_tmp_69 = !_tmp_72
-		}
-		if _tmp_69 {
-			_tmp_68 = true
-		} else {
-			var _tmp_73 bool
-			_ = _tmp_73
-			_tmp_73 = f5Impl_in_count_range(f5Depth, v_echo_false_stops_58)
-			_tmp_68 = !_tmp_73
-		}
+		_tmp_69 = f5Impl_in_count_range(f5Depth, v_real_interrupts_total_54)
+		_tmp_68 = !_tmp_69
 		if _tmp_68 {
 			_tmp_67 = true
 		} else {
-			var _tmp_74 bool
-			_ = _tmp_74
-			_tmp_74 = f5Impl_in_count_range(f5Depth, v_muted_control_false_stops_59)
-			_tmp_67 = !_tmp_74
+			var _tmp_70 bool
+			_ = _tmp_70
+			_tmp_70 = f5Impl_in_count_range(f5Depth, v_real_interrupts_stopped_within_250ms_55)
+			_tmp_67 = !_tmp_70
 		}
 		if _tmp_67 {
 			_tmp_66 = true
 		} else {
-			var _tmp_75 bool
-			_ = _tmp_75
-			_tmp_75 = f5Impl_in_count_range(f5Depth, v_phantom_memory_entries_60)
-			_tmp_66 = !_tmp_75
+			var _tmp_71 bool
+			_ = _tmp_71
+			_tmp_71 = f5Impl_in_count_range(f5Depth, v_echo_false_stops_56)
+			_tmp_66 = !_tmp_71
 		}
 		if _tmp_66 {
 			_tmp_65 = true
 		} else {
-			var _tmp_76 bool
-			_ = _tmp_76
-			_tmp_76 = f5Impl_in_count_range(f5Depth, v_first_word_retained_count_61)
-			_tmp_65 = !_tmp_76
+			var _tmp_72 bool
+			_ = _tmp_72
+			_tmp_72 = f5Impl_in_count_range(f5Depth, v_muted_control_false_stops_57)
+			_tmp_65 = !_tmp_72
 		}
 		if _tmp_65 {
 			_tmp_64 = true
 		} else {
-			var _tmp_77 bool
-			_ = _tmp_77
-			_tmp_77 = f5Impl_in_count_range(f5Depth, v_leaked_tracks_62)
-			_tmp_64 = !_tmp_77
+			var _tmp_73 bool
+			_ = _tmp_73
+			_tmp_73 = f5Impl_in_count_range(f5Depth, v_phantom_memory_entries_58)
+			_tmp_64 = !_tmp_73
 		}
 		if _tmp_64 {
-			var _retV_78 bool = false
-			return _retV_78
+			_tmp_63 = true
+		} else {
+			var _tmp_74 bool
+			_ = _tmp_74
+			_tmp_74 = f5Impl_in_count_range(f5Depth, v_first_word_retained_count_59)
+			_tmp_63 = !_tmp_74
 		}
+		if _tmp_63 {
+			_tmp_62 = true
+		} else {
+			var _tmp_75 bool
+			_ = _tmp_75
+			_tmp_75 = f5Impl_in_count_range(f5Depth, v_leaked_tracks_60)
+			_tmp_62 = !_tmp_75
+		}
+		if _tmp_62 {
+			var _retV_76 bool = false
+			return _retV_76
+		}
+		var _tmp_77 bool
+		_ = _tmp_77
+		var _tmp_78 bool
+		_ = _tmp_78
 		var _tmp_79 bool
 		_ = _tmp_79
 		var _tmp_80 bool
@@ -452,56 +447,52 @@ func f5Impl_accept_a4_advancement(f5Depth int, v_real_interrupts_total_56 uint64
 		_ = _tmp_82
 		var _tmp_83 bool
 		_ = _tmp_83
-		var _tmp_84 bool
-		_ = _tmp_84
-		var _tmp_85 bool
-		_ = _tmp_85
-		_tmp_85 = f5Cmp_3(v_real_interrupts_total_56, uint64(20)) >= 0
-		if _tmp_85 {
-			_tmp_84 = f5Cmp_3(v_real_interrupts_stopped_within_250ms_57, uint64(19)) >= 0
-		} else {
-			_tmp_84 = false
-		}
-		if _tmp_84 {
-			_tmp_83 = f5Cmp_3(v_real_interrupts_stopped_within_250ms_57, v_real_interrupts_total_56) <= 0
-		} else {
-			_tmp_83 = false
-		}
+		_tmp_83 = (v_real_interrupts_total_54 >= uint64(20))
 		if _tmp_83 {
-			_tmp_82 = f5Eq_41(v_echo_false_stops_58, uint64(0))
+			_tmp_82 = (v_real_interrupts_stopped_within_250ms_55 >= uint64(19))
 		} else {
 			_tmp_82 = false
 		}
 		if _tmp_82 {
-			_tmp_81 = f5Eq_41(v_muted_control_false_stops_59, uint64(0))
+			_tmp_81 = (v_real_interrupts_stopped_within_250ms_55 <= v_real_interrupts_total_54)
 		} else {
 			_tmp_81 = false
 		}
 		if _tmp_81 {
-			_tmp_80 = f5Eq_41(v_phantom_memory_entries_60, uint64(0))
+			_tmp_80 = (v_echo_false_stops_56 == uint64(0))
 		} else {
 			_tmp_80 = false
 		}
 		if _tmp_80 {
-			_tmp_79 = f5Eq_41(v_first_word_retained_count_61, v_real_interrupts_total_56)
+			_tmp_79 = (v_muted_control_false_stops_57 == uint64(0))
 		} else {
 			_tmp_79 = false
 		}
 		if _tmp_79 {
-			_f5Ret_63 = f5Eq_41(v_leaked_tracks_62, uint64(0))
+			_tmp_78 = (v_phantom_memory_entries_58 == uint64(0))
 		} else {
-			_f5Ret_63 = false
+			_tmp_78 = false
+		}
+		if _tmp_78 {
+			_tmp_77 = (v_first_word_retained_count_59 == v_real_interrupts_total_54)
+		} else {
+			_tmp_77 = false
+		}
+		if _tmp_77 {
+			_f5Ret_61 = (v_leaked_tracks_60 == uint64(0))
+		} else {
+			_f5Ret_61 = false
 		}
 	}
-	return _f5Ret_63
+	return _f5Ret_61
 }
 
-func AcceptA4Advancement(v_real_interrupts_total_56 uint64, v_real_interrupts_stopped_within_250ms_57 uint64, v_echo_false_stops_58 uint64, v_muted_control_false_stops_59 uint64, v_phantom_memory_entries_60 uint64, v_first_word_retained_count_61 uint64, v_leaked_tracks_62 uint64) bool {
-	return f5Impl_accept_a4_advancement(0, v_real_interrupts_total_56, v_real_interrupts_stopped_within_250ms_57, v_echo_false_stops_58, v_muted_control_false_stops_59, v_phantom_memory_entries_60, v_first_word_retained_count_61, v_leaked_tracks_62)
+func AcceptA4Advancement(v_real_interrupts_total_54 uint64, v_real_interrupts_stopped_within_250ms_55 uint64, v_echo_false_stops_56 uint64, v_muted_control_false_stops_57 uint64, v_phantom_memory_entries_58 uint64, v_first_word_retained_count_59 uint64, v_leaked_tracks_60 uint64) bool {
+	return f5Impl_accept_a4_advancement(0, v_real_interrupts_total_54, v_real_interrupts_stopped_within_250ms_55, v_echo_false_stops_56, v_muted_control_false_stops_57, v_phantom_memory_entries_58, v_first_word_retained_count_59, v_leaked_tracks_60)
 }
 
 // TryAcceptA4Advancement validates bounds before evaluation and converts runtime traps to error.
-func TryAcceptA4Advancement(v_real_interrupts_total_56 uint64, v_real_interrupts_stopped_within_250ms_57 uint64, v_echo_false_stops_58 uint64, v_muted_control_false_stops_59 uint64, v_phantom_memory_entries_60 uint64, v_first_word_retained_count_61 uint64, v_leaked_tracks_62 uint64) (ret bool, err error) {
+func TryAcceptA4Advancement(v_real_interrupts_total_54 uint64, v_real_interrupts_stopped_within_250ms_55 uint64, v_echo_false_stops_56 uint64, v_muted_control_false_stops_57 uint64, v_phantom_memory_entries_58 uint64, v_first_word_retained_count_59 uint64, v_leaked_tracks_60 uint64) (ret bool, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -511,5 +502,5 @@ func TryAcceptA4Advancement(v_real_interrupts_total_56 uint64, v_real_interrupts
 			panic(r)
 		}
 	}()
-	return AcceptA4Advancement(v_real_interrupts_total_56, v_real_interrupts_stopped_within_250ms_57, v_echo_false_stops_58, v_muted_control_false_stops_59, v_phantom_memory_entries_60, v_first_word_retained_count_61, v_leaked_tracks_62), nil
+	return AcceptA4Advancement(v_real_interrupts_total_54, v_real_interrupts_stopped_within_250ms_55, v_echo_false_stops_56, v_muted_control_false_stops_57, v_phantom_memory_entries_58, v_first_word_retained_count_59, v_leaked_tracks_60), nil
 }

@@ -28,11 +28,14 @@ func (e F5TrapError) Error() string { return f5fmt.Sprintf("%s: %s", e.Code, e.M
 const f5MaxCallDepth = 8
 
 func f5AssertDepth(depth int) int {
-	next := depth + 1
-	if next > f5MaxCallDepth {
-		panic(F5TrapError{Code: "F5-BOUND", Message: f5fmt.Sprintf("call depth %d exceeds MaxCallDepth %d", next, f5MaxCallDepth)})
+	if depth >= f5MaxCallDepth {
+		f5TrapDepth(depth + 1)
 	}
-	return next
+	return depth + 1
+}
+
+func f5TrapDepth(depth int) {
+	panic(F5TrapError{Code: "F5-BOUND", Message: f5fmt.Sprintf("call depth %d exceeds MaxCallDepth %d", depth, f5MaxCallDepth)})
 }
 
 type F5Result[T any, E any] struct {
@@ -407,22 +410,12 @@ func MemoryMutation_IdempotentNoop() MemoryMutation {
 	return MemoryMutation{Tag: "IdempotentNoop"}
 }
 
-func f5Cmp_3(a, b uint64) int {
-	if a < b {
-		return -1
-	}
-	if a > b {
-		return 1
-	}
-	return 0
-}
-
 func f5Impl_in_count_range(f5Depth int, v_v_1 uint64) bool {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
 	_ = v_v_1
 	var _f5Ret_2 bool
-	_f5Ret_2 = f5Cmp_3(v_v_1, uint64(1000000)) <= 0
+	_f5Ret_2 = (v_v_1 <= uint64(1000000))
 	return _f5Ret_2
 }
 
@@ -430,71 +423,71 @@ func fn_in_count_range(v_v_1 uint64) bool {
 	return f5Impl_in_count_range(0, v_v_1)
 }
 
-func f5Impl_in_holdback_range(f5Depth int, v_v_4 uint64) bool {
+func f5Impl_in_holdback_range(f5Depth int, v_v_3 uint64) bool {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_v_4
-	var _f5Ret_5 bool
-	_f5Ret_5 = f5Cmp_3(v_v_4, uint64(100000)) <= 0
-	return _f5Ret_5
+	_ = v_v_3
+	var _f5Ret_4 bool
+	_f5Ret_4 = (v_v_3 <= uint64(100000))
+	return _f5Ret_4
 }
 
-func fn_in_holdback_range(v_v_4 uint64) bool {
-	return f5Impl_in_holdback_range(0, v_v_4)
+func fn_in_holdback_range(v_v_3 uint64) bool {
+	return f5Impl_in_holdback_range(0, v_v_3)
 }
 
-func f5Impl_opener_eligible(f5Depth int, v_epoch_active_6 bool, v_asked_7 bool, v_reserved_8 bool, v_presented_9 bool, v_suppressed_10 bool, v_session_latched_11 bool) bool {
+func f5Impl_opener_eligible(f5Depth int, v_epoch_active_5 bool, v_asked_6 bool, v_reserved_7 bool, v_presented_8 bool, v_suppressed_9 bool, v_session_latched_10 bool) bool {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_epoch_active_6
-	_ = v_asked_7
-	_ = v_reserved_8
-	_ = v_presented_9
-	_ = v_suppressed_10
-	_ = v_session_latched_11
-	var _f5Ret_12 bool
+	_ = v_epoch_active_5
+	_ = v_asked_6
+	_ = v_reserved_7
+	_ = v_presented_8
+	_ = v_suppressed_9
+	_ = v_session_latched_10
+	var _f5Ret_11 bool
+	var _tmp_12 bool
+	_ = _tmp_12
 	var _tmp_13 bool
 	_ = _tmp_13
 	var _tmp_14 bool
 	_ = _tmp_14
 	var _tmp_15 bool
 	_ = _tmp_15
-	var _tmp_16 bool
-	_ = _tmp_16
-	if v_epoch_active_6 {
-		_tmp_16 = !v_asked_7
-	} else {
-		_tmp_16 = false
-	}
-	if _tmp_16 {
-		_tmp_15 = !v_reserved_8
+	if v_epoch_active_5 {
+		_tmp_15 = !v_asked_6
 	} else {
 		_tmp_15 = false
 	}
 	if _tmp_15 {
-		_tmp_14 = !v_presented_9
+		_tmp_14 = !v_reserved_7
 	} else {
 		_tmp_14 = false
 	}
 	if _tmp_14 {
-		_tmp_13 = !v_suppressed_10
+		_tmp_13 = !v_presented_8
 	} else {
 		_tmp_13 = false
 	}
 	if _tmp_13 {
-		_f5Ret_12 = !v_session_latched_11
+		_tmp_12 = !v_suppressed_9
 	} else {
-		_f5Ret_12 = false
+		_tmp_12 = false
 	}
-	return _f5Ret_12
+	if _tmp_12 {
+		_f5Ret_11 = !v_session_latched_10
+	} else {
+		_f5Ret_11 = false
+	}
+	return _f5Ret_11
 }
 
-func OpenerEligible(v_epoch_active_6 bool, v_asked_7 bool, v_reserved_8 bool, v_presented_9 bool, v_suppressed_10 bool, v_session_latched_11 bool) bool {
-	return f5Impl_opener_eligible(0, v_epoch_active_6, v_asked_7, v_reserved_8, v_presented_9, v_suppressed_10, v_session_latched_11)
+func OpenerEligible(v_epoch_active_5 bool, v_asked_6 bool, v_reserved_7 bool, v_presented_8 bool, v_suppressed_9 bool, v_session_latched_10 bool) bool {
+	return f5Impl_opener_eligible(0, v_epoch_active_5, v_asked_6, v_reserved_7, v_presented_8, v_suppressed_9, v_session_latched_10)
 }
 
 // TryOpenerEligible validates bounds before evaluation and converts runtime traps to error.
-func TryOpenerEligible(v_epoch_active_6 bool, v_asked_7 bool, v_reserved_8 bool, v_presented_9 bool, v_suppressed_10 bool, v_session_latched_11 bool) (ret bool, err error) {
+func TryOpenerEligible(v_epoch_active_5 bool, v_asked_6 bool, v_reserved_7 bool, v_presented_8 bool, v_suppressed_9 bool, v_session_latched_10 bool) (ret bool, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -504,50 +497,50 @@ func TryOpenerEligible(v_epoch_active_6 bool, v_asked_7 bool, v_reserved_8 bool,
 			panic(r)
 		}
 	}()
-	return OpenerEligible(v_epoch_active_6, v_asked_7, v_reserved_8, v_presented_9, v_suppressed_10, v_session_latched_11), nil
+	return OpenerEligible(v_epoch_active_5, v_asked_6, v_reserved_7, v_presented_8, v_suppressed_9, v_session_latched_10), nil
 }
 
-func f5Impl_should_block_opener(f5Depth int, v_enabled_17 bool, v_eligible_18 bool, v_is_control_19 bool, v_matched_opener_20 bool, v_is_ambiguous_21 bool) bool {
+func f5Impl_should_block_opener(f5Depth int, v_enabled_16 bool, v_eligible_17 bool, v_is_control_18 bool, v_matched_opener_19 bool, v_is_ambiguous_20 bool) bool {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_enabled_17
-	_ = v_eligible_18
-	_ = v_is_control_19
-	_ = v_matched_opener_20
-	_ = v_is_ambiguous_21
-	var _f5Ret_22 bool
-	var _tmp_23 bool
-	_ = _tmp_23
-	if v_enabled_17 {
-		_tmp_23 = !v_is_control_19
+	_ = v_enabled_16
+	_ = v_eligible_17
+	_ = v_is_control_18
+	_ = v_matched_opener_19
+	_ = v_is_ambiguous_20
+	var _f5Ret_21 bool
+	var _tmp_22 bool
+	_ = _tmp_22
+	if v_enabled_16 {
+		_tmp_22 = !v_is_control_18
 	} else {
-		_tmp_23 = false
+		_tmp_22 = false
 	}
-	if _tmp_23 {
-		if v_is_ambiguous_21 {
-			_f5Ret_22 = true
+	if _tmp_22 {
+		if v_is_ambiguous_20 {
+			_f5Ret_21 = true
 		} else {
-			var _tmp_24 bool
-			_ = _tmp_24
-			_tmp_24 = !v_eligible_18
-			if _tmp_24 {
-				_f5Ret_22 = v_matched_opener_20
+			var _tmp_23 bool
+			_ = _tmp_23
+			_tmp_23 = !v_eligible_17
+			if _tmp_23 {
+				_f5Ret_21 = v_matched_opener_19
 			} else {
-				_f5Ret_22 = false
+				_f5Ret_21 = false
 			}
 		}
 	} else {
-		_f5Ret_22 = false
+		_f5Ret_21 = false
 	}
-	return _f5Ret_22
+	return _f5Ret_21
 }
 
-func ShouldBlockOpener(v_enabled_17 bool, v_eligible_18 bool, v_is_control_19 bool, v_matched_opener_20 bool, v_is_ambiguous_21 bool) bool {
-	return f5Impl_should_block_opener(0, v_enabled_17, v_eligible_18, v_is_control_19, v_matched_opener_20, v_is_ambiguous_21)
+func ShouldBlockOpener(v_enabled_16 bool, v_eligible_17 bool, v_is_control_18 bool, v_matched_opener_19 bool, v_is_ambiguous_20 bool) bool {
+	return f5Impl_should_block_opener(0, v_enabled_16, v_eligible_17, v_is_control_18, v_matched_opener_19, v_is_ambiguous_20)
 }
 
 // TryShouldBlockOpener validates bounds before evaluation and converts runtime traps to error.
-func TryShouldBlockOpener(v_enabled_17 bool, v_eligible_18 bool, v_is_control_19 bool, v_matched_opener_20 bool, v_is_ambiguous_21 bool) (ret bool, err error) {
+func TryShouldBlockOpener(v_enabled_16 bool, v_eligible_17 bool, v_is_control_18 bool, v_matched_opener_19 bool, v_is_ambiguous_20 bool) (ret bool, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -557,96 +550,96 @@ func TryShouldBlockOpener(v_enabled_17 bool, v_eligible_18 bool, v_is_control_19
 			panic(r)
 		}
 	}()
-	return ShouldBlockOpener(v_enabled_17, v_eligible_18, v_is_control_19, v_matched_opener_20, v_is_ambiguous_21), nil
+	return ShouldBlockOpener(v_enabled_16, v_eligible_17, v_is_control_18, v_matched_opener_19, v_is_ambiguous_20), nil
 }
 
-func f5Impl_decide_holdback(f5Depth int, v_enabled_25 bool, v_eligible_26 bool, v_candidate_prefix_27 bool, v_resolved_28 bool, v_held_chars_29 uint64, v_max_holdback_30 uint64) F5Result[OpenerAction, RangeError] {
+func f5Impl_decide_holdback(f5Depth int, v_enabled_24 bool, v_eligible_25 bool, v_candidate_prefix_26 bool, v_resolved_27 bool, v_held_chars_28 uint64, v_max_holdback_29 uint64) F5Result[OpenerAction, RangeError] {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_enabled_25
-	_ = v_eligible_26
-	_ = v_candidate_prefix_27
-	_ = v_resolved_28
-	_ = v_held_chars_29
-	_ = v_max_holdback_30
-	var _f5Ret_31 F5Result[OpenerAction, RangeError]
+	_ = v_enabled_24
+	_ = v_eligible_25
+	_ = v_candidate_prefix_26
+	_ = v_resolved_27
+	_ = v_held_chars_28
+	_ = v_max_holdback_29
+	var _f5Ret_30 F5Result[OpenerAction, RangeError]
+	var _tmp_31 bool
+	_ = _tmp_31
 	var _tmp_32 bool
 	_ = _tmp_32
 	var _tmp_33 bool
 	_ = _tmp_33
-	var _tmp_34 bool
-	_ = _tmp_34
-	_tmp_34 = f5Impl_in_holdback_range(f5Depth, v_held_chars_29)
-	_tmp_33 = !_tmp_34
-	if _tmp_33 {
-		_tmp_32 = true
-	} else {
-		var _tmp_35 bool
-		_ = _tmp_35
-		_tmp_35 = f5Impl_in_holdback_range(f5Depth, v_max_holdback_30)
-		_tmp_32 = !_tmp_35
-	}
+	_tmp_33 = f5Impl_in_holdback_range(f5Depth, v_held_chars_28)
+	_tmp_32 = !_tmp_33
 	if _tmp_32 {
-		var _tmp_36 RangeError
-		_ = _tmp_36
-		_tmp_36 = RangeError{Tag: "HoldbackLenOutOfRange"}
-		_f5Ret_31 = F5Result[OpenerAction, RangeError]{Ok: false, Err: _tmp_36}
+		_tmp_31 = true
 	} else {
+		var _tmp_34 bool
+		_ = _tmp_34
+		_tmp_34 = f5Impl_in_holdback_range(f5Depth, v_max_holdback_29)
+		_tmp_31 = !_tmp_34
+	}
+	if _tmp_31 {
+		var _tmp_35 RangeError
+		_ = _tmp_35
+		_tmp_35 = RangeError{Tag: "HoldbackLenOutOfRange"}
+		_f5Ret_30 = F5Result[OpenerAction, RangeError]{Ok: false, Err: _tmp_35}
+	} else {
+		var _tmp_36 bool
+		_ = _tmp_36
 		var _tmp_37 bool
 		_ = _tmp_37
 		var _tmp_38 bool
 		_ = _tmp_38
-		var _tmp_39 bool
-		_ = _tmp_39
-		_tmp_39 = !v_enabled_25
-		if _tmp_39 {
-			_tmp_38 = true
-		} else {
-			_tmp_38 = !v_candidate_prefix_27
-		}
+		_tmp_38 = !v_enabled_24
 		if _tmp_38 {
 			_tmp_37 = true
 		} else {
-			_tmp_37 = v_resolved_28
+			_tmp_37 = !v_candidate_prefix_26
 		}
 		if _tmp_37 {
-			var _tmp_40 OpenerAction
-			_ = _tmp_40
-			_tmp_40 = OpenerAction{Tag: "Allow"}
-			_f5Ret_31 = F5Result[OpenerAction, RangeError]{Ok: true, Val: _tmp_40}
+			_tmp_36 = true
 		} else {
-			var _tmp_41 bool
-			_ = _tmp_41
-			_tmp_41 = f5Cmp_3(v_held_chars_29, v_max_holdback_30) >= 0
-			if _tmp_41 {
-				var _tmp_42 OpenerAction
-				_ = _tmp_42
-				_tmp_42 = OpenerAction{Tag: "Fallback"}
-				_f5Ret_31 = F5Result[OpenerAction, RangeError]{Ok: true, Val: _tmp_42}
+			_tmp_36 = v_resolved_27
+		}
+		if _tmp_36 {
+			var _tmp_39 OpenerAction
+			_ = _tmp_39
+			_tmp_39 = OpenerAction{Tag: "Allow"}
+			_f5Ret_30 = F5Result[OpenerAction, RangeError]{Ok: true, Val: _tmp_39}
+		} else {
+			var _tmp_40 bool
+			_ = _tmp_40
+			_tmp_40 = (v_held_chars_28 >= v_max_holdback_29)
+			if _tmp_40 {
+				var _tmp_41 OpenerAction
+				_ = _tmp_41
+				_tmp_41 = OpenerAction{Tag: "Fallback"}
+				_f5Ret_30 = F5Result[OpenerAction, RangeError]{Ok: true, Val: _tmp_41}
 			} else {
-				if v_eligible_26 {
+				if v_eligible_25 {
+					var _tmp_42 OpenerAction
+					_ = _tmp_42
+					_tmp_42 = OpenerAction{Tag: "Hold"}
+					_f5Ret_30 = F5Result[OpenerAction, RangeError]{Ok: true, Val: _tmp_42}
+				} else {
 					var _tmp_43 OpenerAction
 					_ = _tmp_43
 					_tmp_43 = OpenerAction{Tag: "Hold"}
-					_f5Ret_31 = F5Result[OpenerAction, RangeError]{Ok: true, Val: _tmp_43}
-				} else {
-					var _tmp_44 OpenerAction
-					_ = _tmp_44
-					_tmp_44 = OpenerAction{Tag: "Hold"}
-					_f5Ret_31 = F5Result[OpenerAction, RangeError]{Ok: true, Val: _tmp_44}
+					_f5Ret_30 = F5Result[OpenerAction, RangeError]{Ok: true, Val: _tmp_43}
 				}
 			}
 		}
 	}
-	return _f5Ret_31
+	return _f5Ret_30
 }
 
-func DecideHoldback(v_enabled_25 bool, v_eligible_26 bool, v_candidate_prefix_27 bool, v_resolved_28 bool, v_held_chars_29 uint64, v_max_holdback_30 uint64) F5Result[OpenerAction, RangeError] {
-	return f5Impl_decide_holdback(0, v_enabled_25, v_eligible_26, v_candidate_prefix_27, v_resolved_28, v_held_chars_29, v_max_holdback_30)
+func DecideHoldback(v_enabled_24 bool, v_eligible_25 bool, v_candidate_prefix_26 bool, v_resolved_27 bool, v_held_chars_28 uint64, v_max_holdback_29 uint64) F5Result[OpenerAction, RangeError] {
+	return f5Impl_decide_holdback(0, v_enabled_24, v_eligible_25, v_candidate_prefix_26, v_resolved_27, v_held_chars_28, v_max_holdback_29)
 }
 
 // TryDecideHoldback validates bounds before evaluation and converts runtime traps to error.
-func TryDecideHoldback(v_enabled_25 bool, v_eligible_26 bool, v_candidate_prefix_27 bool, v_resolved_28 bool, v_held_chars_29 uint64, v_max_holdback_30 uint64) (ret F5Result[OpenerAction, RangeError], err error) {
+func TryDecideHoldback(v_enabled_24 bool, v_eligible_25 bool, v_candidate_prefix_26 bool, v_resolved_27 bool, v_held_chars_28 uint64, v_max_holdback_29 uint64) (ret F5Result[OpenerAction, RangeError], err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -656,62 +649,62 @@ func TryDecideHoldback(v_enabled_25 bool, v_eligible_26 bool, v_candidate_prefix
 			panic(r)
 		}
 	}()
-	return DecideHoldback(v_enabled_25, v_eligible_26, v_candidate_prefix_27, v_resolved_28, v_held_chars_29, v_max_holdback_30), nil
+	return DecideHoldback(v_enabled_24, v_eligible_25, v_candidate_prefix_26, v_resolved_27, v_held_chars_28, v_max_holdback_29), nil
 }
 
-func f5Impl_decide_delivery(f5Depth int, v_enabled_45 bool, v_blocked_46 bool, v_has_other_content_47 bool, v_retry_attempted_48 bool, v_retry_succeeded_49 bool, v_fallback_available_50 bool) DeliveryAction {
+func f5Impl_decide_delivery(f5Depth int, v_enabled_44 bool, v_blocked_45 bool, v_has_other_content_46 bool, v_retry_attempted_47 bool, v_retry_succeeded_48 bool, v_fallback_available_49 bool) DeliveryAction {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_enabled_45
-	_ = v_blocked_46
-	_ = v_has_other_content_47
-	_ = v_retry_attempted_48
-	_ = v_retry_succeeded_49
-	_ = v_fallback_available_50
-	var _f5Ret_51 DeliveryAction
+	_ = v_enabled_44
+	_ = v_blocked_45
+	_ = v_has_other_content_46
+	_ = v_retry_attempted_47
+	_ = v_retry_succeeded_48
+	_ = v_fallback_available_49
+	var _f5Ret_50 DeliveryAction
+	var _tmp_51 bool
+	_ = _tmp_51
 	var _tmp_52 bool
 	_ = _tmp_52
-	var _tmp_53 bool
-	_ = _tmp_53
-	_tmp_53 = !v_enabled_45
-	if _tmp_53 {
-		_tmp_52 = true
-	} else {
-		_tmp_52 = !v_blocked_46
-	}
+	_tmp_52 = !v_enabled_44
 	if _tmp_52 {
-		_f5Ret_51 = DeliveryAction{Tag: "EmitClean"}
+		_tmp_51 = true
 	} else {
-		if v_has_other_content_47 {
-			_f5Ret_51 = DeliveryAction{Tag: "SuppressTrailing"}
+		_tmp_51 = !v_blocked_45
+	}
+	if _tmp_51 {
+		_f5Ret_50 = DeliveryAction{Tag: "EmitClean"}
+	} else {
+		if v_has_other_content_46 {
+			_f5Ret_50 = DeliveryAction{Tag: "SuppressTrailing"}
 		} else {
-			var _tmp_54 bool
-			_ = _tmp_54
-			_tmp_54 = !v_retry_attempted_48
-			if _tmp_54 {
-				_f5Ret_51 = DeliveryAction{Tag: "RetryOnce"}
+			var _tmp_53 bool
+			_ = _tmp_53
+			_tmp_53 = !v_retry_attempted_47
+			if _tmp_53 {
+				_f5Ret_50 = DeliveryAction{Tag: "RetryOnce"}
 			} else {
-				if v_retry_succeeded_49 {
-					_f5Ret_51 = DeliveryAction{Tag: "EmitClean"}
+				if v_retry_succeeded_48 {
+					_f5Ret_50 = DeliveryAction{Tag: "EmitClean"}
 				} else {
-					if v_fallback_available_50 {
-						_f5Ret_51 = DeliveryAction{Tag: "EmitFallback"}
+					if v_fallback_available_49 {
+						_f5Ret_50 = DeliveryAction{Tag: "EmitFallback"}
 					} else {
-						_f5Ret_51 = DeliveryAction{Tag: "RequestRetry"}
+						_f5Ret_50 = DeliveryAction{Tag: "RequestRetry"}
 					}
 				}
 			}
 		}
 	}
-	return _f5Ret_51
+	return _f5Ret_50
 }
 
-func DecideDelivery(v_enabled_45 bool, v_blocked_46 bool, v_has_other_content_47 bool, v_retry_attempted_48 bool, v_retry_succeeded_49 bool, v_fallback_available_50 bool) DeliveryAction {
-	return f5Impl_decide_delivery(0, v_enabled_45, v_blocked_46, v_has_other_content_47, v_retry_attempted_48, v_retry_succeeded_49, v_fallback_available_50)
+func DecideDelivery(v_enabled_44 bool, v_blocked_45 bool, v_has_other_content_46 bool, v_retry_attempted_47 bool, v_retry_succeeded_48 bool, v_fallback_available_49 bool) DeliveryAction {
+	return f5Impl_decide_delivery(0, v_enabled_44, v_blocked_45, v_has_other_content_46, v_retry_attempted_47, v_retry_succeeded_48, v_fallback_available_49)
 }
 
 // TryDecideDelivery validates bounds before evaluation and converts runtime traps to error.
-func TryDecideDelivery(v_enabled_45 bool, v_blocked_46 bool, v_has_other_content_47 bool, v_retry_attempted_48 bool, v_retry_succeeded_49 bool, v_fallback_available_50 bool) (ret DeliveryAction, err error) {
+func TryDecideDelivery(v_enabled_44 bool, v_blocked_45 bool, v_has_other_content_46 bool, v_retry_attempted_47 bool, v_retry_succeeded_48 bool, v_fallback_available_49 bool) (ret DeliveryAction, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -721,90 +714,90 @@ func TryDecideDelivery(v_enabled_45 bool, v_blocked_46 bool, v_has_other_content
 			panic(r)
 		}
 	}()
-	return DecideDelivery(v_enabled_45, v_blocked_46, v_has_other_content_47, v_retry_attempted_48, v_retry_succeeded_49, v_fallback_available_50), nil
+	return DecideDelivery(v_enabled_44, v_blocked_45, v_has_other_content_46, v_retry_attempted_47, v_retry_succeeded_48, v_fallback_available_49), nil
 }
 
-func f5Impl_decide_latch(f5Depth int, v_fresh_epoch_55 bool, v_is_draft_56 bool, v_epoch_match_57 bool, v_already_presented_58 bool, v_already_suppressed_59 bool, v_already_reserved_other_turn_60 bool, v_unseen_stop_or_error_61 bool, v_ambiguous_delivery_62 bool) LatchOutcome {
+func f5Impl_decide_latch(f5Depth int, v_fresh_epoch_54 bool, v_is_draft_55 bool, v_epoch_match_56 bool, v_already_presented_57 bool, v_already_suppressed_58 bool, v_already_reserved_other_turn_59 bool, v_unseen_stop_or_error_60 bool, v_ambiguous_delivery_61 bool) LatchOutcome {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_fresh_epoch_55
-	_ = v_is_draft_56
-	_ = v_epoch_match_57
-	_ = v_already_presented_58
-	_ = v_already_suppressed_59
-	_ = v_already_reserved_other_turn_60
-	_ = v_unseen_stop_or_error_61
-	_ = v_ambiguous_delivery_62
-	var _f5Ret_63 LatchOutcome
-	if v_fresh_epoch_55 {
-		_f5Ret_63 = LatchOutcome{Tag: "ResetEpoch"}
+	_ = v_fresh_epoch_54
+	_ = v_is_draft_55
+	_ = v_epoch_match_56
+	_ = v_already_presented_57
+	_ = v_already_suppressed_58
+	_ = v_already_reserved_other_turn_59
+	_ = v_unseen_stop_or_error_60
+	_ = v_ambiguous_delivery_61
+	var _f5Ret_62 LatchOutcome
+	if v_fresh_epoch_54 {
+		_f5Ret_62 = LatchOutcome{Tag: "ResetEpoch"}
 	} else {
-		var _tmp_64 bool
-		_ = _tmp_64
-		if v_is_draft_56 {
-			_tmp_64 = true
+		var _tmp_63 bool
+		_ = _tmp_63
+		if v_is_draft_55 {
+			_tmp_63 = true
 		} else {
-			_tmp_64 = !v_epoch_match_57
+			_tmp_63 = !v_epoch_match_56
 		}
-		if _tmp_64 {
-			_f5Ret_63 = LatchOutcome{Tag: "NoChange"}
+		if _tmp_63 {
+			_f5Ret_62 = LatchOutcome{Tag: "NoChange"}
 		} else {
-			if v_ambiguous_delivery_62 {
-				_f5Ret_63 = LatchOutcome{Tag: "MarkSuppressed"}
+			if v_ambiguous_delivery_61 {
+				_f5Ret_62 = LatchOutcome{Tag: "MarkSuppressed"}
 			} else {
-				var _tmp_65 bool
-				_ = _tmp_65
-				if v_unseen_stop_or_error_61 {
-					_tmp_65 = !v_already_presented_58
+				var _tmp_64 bool
+				_ = _tmp_64
+				if v_unseen_stop_or_error_60 {
+					_tmp_64 = !v_already_presented_57
 				} else {
-					_tmp_65 = false
+					_tmp_64 = false
 				}
-				if _tmp_65 {
-					_f5Ret_63 = LatchOutcome{Tag: "DiscardReservation"}
+				if _tmp_64 {
+					_f5Ret_62 = LatchOutcome{Tag: "DiscardReservation"}
 				} else {
-					var _tmp_66 bool
-					_ = _tmp_66
-					if v_unseen_stop_or_error_61 {
-						_tmp_66 = v_already_presented_58
+					var _tmp_65 bool
+					_ = _tmp_65
+					if v_unseen_stop_or_error_60 {
+						_tmp_65 = v_already_presented_57
 					} else {
-						_tmp_66 = false
+						_tmp_65 = false
 					}
-					if _tmp_66 {
-						_f5Ret_63 = LatchOutcome{Tag: "NoChange"}
+					if _tmp_65 {
+						_f5Ret_62 = LatchOutcome{Tag: "NoChange"}
 					} else {
+						var _tmp_66 bool
+						_ = _tmp_66
 						var _tmp_67 bool
 						_ = _tmp_67
-						var _tmp_68 bool
-						_ = _tmp_68
-						if v_already_presented_58 {
-							_tmp_68 = true
-						} else {
-							_tmp_68 = v_already_suppressed_59
-						}
-						if _tmp_68 {
+						if v_already_presented_57 {
 							_tmp_67 = true
 						} else {
-							_tmp_67 = v_already_reserved_other_turn_60
+							_tmp_67 = v_already_suppressed_58
 						}
 						if _tmp_67 {
-							_f5Ret_63 = LatchOutcome{Tag: "NoChange"}
+							_tmp_66 = true
 						} else {
-							_f5Ret_63 = LatchOutcome{Tag: "MarkReserved"}
+							_tmp_66 = v_already_reserved_other_turn_59
+						}
+						if _tmp_66 {
+							_f5Ret_62 = LatchOutcome{Tag: "NoChange"}
+						} else {
+							_f5Ret_62 = LatchOutcome{Tag: "MarkReserved"}
 						}
 					}
 				}
 			}
 		}
 	}
-	return _f5Ret_63
+	return _f5Ret_62
 }
 
-func DecideLatch(v_fresh_epoch_55 bool, v_is_draft_56 bool, v_epoch_match_57 bool, v_already_presented_58 bool, v_already_suppressed_59 bool, v_already_reserved_other_turn_60 bool, v_unseen_stop_or_error_61 bool, v_ambiguous_delivery_62 bool) LatchOutcome {
-	return f5Impl_decide_latch(0, v_fresh_epoch_55, v_is_draft_56, v_epoch_match_57, v_already_presented_58, v_already_suppressed_59, v_already_reserved_other_turn_60, v_unseen_stop_or_error_61, v_ambiguous_delivery_62)
+func DecideLatch(v_fresh_epoch_54 bool, v_is_draft_55 bool, v_epoch_match_56 bool, v_already_presented_57 bool, v_already_suppressed_58 bool, v_already_reserved_other_turn_59 bool, v_unseen_stop_or_error_60 bool, v_ambiguous_delivery_61 bool) LatchOutcome {
+	return f5Impl_decide_latch(0, v_fresh_epoch_54, v_is_draft_55, v_epoch_match_56, v_already_presented_57, v_already_suppressed_58, v_already_reserved_other_turn_59, v_unseen_stop_or_error_60, v_ambiguous_delivery_61)
 }
 
 // TryDecideLatch validates bounds before evaluation and converts runtime traps to error.
-func TryDecideLatch(v_fresh_epoch_55 bool, v_is_draft_56 bool, v_epoch_match_57 bool, v_already_presented_58 bool, v_already_suppressed_59 bool, v_already_reserved_other_turn_60 bool, v_unseen_stop_or_error_61 bool, v_ambiguous_delivery_62 bool) (ret LatchOutcome, err error) {
+func TryDecideLatch(v_fresh_epoch_54 bool, v_is_draft_55 bool, v_epoch_match_56 bool, v_already_presented_57 bool, v_already_suppressed_58 bool, v_already_reserved_other_turn_59 bool, v_unseen_stop_or_error_60 bool, v_ambiguous_delivery_61 bool) (ret LatchOutcome, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -814,41 +807,41 @@ func TryDecideLatch(v_fresh_epoch_55 bool, v_is_draft_56 bool, v_epoch_match_57 
 			panic(r)
 		}
 	}()
-	return DecideLatch(v_fresh_epoch_55, v_is_draft_56, v_epoch_match_57, v_already_presented_58, v_already_suppressed_59, v_already_reserved_other_turn_60, v_unseen_stop_or_error_61, v_ambiguous_delivery_62), nil
+	return DecideLatch(v_fresh_epoch_54, v_is_draft_55, v_epoch_match_56, v_already_presented_57, v_already_suppressed_58, v_already_reserved_other_turn_59, v_unseen_stop_or_error_60, v_ambiguous_delivery_61), nil
 }
 
-func f5Impl_record_presented(f5Depth int, v_is_draft_69 bool, v_epoch_match_70 bool, v_already_presented_71 bool) MemoryMutation {
+func f5Impl_record_presented(f5Depth int, v_is_draft_68 bool, v_epoch_match_69 bool, v_already_presented_70 bool) MemoryMutation {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_is_draft_69
-	_ = v_epoch_match_70
-	_ = v_already_presented_71
-	var _f5Ret_72 MemoryMutation
-	if v_is_draft_69 {
-		_f5Ret_72 = MemoryMutation{Tag: "DenyDraft"}
+	_ = v_is_draft_68
+	_ = v_epoch_match_69
+	_ = v_already_presented_70
+	var _f5Ret_71 MemoryMutation
+	if v_is_draft_68 {
+		_f5Ret_71 = MemoryMutation{Tag: "DenyDraft"}
 	} else {
-		var _tmp_73 bool
-		_ = _tmp_73
-		_tmp_73 = !v_epoch_match_70
-		if _tmp_73 {
-			_f5Ret_72 = MemoryMutation{Tag: "DenyStaleEpoch"}
+		var _tmp_72 bool
+		_ = _tmp_72
+		_tmp_72 = !v_epoch_match_69
+		if _tmp_72 {
+			_f5Ret_71 = MemoryMutation{Tag: "DenyStaleEpoch"}
 		} else {
-			if v_already_presented_71 {
-				_f5Ret_72 = MemoryMutation{Tag: "IdempotentNoop"}
+			if v_already_presented_70 {
+				_f5Ret_71 = MemoryMutation{Tag: "IdempotentNoop"}
 			} else {
-				_f5Ret_72 = MemoryMutation{Tag: "Apply"}
+				_f5Ret_71 = MemoryMutation{Tag: "Apply"}
 			}
 		}
 	}
-	return _f5Ret_72
+	return _f5Ret_71
 }
 
-func RecordPresented(v_is_draft_69 bool, v_epoch_match_70 bool, v_already_presented_71 bool) MemoryMutation {
-	return f5Impl_record_presented(0, v_is_draft_69, v_epoch_match_70, v_already_presented_71)
+func RecordPresented(v_is_draft_68 bool, v_epoch_match_69 bool, v_already_presented_70 bool) MemoryMutation {
+	return f5Impl_record_presented(0, v_is_draft_68, v_epoch_match_69, v_already_presented_70)
 }
 
 // TryRecordPresented validates bounds before evaluation and converts runtime traps to error.
-func TryRecordPresented(v_is_draft_69 bool, v_epoch_match_70 bool, v_already_presented_71 bool) (ret MemoryMutation, err error) {
+func TryRecordPresented(v_is_draft_68 bool, v_epoch_match_69 bool, v_already_presented_70 bool) (ret MemoryMutation, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -858,57 +851,57 @@ func TryRecordPresented(v_is_draft_69 bool, v_epoch_match_70 bool, v_already_pre
 			panic(r)
 		}
 	}()
-	return RecordPresented(v_is_draft_69, v_epoch_match_70, v_already_presented_71), nil
+	return RecordPresented(v_is_draft_68, v_epoch_match_69, v_already_presented_70), nil
 }
 
-func f5Impl_commit_ack(f5Depth int, v_is_draft_74 bool, v_epoch_match_75 bool, v_valid_pending_76 bool, v_stopped_before_playback_77 bool, v_already_committed_78 bool) MemoryMutation {
+func f5Impl_commit_ack(f5Depth int, v_is_draft_73 bool, v_epoch_match_74 bool, v_valid_pending_75 bool, v_stopped_before_playback_76 bool, v_already_committed_77 bool) MemoryMutation {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_is_draft_74
-	_ = v_epoch_match_75
-	_ = v_valid_pending_76
-	_ = v_stopped_before_playback_77
-	_ = v_already_committed_78
-	var _f5Ret_79 MemoryMutation
-	if v_is_draft_74 {
-		_f5Ret_79 = MemoryMutation{Tag: "DenyDraft"}
+	_ = v_is_draft_73
+	_ = v_epoch_match_74
+	_ = v_valid_pending_75
+	_ = v_stopped_before_playback_76
+	_ = v_already_committed_77
+	var _f5Ret_78 MemoryMutation
+	if v_is_draft_73 {
+		_f5Ret_78 = MemoryMutation{Tag: "DenyDraft"}
 	} else {
+		var _tmp_79 bool
+		_ = _tmp_79
 		var _tmp_80 bool
 		_ = _tmp_80
-		var _tmp_81 bool
-		_ = _tmp_81
-		_tmp_81 = !v_epoch_match_75
-		if _tmp_81 {
-			_tmp_80 = true
-		} else {
-			_tmp_80 = v_stopped_before_playback_77
-		}
+		_tmp_80 = !v_epoch_match_74
 		if _tmp_80 {
-			_f5Ret_79 = MemoryMutation{Tag: "DenyStaleEpoch"}
+			_tmp_79 = true
 		} else {
-			if v_already_committed_78 {
-				_f5Ret_79 = MemoryMutation{Tag: "IdempotentNoop"}
+			_tmp_79 = v_stopped_before_playback_76
+		}
+		if _tmp_79 {
+			_f5Ret_78 = MemoryMutation{Tag: "DenyStaleEpoch"}
+		} else {
+			if v_already_committed_77 {
+				_f5Ret_78 = MemoryMutation{Tag: "IdempotentNoop"}
 			} else {
-				var _tmp_82 bool
-				_ = _tmp_82
-				_tmp_82 = !v_valid_pending_76
-				if _tmp_82 {
-					_f5Ret_79 = MemoryMutation{Tag: "DenyStaleEpoch"}
+				var _tmp_81 bool
+				_ = _tmp_81
+				_tmp_81 = !v_valid_pending_75
+				if _tmp_81 {
+					_f5Ret_78 = MemoryMutation{Tag: "DenyStaleEpoch"}
 				} else {
-					_f5Ret_79 = MemoryMutation{Tag: "Apply"}
+					_f5Ret_78 = MemoryMutation{Tag: "Apply"}
 				}
 			}
 		}
 	}
-	return _f5Ret_79
+	return _f5Ret_78
 }
 
-func CommitAck(v_is_draft_74 bool, v_epoch_match_75 bool, v_valid_pending_76 bool, v_stopped_before_playback_77 bool, v_already_committed_78 bool) MemoryMutation {
-	return f5Impl_commit_ack(0, v_is_draft_74, v_epoch_match_75, v_valid_pending_76, v_stopped_before_playback_77, v_already_committed_78)
+func CommitAck(v_is_draft_73 bool, v_epoch_match_74 bool, v_valid_pending_75 bool, v_stopped_before_playback_76 bool, v_already_committed_77 bool) MemoryMutation {
+	return f5Impl_commit_ack(0, v_is_draft_73, v_epoch_match_74, v_valid_pending_75, v_stopped_before_playback_76, v_already_committed_77)
 }
 
 // TryCommitAck validates bounds before evaluation and converts runtime traps to error.
-func TryCommitAck(v_is_draft_74 bool, v_epoch_match_75 bool, v_valid_pending_76 bool, v_stopped_before_playback_77 bool, v_already_committed_78 bool) (ret MemoryMutation, err error) {
+func TryCommitAck(v_is_draft_73 bool, v_epoch_match_74 bool, v_valid_pending_75 bool, v_stopped_before_playback_76 bool, v_already_committed_77 bool) (ret MemoryMutation, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -918,59 +911,59 @@ func TryCommitAck(v_is_draft_74 bool, v_epoch_match_75 bool, v_valid_pending_76 
 			panic(r)
 		}
 	}()
-	return CommitAck(v_is_draft_74, v_epoch_match_75, v_valid_pending_76, v_stopped_before_playback_77, v_already_committed_78), nil
+	return CommitAck(v_is_draft_73, v_epoch_match_74, v_valid_pending_75, v_stopped_before_playback_76, v_already_committed_77), nil
 }
 
-func f5Impl_should_evict_key(f5Depth int, v_is_pinned_open_topic_83 bool, v_non_pinned_count_84 uint64, v_max_non_pinned_85 uint64) F5Result[bool, RangeError] {
+func f5Impl_should_evict_key(f5Depth int, v_is_pinned_open_topic_82 bool, v_non_pinned_count_83 uint64, v_max_non_pinned_84 uint64) F5Result[bool, RangeError] {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_is_pinned_open_topic_83
-	_ = v_non_pinned_count_84
-	_ = v_max_non_pinned_85
-	var _f5Ret_86 F5Result[bool, RangeError]
+	_ = v_is_pinned_open_topic_82
+	_ = v_non_pinned_count_83
+	_ = v_max_non_pinned_84
+	var _f5Ret_85 F5Result[bool, RangeError]
+	var _tmp_86 bool
+	_ = _tmp_86
 	var _tmp_87 bool
 	_ = _tmp_87
 	var _tmp_88 bool
 	_ = _tmp_88
-	var _tmp_89 bool
-	_ = _tmp_89
-	_tmp_89 = f5Impl_in_count_range(f5Depth, v_non_pinned_count_84)
-	_tmp_88 = !_tmp_89
-	if _tmp_88 {
-		_tmp_87 = true
-	} else {
-		var _tmp_90 bool
-		_ = _tmp_90
-		_tmp_90 = f5Impl_in_count_range(f5Depth, v_max_non_pinned_85)
-		_tmp_87 = !_tmp_90
-	}
+	_tmp_88 = f5Impl_in_count_range(f5Depth, v_non_pinned_count_83)
+	_tmp_87 = !_tmp_88
 	if _tmp_87 {
-		var _tmp_91 RangeError
-		_ = _tmp_91
-		_tmp_91 = RangeError{Tag: "CountOutOfRange"}
-		_f5Ret_86 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_91}
+		_tmp_86 = true
 	} else {
+		var _tmp_89 bool
+		_ = _tmp_89
+		_tmp_89 = f5Impl_in_count_range(f5Depth, v_max_non_pinned_84)
+		_tmp_86 = !_tmp_89
+	}
+	if _tmp_86 {
+		var _tmp_90 RangeError
+		_ = _tmp_90
+		_tmp_90 = RangeError{Tag: "CountOutOfRange"}
+		_f5Ret_85 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_90}
+	} else {
+		var _tmp_91 bool
+		_ = _tmp_91
 		var _tmp_92 bool
 		_ = _tmp_92
-		var _tmp_93 bool
-		_ = _tmp_93
-		_tmp_93 = !v_is_pinned_open_topic_83
-		if _tmp_93 {
-			_tmp_92 = f5Cmp_3(v_non_pinned_count_84, v_max_non_pinned_85) > 0
+		_tmp_92 = !v_is_pinned_open_topic_82
+		if _tmp_92 {
+			_tmp_91 = (v_non_pinned_count_83 > v_max_non_pinned_84)
 		} else {
-			_tmp_92 = false
+			_tmp_91 = false
 		}
-		_f5Ret_86 = F5Result[bool, RangeError]{Ok: true, Val: _tmp_92}
+		_f5Ret_85 = F5Result[bool, RangeError]{Ok: true, Val: _tmp_91}
 	}
-	return _f5Ret_86
+	return _f5Ret_85
 }
 
-func ShouldEvictKey(v_is_pinned_open_topic_83 bool, v_non_pinned_count_84 uint64, v_max_non_pinned_85 uint64) F5Result[bool, RangeError] {
-	return f5Impl_should_evict_key(0, v_is_pinned_open_topic_83, v_non_pinned_count_84, v_max_non_pinned_85)
+func ShouldEvictKey(v_is_pinned_open_topic_82 bool, v_non_pinned_count_83 uint64, v_max_non_pinned_84 uint64) F5Result[bool, RangeError] {
+	return f5Impl_should_evict_key(0, v_is_pinned_open_topic_82, v_non_pinned_count_83, v_max_non_pinned_84)
 }
 
 // TryShouldEvictKey validates bounds before evaluation and converts runtime traps to error.
-func TryShouldEvictKey(v_is_pinned_open_topic_83 bool, v_non_pinned_count_84 uint64, v_max_non_pinned_85 uint64) (ret F5Result[bool, RangeError], err error) {
+func TryShouldEvictKey(v_is_pinned_open_topic_82 bool, v_non_pinned_count_83 uint64, v_max_non_pinned_84 uint64) (ret F5Result[bool, RangeError], err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -980,5 +973,5 @@ func TryShouldEvictKey(v_is_pinned_open_topic_83 bool, v_non_pinned_count_84 uin
 			panic(r)
 		}
 	}()
-	return ShouldEvictKey(v_is_pinned_open_topic_83, v_non_pinned_count_84, v_max_non_pinned_85), nil
+	return ShouldEvictKey(v_is_pinned_open_topic_82, v_non_pinned_count_83, v_max_non_pinned_84), nil
 }

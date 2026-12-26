@@ -28,11 +28,14 @@ func (e F5TrapError) Error() string { return f5fmt.Sprintf("%s: %s", e.Code, e.M
 const f5MaxCallDepth = 8
 
 func f5AssertDepth(depth int) int {
-	next := depth + 1
-	if next > f5MaxCallDepth {
-		panic(F5TrapError{Code: "F5-BOUND", Message: f5fmt.Sprintf("call depth %d exceeds MaxCallDepth %d", next, f5MaxCallDepth)})
+	if depth >= f5MaxCallDepth {
+		f5TrapDepth(depth + 1)
 	}
-	return next
+	return depth + 1
+}
+
+func f5TrapDepth(depth int) {
+	panic(F5TrapError{Code: "F5-BOUND", Message: f5fmt.Sprintf("call depth %d exceeds MaxCallDepth %d", depth, f5MaxCallDepth)})
 }
 
 type F5Result[T any, E any] struct {
@@ -209,16 +212,6 @@ func RangeError_CurrentRecordsOutOfRange() RangeError {
 	return RangeError{Tag: "CurrentRecordsOutOfRange"}
 }
 
-func f5Cmp_15(a, b uint64) int {
-	if a < b {
-		return -1
-	}
-	if a > b {
-		return 1
-	}
-	return 0
-}
-
 func f5Impl_decide_repeat_block(f5Depth int, v_enabled_1 bool, v_open_topic_pinned_2 bool, v_open_topic_ineligible_3 bool, v_is_quote_or_reported_4 bool, v_is_user_requested_repeat_5 bool, v_is_topic_clarification_6 bool, v_has_prior_question_7 bool, v_slot_match_ppm_8 uint64, v_block_threshold_ppm_9 uint64, v_abstain_floor_ppm_10 uint64, v_fallback_f1_only_11 bool) F5Result[RepeatAction, RangeError] {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
@@ -239,109 +232,109 @@ func f5Impl_decide_repeat_block(f5Depth int, v_enabled_1 bool, v_open_topic_pinn
 		_ = v_max_score_ppm_13
 		var _tmp_14 bool
 		_ = _tmp_14
-		_tmp_14 = f5Cmp_15(v_slot_match_ppm_8, v_max_score_ppm_13) > 0
+		_tmp_14 = (v_slot_match_ppm_8 > v_max_score_ppm_13)
 		if _tmp_14 {
-			var _tmp_16 RangeError
-			_ = _tmp_16
-			_tmp_16 = RangeError{Tag: "SlotMatchPPMOutOfRange"}
-			_f5Ret_12 = F5Result[RepeatAction, RangeError]{Ok: false, Err: _tmp_16}
+			var _tmp_15 RangeError
+			_ = _tmp_15
+			_tmp_15 = RangeError{Tag: "SlotMatchPPMOutOfRange"}
+			_f5Ret_12 = F5Result[RepeatAction, RangeError]{Ok: false, Err: _tmp_15}
 		} else {
-			var _tmp_17 bool
-			_ = _tmp_17
-			_tmp_17 = f5Cmp_15(v_block_threshold_ppm_9, v_max_score_ppm_13) > 0
-			if _tmp_17 {
-				var _tmp_18 RangeError
-				_ = _tmp_18
-				_tmp_18 = RangeError{Tag: "BlockThresholdPPMOutOfRange"}
-				_f5Ret_12 = F5Result[RepeatAction, RangeError]{Ok: false, Err: _tmp_18}
+			var _tmp_16 bool
+			_ = _tmp_16
+			_tmp_16 = (v_block_threshold_ppm_9 > v_max_score_ppm_13)
+			if _tmp_16 {
+				var _tmp_17 RangeError
+				_ = _tmp_17
+				_tmp_17 = RangeError{Tag: "BlockThresholdPPMOutOfRange"}
+				_f5Ret_12 = F5Result[RepeatAction, RangeError]{Ok: false, Err: _tmp_17}
 			} else {
-				var _tmp_19 bool
-				_ = _tmp_19
-				_tmp_19 = f5Cmp_15(v_abstain_floor_ppm_10, v_max_score_ppm_13) > 0
-				if _tmp_19 {
-					var _tmp_20 RangeError
-					_ = _tmp_20
-					_tmp_20 = RangeError{Tag: "AbstainFloorPPMOutOfRange"}
-					_f5Ret_12 = F5Result[RepeatAction, RangeError]{Ok: false, Err: _tmp_20}
+				var _tmp_18 bool
+				_ = _tmp_18
+				_tmp_18 = (v_abstain_floor_ppm_10 > v_max_score_ppm_13)
+				if _tmp_18 {
+					var _tmp_19 RangeError
+					_ = _tmp_19
+					_tmp_19 = RangeError{Tag: "AbstainFloorPPMOutOfRange"}
+					_f5Ret_12 = F5Result[RepeatAction, RangeError]{Ok: false, Err: _tmp_19}
 				} else {
+					var _tmp_20 bool
+					_ = _tmp_20
 					var _tmp_21 bool
 					_ = _tmp_21
 					var _tmp_22 bool
 					_ = _tmp_22
 					var _tmp_23 bool
 					_ = _tmp_23
-					var _tmp_24 bool
-					_ = _tmp_24
-					_tmp_24 = !v_enabled_1
-					if _tmp_24 {
-						_tmp_23 = true
-					} else {
-						_tmp_23 = v_is_quote_or_reported_4
-					}
+					_tmp_23 = !v_enabled_1
 					if _tmp_23 {
 						_tmp_22 = true
 					} else {
-						_tmp_22 = v_is_user_requested_repeat_5
+						_tmp_22 = v_is_quote_or_reported_4
 					}
 					if _tmp_22 {
 						_tmp_21 = true
 					} else {
-						_tmp_21 = v_is_topic_clarification_6
+						_tmp_21 = v_is_user_requested_repeat_5
 					}
 					if _tmp_21 {
-						var _tmp_25 RepeatAction
-						_ = _tmp_25
-						_tmp_25 = RepeatAction{Tag: "Allow"}
-						_f5Ret_12 = F5Result[RepeatAction, RangeError]{Ok: true, Val: _tmp_25}
+						_tmp_20 = true
+					} else {
+						_tmp_20 = v_is_topic_clarification_6
+					}
+					if _tmp_20 {
+						var _tmp_24 RepeatAction
+						_ = _tmp_24
+						_tmp_24 = RepeatAction{Tag: "Allow"}
+						_f5Ret_12 = F5Result[RepeatAction, RangeError]{Ok: true, Val: _tmp_24}
 					} else {
 						if v_open_topic_pinned_2 {
 							if v_open_topic_ineligible_3 {
+								var _tmp_25 RepeatAction
+								_ = _tmp_25
+								_tmp_25 = RepeatAction{Tag: "Block"}
+								_f5Ret_12 = F5Result[RepeatAction, RangeError]{Ok: true, Val: _tmp_25}
+							} else {
 								var _tmp_26 RepeatAction
 								_ = _tmp_26
-								_tmp_26 = RepeatAction{Tag: "Block"}
+								_tmp_26 = RepeatAction{Tag: "Allow"}
 								_f5Ret_12 = F5Result[RepeatAction, RangeError]{Ok: true, Val: _tmp_26}
-							} else {
-								var _tmp_27 RepeatAction
-								_ = _tmp_27
-								_tmp_27 = RepeatAction{Tag: "Allow"}
-								_f5Ret_12 = F5Result[RepeatAction, RangeError]{Ok: true, Val: _tmp_27}
 							}
 						} else {
-							var _tmp_28 bool
-							_ = _tmp_28
+							var _tmp_27 bool
+							_ = _tmp_27
 							if v_fallback_f1_only_11 {
-								_tmp_28 = true
+								_tmp_27 = true
 							} else {
-								_tmp_28 = !v_has_prior_question_7
+								_tmp_27 = !v_has_prior_question_7
 							}
-							if _tmp_28 {
-								var _tmp_29 RepeatAction
-								_ = _tmp_29
-								_tmp_29 = RepeatAction{Tag: "Allow"}
-								_f5Ret_12 = F5Result[RepeatAction, RangeError]{Ok: true, Val: _tmp_29}
+							if _tmp_27 {
+								var _tmp_28 RepeatAction
+								_ = _tmp_28
+								_tmp_28 = RepeatAction{Tag: "Allow"}
+								_f5Ret_12 = F5Result[RepeatAction, RangeError]{Ok: true, Val: _tmp_28}
 							} else {
-								var _tmp_30 bool
-								_ = _tmp_30
-								_tmp_30 = f5Cmp_15(v_slot_match_ppm_8, v_block_threshold_ppm_9) >= 0
-								if _tmp_30 {
-									var _tmp_31 RepeatAction
-									_ = _tmp_31
-									_tmp_31 = RepeatAction{Tag: "Block"}
-									_f5Ret_12 = F5Result[RepeatAction, RangeError]{Ok: true, Val: _tmp_31}
+								var _tmp_29 bool
+								_ = _tmp_29
+								_tmp_29 = (v_slot_match_ppm_8 >= v_block_threshold_ppm_9)
+								if _tmp_29 {
+									var _tmp_30 RepeatAction
+									_ = _tmp_30
+									_tmp_30 = RepeatAction{Tag: "Block"}
+									_f5Ret_12 = F5Result[RepeatAction, RangeError]{Ok: true, Val: _tmp_30}
 								} else {
-									var _tmp_32 bool
-									_ = _tmp_32
-									_tmp_32 = f5Cmp_15(v_slot_match_ppm_8, v_abstain_floor_ppm_10) >= 0
-									if _tmp_32 {
+									var _tmp_31 bool
+									_ = _tmp_31
+									_tmp_31 = (v_slot_match_ppm_8 >= v_abstain_floor_ppm_10)
+									if _tmp_31 {
+										var _tmp_32 RepeatAction
+										_ = _tmp_32
+										_tmp_32 = RepeatAction{Tag: "Abstain"}
+										_f5Ret_12 = F5Result[RepeatAction, RangeError]{Ok: true, Val: _tmp_32}
+									} else {
 										var _tmp_33 RepeatAction
 										_ = _tmp_33
-										_tmp_33 = RepeatAction{Tag: "Abstain"}
+										_tmp_33 = RepeatAction{Tag: "Allow"}
 										_f5Ret_12 = F5Result[RepeatAction, RangeError]{Ok: true, Val: _tmp_33}
-									} else {
-										var _tmp_34 RepeatAction
-										_ = _tmp_34
-										_tmp_34 = RepeatAction{Tag: "Allow"}
-										_f5Ret_12 = F5Result[RepeatAction, RangeError]{Ok: true, Val: _tmp_34}
 									}
 								}
 							}
@@ -372,39 +365,41 @@ func TryDecideRepeatBlock(v_enabled_1 bool, v_open_topic_pinned_2 bool, v_open_t
 	return DecideRepeatBlock(v_enabled_1, v_open_topic_pinned_2, v_open_topic_ineligible_3, v_is_quote_or_reported_4, v_is_user_requested_repeat_5, v_is_topic_clarification_6, v_has_prior_question_7, v_slot_match_ppm_8, v_block_threshold_ppm_9, v_abstain_floor_ppm_10, v_fallback_f1_only_11), nil
 }
 
-func f5Impl_can_commit_fact(f5Depth int, v_turn_acked_35 bool, v_is_draft_36 bool, v_is_hypothetical_37 bool, v_is_interrupted_38 bool, v_session_match_39 bool, v_epoch_match_40 bool, v_resulting_records_41 uint64, v_max_records_42 uint64) F5Result[bool, RangeError] {
+func f5Impl_can_commit_fact(f5Depth int, v_turn_acked_34 bool, v_is_draft_35 bool, v_is_hypothetical_36 bool, v_is_interrupted_37 bool, v_session_match_38 bool, v_epoch_match_39 bool, v_resulting_records_40 uint64, v_max_records_41 uint64) F5Result[bool, RangeError] {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_turn_acked_35
-	_ = v_is_draft_36
-	_ = v_is_hypothetical_37
-	_ = v_is_interrupted_38
-	_ = v_session_match_39
-	_ = v_epoch_match_40
-	_ = v_resulting_records_41
-	_ = v_max_records_42
-	var _f5Ret_43 F5Result[bool, RangeError]
+	_ = v_turn_acked_34
+	_ = v_is_draft_35
+	_ = v_is_hypothetical_36
+	_ = v_is_interrupted_37
+	_ = v_session_match_38
+	_ = v_epoch_match_39
+	_ = v_resulting_records_40
+	_ = v_max_records_41
+	var _f5Ret_42 F5Result[bool, RangeError]
 	{
-		var v_max_fact_count_44 uint64 = uint64(100000)
-		_ = v_max_fact_count_44
-		var _tmp_45 bool
-		_ = _tmp_45
-		_tmp_45 = f5Cmp_15(v_resulting_records_41, v_max_fact_count_44) > 0
-		if _tmp_45 {
-			var _tmp_46 RangeError
-			_ = _tmp_46
-			_tmp_46 = RangeError{Tag: "ResultingRecordsOutOfRange"}
-			_f5Ret_43 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_46}
+		var v_max_fact_count_43 uint64 = uint64(100000)
+		_ = v_max_fact_count_43
+		var _tmp_44 bool
+		_ = _tmp_44
+		_tmp_44 = (v_resulting_records_40 > v_max_fact_count_43)
+		if _tmp_44 {
+			var _tmp_45 RangeError
+			_ = _tmp_45
+			_tmp_45 = RangeError{Tag: "ResultingRecordsOutOfRange"}
+			_f5Ret_42 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_45}
 		} else {
-			var _tmp_47 bool
-			_ = _tmp_47
-			_tmp_47 = f5Cmp_15(v_max_records_42, v_max_fact_count_44) > 0
-			if _tmp_47 {
-				var _tmp_48 RangeError
-				_ = _tmp_48
-				_tmp_48 = RangeError{Tag: "MaxRecordsOutOfRange"}
-				_f5Ret_43 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_48}
+			var _tmp_46 bool
+			_ = _tmp_46
+			_tmp_46 = (v_max_records_41 > v_max_fact_count_43)
+			if _tmp_46 {
+				var _tmp_47 RangeError
+				_ = _tmp_47
+				_tmp_47 = RangeError{Tag: "MaxRecordsOutOfRange"}
+				_f5Ret_42 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_47}
 			} else {
+				var _tmp_48 bool
+				_ = _tmp_48
 				var _tmp_49 bool
 				_ = _tmp_49
 				var _tmp_50 bool
@@ -419,61 +414,59 @@ func f5Impl_can_commit_fact(f5Depth int, v_turn_acked_35 bool, v_is_draft_36 boo
 				_ = _tmp_54
 				var _tmp_55 bool
 				_ = _tmp_55
-				var _tmp_56 bool
-				_ = _tmp_56
-				if v_turn_acked_35 {
-					_tmp_56 = !v_is_draft_36
-				} else {
-					_tmp_56 = false
-				}
-				if _tmp_56 {
-					_tmp_55 = !v_is_hypothetical_37
+				if v_turn_acked_34 {
+					_tmp_55 = !v_is_draft_35
 				} else {
 					_tmp_55 = false
 				}
 				if _tmp_55 {
-					_tmp_54 = !v_is_interrupted_38
+					_tmp_54 = !v_is_hypothetical_36
 				} else {
 					_tmp_54 = false
 				}
 				if _tmp_54 {
-					_tmp_53 = v_session_match_39
+					_tmp_53 = !v_is_interrupted_37
 				} else {
 					_tmp_53 = false
 				}
 				if _tmp_53 {
-					_tmp_52 = v_epoch_match_40
+					_tmp_52 = v_session_match_38
 				} else {
 					_tmp_52 = false
 				}
 				if _tmp_52 {
-					_tmp_51 = f5Cmp_15(v_max_records_42, uint64(0)) > 0
+					_tmp_51 = v_epoch_match_39
 				} else {
 					_tmp_51 = false
 				}
 				if _tmp_51 {
-					_tmp_50 = f5Cmp_15(v_max_records_42, uint64(32)) <= 0
+					_tmp_50 = (v_max_records_41 > uint64(0))
 				} else {
 					_tmp_50 = false
 				}
 				if _tmp_50 {
-					_tmp_49 = f5Cmp_15(v_resulting_records_41, v_max_records_42) <= 0
+					_tmp_49 = (v_max_records_41 <= uint64(32))
 				} else {
 					_tmp_49 = false
 				}
-				_f5Ret_43 = F5Result[bool, RangeError]{Ok: true, Val: _tmp_49}
+				if _tmp_49 {
+					_tmp_48 = (v_resulting_records_40 <= v_max_records_41)
+				} else {
+					_tmp_48 = false
+				}
+				_f5Ret_42 = F5Result[bool, RangeError]{Ok: true, Val: _tmp_48}
 			}
 		}
 	}
-	return _f5Ret_43
+	return _f5Ret_42
 }
 
-func CanCommitFact(v_turn_acked_35 bool, v_is_draft_36 bool, v_is_hypothetical_37 bool, v_is_interrupted_38 bool, v_session_match_39 bool, v_epoch_match_40 bool, v_resulting_records_41 uint64, v_max_records_42 uint64) F5Result[bool, RangeError] {
-	return f5Impl_can_commit_fact(0, v_turn_acked_35, v_is_draft_36, v_is_hypothetical_37, v_is_interrupted_38, v_session_match_39, v_epoch_match_40, v_resulting_records_41, v_max_records_42)
+func CanCommitFact(v_turn_acked_34 bool, v_is_draft_35 bool, v_is_hypothetical_36 bool, v_is_interrupted_37 bool, v_session_match_38 bool, v_epoch_match_39 bool, v_resulting_records_40 uint64, v_max_records_41 uint64) F5Result[bool, RangeError] {
+	return f5Impl_can_commit_fact(0, v_turn_acked_34, v_is_draft_35, v_is_hypothetical_36, v_is_interrupted_37, v_session_match_38, v_epoch_match_39, v_resulting_records_40, v_max_records_41)
 }
 
 // TryCanCommitFact validates bounds before evaluation and converts runtime traps to error.
-func TryCanCommitFact(v_turn_acked_35 bool, v_is_draft_36 bool, v_is_hypothetical_37 bool, v_is_interrupted_38 bool, v_session_match_39 bool, v_epoch_match_40 bool, v_resulting_records_41 uint64, v_max_records_42 uint64) (ret F5Result[bool, RangeError], err error) {
+func TryCanCommitFact(v_turn_acked_34 bool, v_is_draft_35 bool, v_is_hypothetical_36 bool, v_is_interrupted_37 bool, v_session_match_38 bool, v_epoch_match_39 bool, v_resulting_records_40 uint64, v_max_records_41 uint64) (ret F5Result[bool, RangeError], err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -483,64 +476,64 @@ func TryCanCommitFact(v_turn_acked_35 bool, v_is_draft_36 bool, v_is_hypothetica
 			panic(r)
 		}
 	}()
-	return CanCommitFact(v_turn_acked_35, v_is_draft_36, v_is_hypothetical_37, v_is_interrupted_38, v_session_match_39, v_epoch_match_40, v_resulting_records_41, v_max_records_42), nil
+	return CanCommitFact(v_turn_acked_34, v_is_draft_35, v_is_hypothetical_36, v_is_interrupted_37, v_session_match_38, v_epoch_match_39, v_resulting_records_40, v_max_records_41), nil
 }
 
-func f5Impl_should_evict_fact(f5Depth int, v_current_records_57 uint64, v_max_records_58 uint64, v_adding_new_59 bool) F5Result[bool, RangeError] {
+func f5Impl_should_evict_fact(f5Depth int, v_current_records_56 uint64, v_max_records_57 uint64, v_adding_new_58 bool) F5Result[bool, RangeError] {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_current_records_57
-	_ = v_max_records_58
-	_ = v_adding_new_59
-	var _f5Ret_60 F5Result[bool, RangeError]
+	_ = v_current_records_56
+	_ = v_max_records_57
+	_ = v_adding_new_58
+	var _f5Ret_59 F5Result[bool, RangeError]
 	{
-		var v_max_fact_count_61 uint64 = uint64(100000)
-		_ = v_max_fact_count_61
-		var _tmp_62 bool
-		_ = _tmp_62
-		_tmp_62 = f5Cmp_15(v_current_records_57, v_max_fact_count_61) > 0
-		if _tmp_62 {
-			var _tmp_63 RangeError
-			_ = _tmp_63
-			_tmp_63 = RangeError{Tag: "CurrentRecordsOutOfRange"}
-			_f5Ret_60 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_63}
+		var v_max_fact_count_60 uint64 = uint64(100000)
+		_ = v_max_fact_count_60
+		var _tmp_61 bool
+		_ = _tmp_61
+		_tmp_61 = (v_current_records_56 > v_max_fact_count_60)
+		if _tmp_61 {
+			var _tmp_62 RangeError
+			_ = _tmp_62
+			_tmp_62 = RangeError{Tag: "CurrentRecordsOutOfRange"}
+			_f5Ret_59 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_62}
 		} else {
-			var _tmp_64 bool
-			_ = _tmp_64
-			_tmp_64 = f5Cmp_15(v_max_records_58, v_max_fact_count_61) > 0
-			if _tmp_64 {
-				var _tmp_65 RangeError
-				_ = _tmp_65
-				_tmp_65 = RangeError{Tag: "MaxRecordsOutOfRange"}
-				_f5Ret_60 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_65}
+			var _tmp_63 bool
+			_ = _tmp_63
+			_tmp_63 = (v_max_records_57 > v_max_fact_count_60)
+			if _tmp_63 {
+				var _tmp_64 RangeError
+				_ = _tmp_64
+				_tmp_64 = RangeError{Tag: "MaxRecordsOutOfRange"}
+				_f5Ret_59 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_64}
 			} else {
+				var _tmp_65 bool
+				_ = _tmp_65
 				var _tmp_66 bool
 				_ = _tmp_66
-				var _tmp_67 bool
-				_ = _tmp_67
-				if v_adding_new_59 {
-					_tmp_67 = f5Cmp_15(v_max_records_58, uint64(0)) > 0
-				} else {
-					_tmp_67 = false
-				}
-				if _tmp_67 {
-					_tmp_66 = f5Cmp_15(v_current_records_57, v_max_records_58) >= 0
+				if v_adding_new_58 {
+					_tmp_66 = (v_max_records_57 > uint64(0))
 				} else {
 					_tmp_66 = false
 				}
-				_f5Ret_60 = F5Result[bool, RangeError]{Ok: true, Val: _tmp_66}
+				if _tmp_66 {
+					_tmp_65 = (v_current_records_56 >= v_max_records_57)
+				} else {
+					_tmp_65 = false
+				}
+				_f5Ret_59 = F5Result[bool, RangeError]{Ok: true, Val: _tmp_65}
 			}
 		}
 	}
-	return _f5Ret_60
+	return _f5Ret_59
 }
 
-func ShouldEvictFact(v_current_records_57 uint64, v_max_records_58 uint64, v_adding_new_59 bool) F5Result[bool, RangeError] {
-	return f5Impl_should_evict_fact(0, v_current_records_57, v_max_records_58, v_adding_new_59)
+func ShouldEvictFact(v_current_records_56 uint64, v_max_records_57 uint64, v_adding_new_58 bool) F5Result[bool, RangeError] {
+	return f5Impl_should_evict_fact(0, v_current_records_56, v_max_records_57, v_adding_new_58)
 }
 
 // TryShouldEvictFact validates bounds before evaluation and converts runtime traps to error.
-func TryShouldEvictFact(v_current_records_57 uint64, v_max_records_58 uint64, v_adding_new_59 bool) (ret F5Result[bool, RangeError], err error) {
+func TryShouldEvictFact(v_current_records_56 uint64, v_max_records_57 uint64, v_adding_new_58 bool) (ret F5Result[bool, RangeError], err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -550,53 +543,53 @@ func TryShouldEvictFact(v_current_records_57 uint64, v_max_records_58 uint64, v_
 			panic(r)
 		}
 	}()
-	return ShouldEvictFact(v_current_records_57, v_max_records_58, v_adding_new_59), nil
+	return ShouldEvictFact(v_current_records_56, v_max_records_57, v_adding_new_58), nil
 }
 
-func f5Impl_is_fact_current(f5Depth int, v_is_active_68 bool, v_is_superseded_69 bool, v_is_cleared_70 bool, v_session_match_71 bool, v_epoch_match_72 bool) bool {
+func f5Impl_is_fact_current(f5Depth int, v_is_active_67 bool, v_is_superseded_68 bool, v_is_cleared_69 bool, v_session_match_70 bool, v_epoch_match_71 bool) bool {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_is_active_68
-	_ = v_is_superseded_69
-	_ = v_is_cleared_70
-	_ = v_session_match_71
-	_ = v_epoch_match_72
-	var _f5Ret_73 bool
+	_ = v_is_active_67
+	_ = v_is_superseded_68
+	_ = v_is_cleared_69
+	_ = v_session_match_70
+	_ = v_epoch_match_71
+	var _f5Ret_72 bool
+	var _tmp_73 bool
+	_ = _tmp_73
 	var _tmp_74 bool
 	_ = _tmp_74
 	var _tmp_75 bool
 	_ = _tmp_75
-	var _tmp_76 bool
-	_ = _tmp_76
-	if v_is_active_68 {
-		_tmp_76 = !v_is_superseded_69
-	} else {
-		_tmp_76 = false
-	}
-	if _tmp_76 {
-		_tmp_75 = !v_is_cleared_70
+	if v_is_active_67 {
+		_tmp_75 = !v_is_superseded_68
 	} else {
 		_tmp_75 = false
 	}
 	if _tmp_75 {
-		_tmp_74 = v_session_match_71
+		_tmp_74 = !v_is_cleared_69
 	} else {
 		_tmp_74 = false
 	}
 	if _tmp_74 {
-		_f5Ret_73 = v_epoch_match_72
+		_tmp_73 = v_session_match_70
 	} else {
-		_f5Ret_73 = false
+		_tmp_73 = false
 	}
-	return _f5Ret_73
+	if _tmp_73 {
+		_f5Ret_72 = v_epoch_match_71
+	} else {
+		_f5Ret_72 = false
+	}
+	return _f5Ret_72
 }
 
-func IsFactCurrent(v_is_active_68 bool, v_is_superseded_69 bool, v_is_cleared_70 bool, v_session_match_71 bool, v_epoch_match_72 bool) bool {
-	return f5Impl_is_fact_current(0, v_is_active_68, v_is_superseded_69, v_is_cleared_70, v_session_match_71, v_epoch_match_72)
+func IsFactCurrent(v_is_active_67 bool, v_is_superseded_68 bool, v_is_cleared_69 bool, v_session_match_70 bool, v_epoch_match_71 bool) bool {
+	return f5Impl_is_fact_current(0, v_is_active_67, v_is_superseded_68, v_is_cleared_69, v_session_match_70, v_epoch_match_71)
 }
 
 // TryIsFactCurrent validates bounds before evaluation and converts runtime traps to error.
-func TryIsFactCurrent(v_is_active_68 bool, v_is_superseded_69 bool, v_is_cleared_70 bool, v_session_match_71 bool, v_epoch_match_72 bool) (ret bool, err error) {
+func TryIsFactCurrent(v_is_active_67 bool, v_is_superseded_68 bool, v_is_cleared_69 bool, v_session_match_70 bool, v_epoch_match_71 bool) (ret bool, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -606,5 +599,5 @@ func TryIsFactCurrent(v_is_active_68 bool, v_is_superseded_69 bool, v_is_cleared
 			panic(r)
 		}
 	}()
-	return IsFactCurrent(v_is_active_68, v_is_superseded_69, v_is_cleared_70, v_session_match_71, v_epoch_match_72), nil
+	return IsFactCurrent(v_is_active_67, v_is_superseded_68, v_is_cleared_69, v_session_match_70, v_epoch_match_71), nil
 }

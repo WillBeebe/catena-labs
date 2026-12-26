@@ -28,11 +28,14 @@ func (e F5TrapError) Error() string { return f5fmt.Sprintf("%s: %s", e.Code, e.M
 const f5MaxCallDepth = 8
 
 func f5AssertDepth(depth int) int {
-	next := depth + 1
-	if next > f5MaxCallDepth {
-		panic(F5TrapError{Code: "F5-BOUND", Message: f5fmt.Sprintf("call depth %d exceeds MaxCallDepth %d", next, f5MaxCallDepth)})
+	if depth >= f5MaxCallDepth {
+		f5TrapDepth(depth + 1)
 	}
-	return next
+	return depth + 1
+}
+
+func f5TrapDepth(depth int) {
+	panic(F5TrapError{Code: "F5-BOUND", Message: f5fmt.Sprintf("call depth %d exceeds MaxCallDepth %d", depth, f5MaxCallDepth)})
 }
 
 type TaskChoice struct {
@@ -121,22 +124,12 @@ func TaskChoice_UI() TaskChoice {
 	return TaskChoice{Tag: "UI"}
 }
 
-func f5Cmp_3(a, b uint64) int {
-	if a < b {
-		return -1
-	}
-	if a > b {
-		return 1
-	}
-	return 0
-}
-
 func f5Impl_in_count_range(f5Depth int, v_v_1 uint64) bool {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
 	_ = v_v_1
 	var _f5Ret_2 bool
-	_f5Ret_2 = f5Cmp_3(v_v_1, uint64(1000000000)) <= 0
+	_f5Ret_2 = (v_v_1 <= uint64(1000000000))
 	return _f5Ret_2
 }
 
@@ -144,53 +137,53 @@ func fn_in_count_range(v_v_1 uint64) bool {
 	return f5Impl_in_count_range(0, v_v_1)
 }
 
-func f5Impl_select_next_task(f5Depth int, v_capture_ready_4 bool, v_cancel_ready_5 bool, v_audio_urgent_6 bool, v_plan_ready_7 bool, v_ui_ready_8 bool, v_load_high_9 bool) TaskChoice {
+func f5Impl_select_next_task(f5Depth int, v_capture_ready_3 bool, v_cancel_ready_4 bool, v_audio_urgent_5 bool, v_plan_ready_6 bool, v_ui_ready_7 bool, v_load_high_8 bool) TaskChoice {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_capture_ready_4
-	_ = v_cancel_ready_5
-	_ = v_audio_urgent_6
-	_ = v_plan_ready_7
-	_ = v_ui_ready_8
-	_ = v_load_high_9
-	var _f5Ret_10 TaskChoice
-	if v_capture_ready_4 {
-		_f5Ret_10 = TaskChoice{Tag: "Capture"}
+	_ = v_capture_ready_3
+	_ = v_cancel_ready_4
+	_ = v_audio_urgent_5
+	_ = v_plan_ready_6
+	_ = v_ui_ready_7
+	_ = v_load_high_8
+	var _f5Ret_9 TaskChoice
+	if v_capture_ready_3 {
+		_f5Ret_9 = TaskChoice{Tag: "Capture"}
 	} else {
-		if v_cancel_ready_5 {
-			_f5Ret_10 = TaskChoice{Tag: "Cancel"}
+		if v_cancel_ready_4 {
+			_f5Ret_9 = TaskChoice{Tag: "Cancel"}
 		} else {
-			if v_audio_urgent_6 {
-				_f5Ret_10 = TaskChoice{Tag: "AudioRender"}
+			if v_audio_urgent_5 {
+				_f5Ret_9 = TaskChoice{Tag: "AudioRender"}
 			} else {
-				if v_plan_ready_7 {
-					_f5Ret_10 = TaskChoice{Tag: "Plan"}
+				if v_plan_ready_6 {
+					_f5Ret_9 = TaskChoice{Tag: "Plan"}
 				} else {
-					var _tmp_11 bool
-					_ = _tmp_11
-					if v_ui_ready_8 {
-						_tmp_11 = !v_load_high_9
+					var _tmp_10 bool
+					_ = _tmp_10
+					if v_ui_ready_7 {
+						_tmp_10 = !v_load_high_8
 					} else {
-						_tmp_11 = false
+						_tmp_10 = false
 					}
-					if _tmp_11 {
-						_f5Ret_10 = TaskChoice{Tag: "UI"}
+					if _tmp_10 {
+						_f5Ret_9 = TaskChoice{Tag: "UI"}
 					} else {
-						_f5Ret_10 = TaskChoice{Tag: "Idle"}
+						_f5Ret_9 = TaskChoice{Tag: "Idle"}
 					}
 				}
 			}
 		}
 	}
-	return _f5Ret_10
+	return _f5Ret_9
 }
 
-func SelectNextTask(v_capture_ready_4 bool, v_cancel_ready_5 bool, v_audio_urgent_6 bool, v_plan_ready_7 bool, v_ui_ready_8 bool, v_load_high_9 bool) TaskChoice {
-	return f5Impl_select_next_task(0, v_capture_ready_4, v_cancel_ready_5, v_audio_urgent_6, v_plan_ready_7, v_ui_ready_8, v_load_high_9)
+func SelectNextTask(v_capture_ready_3 bool, v_cancel_ready_4 bool, v_audio_urgent_5 bool, v_plan_ready_6 bool, v_ui_ready_7 bool, v_load_high_8 bool) TaskChoice {
+	return f5Impl_select_next_task(0, v_capture_ready_3, v_cancel_ready_4, v_audio_urgent_5, v_plan_ready_6, v_ui_ready_7, v_load_high_8)
 }
 
 // TrySelectNextTask validates bounds before evaluation and converts runtime traps to error.
-func TrySelectNextTask(v_capture_ready_4 bool, v_cancel_ready_5 bool, v_audio_urgent_6 bool, v_plan_ready_7 bool, v_ui_ready_8 bool, v_load_high_9 bool) (ret TaskChoice, err error) {
+func TrySelectNextTask(v_capture_ready_3 bool, v_cancel_ready_4 bool, v_audio_urgent_5 bool, v_plan_ready_6 bool, v_ui_ready_7 bool, v_load_high_8 bool) (ret TaskChoice, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -200,67 +193,67 @@ func TrySelectNextTask(v_capture_ready_4 bool, v_cancel_ready_5 bool, v_audio_ur
 			panic(r)
 		}
 	}()
-	return SelectNextTask(v_capture_ready_4, v_cancel_ready_5, v_audio_urgent_6, v_plan_ready_7, v_ui_ready_8, v_load_high_9), nil
+	return SelectNextTask(v_capture_ready_3, v_cancel_ready_4, v_audio_urgent_5, v_plan_ready_6, v_ui_ready_7, v_load_high_8), nil
 }
 
-func f5Impl_admit_queue_item(f5Depth int, v_queue_depth_12 uint64, v_queue_cap_13 uint64, v_is_capture_14 bool, v_under_load_15 bool, v_is_eager_render_16 bool) bool {
+func f5Impl_admit_queue_item(f5Depth int, v_queue_depth_11 uint64, v_queue_cap_12 uint64, v_is_capture_13 bool, v_under_load_14 bool, v_is_eager_render_15 bool) bool {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_queue_depth_12
-	_ = v_queue_cap_13
-	_ = v_is_capture_14
-	_ = v_under_load_15
-	_ = v_is_eager_render_16
-	var _f5Ret_17 bool
+	_ = v_queue_depth_11
+	_ = v_queue_cap_12
+	_ = v_is_capture_13
+	_ = v_under_load_14
+	_ = v_is_eager_render_15
+	var _f5Ret_16 bool
+	var _tmp_17 bool
+	_ = _tmp_17
 	var _tmp_18 bool
 	_ = _tmp_18
 	var _tmp_19 bool
 	_ = _tmp_19
 	var _tmp_20 bool
 	_ = _tmp_20
-	var _tmp_21 bool
-	_ = _tmp_21
-	_tmp_21 = f5Impl_in_count_range(f5Depth, v_queue_depth_12)
-	if _tmp_21 {
-		_tmp_20 = f5Impl_in_count_range(f5Depth, v_queue_cap_13)
-	} else {
-		_tmp_20 = false
-	}
+	_tmp_20 = f5Impl_in_count_range(f5Depth, v_queue_depth_11)
 	if _tmp_20 {
-		_tmp_19 = f5Cmp_3(v_queue_cap_13, uint64(0)) > 0
+		_tmp_19 = f5Impl_in_count_range(f5Depth, v_queue_cap_12)
 	} else {
 		_tmp_19 = false
 	}
 	if _tmp_19 {
-		_tmp_18 = f5Cmp_3(v_queue_depth_12, v_queue_cap_13) < 0
+		_tmp_18 = (v_queue_cap_12 > uint64(0))
 	} else {
 		_tmp_18 = false
 	}
 	if _tmp_18 {
-		if v_is_capture_14 {
-			_f5Ret_17 = true
+		_tmp_17 = (v_queue_depth_11 < v_queue_cap_12)
+	} else {
+		_tmp_17 = false
+	}
+	if _tmp_17 {
+		if v_is_capture_13 {
+			_f5Ret_16 = true
 		} else {
-			var _tmp_22 bool
-			_ = _tmp_22
-			if v_under_load_15 {
-				_tmp_22 = v_is_eager_render_16
+			var _tmp_21 bool
+			_ = _tmp_21
+			if v_under_load_14 {
+				_tmp_21 = v_is_eager_render_15
 			} else {
-				_tmp_22 = false
+				_tmp_21 = false
 			}
-			_f5Ret_17 = !_tmp_22
+			_f5Ret_16 = !_tmp_21
 		}
 	} else {
-		_f5Ret_17 = false
+		_f5Ret_16 = false
 	}
-	return _f5Ret_17
+	return _f5Ret_16
 }
 
-func AdmitQueueItem(v_queue_depth_12 uint64, v_queue_cap_13 uint64, v_is_capture_14 bool, v_under_load_15 bool, v_is_eager_render_16 bool) bool {
-	return f5Impl_admit_queue_item(0, v_queue_depth_12, v_queue_cap_13, v_is_capture_14, v_under_load_15, v_is_eager_render_16)
+func AdmitQueueItem(v_queue_depth_11 uint64, v_queue_cap_12 uint64, v_is_capture_13 bool, v_under_load_14 bool, v_is_eager_render_15 bool) bool {
+	return f5Impl_admit_queue_item(0, v_queue_depth_11, v_queue_cap_12, v_is_capture_13, v_under_load_14, v_is_eager_render_15)
 }
 
 // TryAdmitQueueItem validates bounds before evaluation and converts runtime traps to error.
-func TryAdmitQueueItem(v_queue_depth_12 uint64, v_queue_cap_13 uint64, v_is_capture_14 bool, v_under_load_15 bool, v_is_eager_render_16 bool) (ret bool, err error) {
+func TryAdmitQueueItem(v_queue_depth_11 uint64, v_queue_cap_12 uint64, v_is_capture_13 bool, v_under_load_14 bool, v_is_eager_render_15 bool) (ret bool, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -270,5 +263,5 @@ func TryAdmitQueueItem(v_queue_depth_12 uint64, v_queue_cap_13 uint64, v_is_capt
 			panic(r)
 		}
 	}()
-	return AdmitQueueItem(v_queue_depth_12, v_queue_cap_13, v_is_capture_14, v_under_load_15, v_is_eager_render_16), nil
+	return AdmitQueueItem(v_queue_depth_11, v_queue_cap_12, v_is_capture_13, v_under_load_14, v_is_eager_render_15), nil
 }

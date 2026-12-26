@@ -28,11 +28,14 @@ func (e F5TrapError) Error() string { return f5fmt.Sprintf("%s: %s", e.Code, e.M
 const f5MaxCallDepth = 8
 
 func f5AssertDepth(depth int) int {
-	next := depth + 1
-	if next > f5MaxCallDepth {
-		panic(F5TrapError{Code: "F5-BOUND", Message: f5fmt.Sprintf("call depth %d exceeds MaxCallDepth %d", next, f5MaxCallDepth)})
+	if depth >= f5MaxCallDepth {
+		f5TrapDepth(depth + 1)
 	}
-	return next
+	return depth + 1
+}
+
+func f5TrapDepth(depth int) {
+	panic(F5TrapError{Code: "F5-BOUND", Message: f5fmt.Sprintf("call depth %d exceeds MaxCallDepth %d", depth, f5MaxCallDepth)})
 }
 
 type F5Result[T any, E any] struct {
@@ -133,16 +136,6 @@ func RangeError_LegacyCapOutOfRange() RangeError {
 	return RangeError{Tag: "LegacyCapOutOfRange"}
 }
 
-func f5Cmp_14(a, b uint64) int {
-	if a < b {
-		return -1
-	}
-	if a > b {
-		return 1
-	}
-	return 0
-}
-
 func f5Impl_can_cut_clause(f5Depth int, v_syntactic_complete_1 bool, v_inside_decimal_or_number_2 bool, v_inside_name_3 bool, v_inside_quotation_4 bool, v_inside_negation_5 bool, v_inside_conditional_premise_6 bool, v_filler_only_start_7 bool, v_word_count_8 uint64, v_min_words_9 uint64, v_max_words_10 uint64) F5Result[bool, RangeError] {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
@@ -162,32 +155,34 @@ func f5Impl_can_cut_clause(f5Depth int, v_syntactic_complete_1 bool, v_inside_de
 		_ = v_max_count_12
 		var _tmp_13 bool
 		_ = _tmp_13
-		_tmp_13 = f5Cmp_14(v_word_count_8, v_max_count_12) > 0
+		_tmp_13 = (v_word_count_8 > v_max_count_12)
 		if _tmp_13 {
-			var _tmp_15 RangeError
-			_ = _tmp_15
-			_tmp_15 = RangeError{Tag: "WordCountOutOfRange"}
-			_f5Ret_11 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_15}
+			var _tmp_14 RangeError
+			_ = _tmp_14
+			_tmp_14 = RangeError{Tag: "WordCountOutOfRange"}
+			_f5Ret_11 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_14}
 		} else {
-			var _tmp_16 bool
-			_ = _tmp_16
-			_tmp_16 = f5Cmp_14(v_min_words_9, v_max_count_12) > 0
-			if _tmp_16 {
-				var _tmp_17 RangeError
-				_ = _tmp_17
-				_tmp_17 = RangeError{Tag: "MinWordsOutOfRange"}
-				_f5Ret_11 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_17}
+			var _tmp_15 bool
+			_ = _tmp_15
+			_tmp_15 = (v_min_words_9 > v_max_count_12)
+			if _tmp_15 {
+				var _tmp_16 RangeError
+				_ = _tmp_16
+				_tmp_16 = RangeError{Tag: "MinWordsOutOfRange"}
+				_f5Ret_11 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_16}
 			} else {
-				var _tmp_18 bool
-				_ = _tmp_18
-				_tmp_18 = f5Cmp_14(v_max_words_10, v_max_count_12) > 0
-				if _tmp_18 {
-					var _tmp_19 RangeError
-					_ = _tmp_19
-					_tmp_19 = RangeError{Tag: "MaxWordsOutOfRange"}
-					_f5Ret_11 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_19}
+				var _tmp_17 bool
+				_ = _tmp_17
+				_tmp_17 = (v_max_words_10 > v_max_count_12)
+				if _tmp_17 {
+					var _tmp_18 RangeError
+					_ = _tmp_18
+					_tmp_18 = RangeError{Tag: "MaxWordsOutOfRange"}
+					_f5Ret_11 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_18}
 				} else {
 					{
+						var _tmp_19 bool
+						_ = _tmp_19
 						var _tmp_20 bool
 						_ = _tmp_20
 						var _tmp_21 bool
@@ -198,74 +193,72 @@ func f5Impl_can_cut_clause(f5Depth int, v_syntactic_complete_1 bool, v_inside_de
 						_ = _tmp_23
 						var _tmp_24 bool
 						_ = _tmp_24
-						var _tmp_25 bool
-						_ = _tmp_25
 						if v_syntactic_complete_1 {
-							_tmp_25 = !v_inside_decimal_or_number_2
-						} else {
-							_tmp_25 = false
-						}
-						if _tmp_25 {
-							_tmp_24 = !v_inside_name_3
+							_tmp_24 = !v_inside_decimal_or_number_2
 						} else {
 							_tmp_24 = false
 						}
 						if _tmp_24 {
-							_tmp_23 = !v_inside_quotation_4
+							_tmp_23 = !v_inside_name_3
 						} else {
 							_tmp_23 = false
 						}
 						if _tmp_23 {
-							_tmp_22 = !v_inside_negation_5
+							_tmp_22 = !v_inside_quotation_4
 						} else {
 							_tmp_22 = false
 						}
 						if _tmp_22 {
-							_tmp_21 = !v_inside_conditional_premise_6
+							_tmp_21 = !v_inside_negation_5
 						} else {
 							_tmp_21 = false
 						}
 						if _tmp_21 {
-							_tmp_20 = !v_filler_only_start_7
+							_tmp_20 = !v_inside_conditional_premise_6
 						} else {
 							_tmp_20 = false
 						}
-						var v_guards_ok_26 bool = _tmp_20
-						_ = v_guards_ok_26
+						if _tmp_20 {
+							_tmp_19 = !v_filler_only_start_7
+						} else {
+							_tmp_19 = false
+						}
+						var v_guards_ok_25 bool = _tmp_19
+						_ = v_guards_ok_25
+						var _tmp_26 bool
+						_ = _tmp_26
 						var _tmp_27 bool
 						_ = _tmp_27
 						var _tmp_28 bool
 						_ = _tmp_28
 						var _tmp_29 bool
 						_ = _tmp_29
-						var _tmp_30 bool
-						_ = _tmp_30
-						_tmp_30 = f5Cmp_14(v_min_words_9, uint64(0)) > 0
-						if _tmp_30 {
-							_tmp_29 = f5Cmp_14(v_max_words_10, v_min_words_9) >= 0
-						} else {
-							_tmp_29 = false
-						}
+						_tmp_29 = (v_min_words_9 > uint64(0))
 						if _tmp_29 {
-							_tmp_28 = f5Cmp_14(v_word_count_8, v_min_words_9) >= 0
+							_tmp_28 = (v_max_words_10 >= v_min_words_9)
 						} else {
 							_tmp_28 = false
 						}
 						if _tmp_28 {
-							_tmp_27 = f5Cmp_14(v_word_count_8, v_max_words_10) <= 0
+							_tmp_27 = (v_word_count_8 >= v_min_words_9)
 						} else {
 							_tmp_27 = false
 						}
-						var v_length_ok_31 bool = _tmp_27
-						_ = v_length_ok_31
-						var _tmp_32 bool
-						_ = _tmp_32
-						if v_guards_ok_26 {
-							_tmp_32 = v_length_ok_31
+						if _tmp_27 {
+							_tmp_26 = (v_word_count_8 <= v_max_words_10)
 						} else {
-							_tmp_32 = false
+							_tmp_26 = false
 						}
-						_f5Ret_11 = F5Result[bool, RangeError]{Ok: true, Val: _tmp_32}
+						var v_length_ok_30 bool = _tmp_26
+						_ = v_length_ok_30
+						var _tmp_31 bool
+						_ = _tmp_31
+						if v_guards_ok_25 {
+							_tmp_31 = v_length_ok_30
+						} else {
+							_tmp_31 = false
+						}
+						_f5Ret_11 = F5Result[bool, RangeError]{Ok: true, Val: _tmp_31}
 					}
 				}
 			}
@@ -292,80 +285,80 @@ func TryCanCutClause(v_syntactic_complete_1 bool, v_inside_decimal_or_number_2 b
 	return CanCutClause(v_syntactic_complete_1, v_inside_decimal_or_number_2, v_inside_name_3, v_inside_quotation_4, v_inside_negation_5, v_inside_conditional_premise_6, v_filler_only_start_7, v_word_count_8, v_min_words_9, v_max_words_10), nil
 }
 
-func f5Impl_can_cut_legacy_clause(f5Depth int, v_has_terminal_punct_33 bool, v_word_count_34 uint64, v_is_first_clause_35 bool, v_legacy_cap_36 uint64) F5Result[bool, RangeError] {
+func f5Impl_can_cut_legacy_clause(f5Depth int, v_has_terminal_punct_32 bool, v_word_count_33 uint64, v_is_first_clause_34 bool, v_legacy_cap_35 uint64) F5Result[bool, RangeError] {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_has_terminal_punct_33
-	_ = v_word_count_34
-	_ = v_is_first_clause_35
-	_ = v_legacy_cap_36
-	var _f5Ret_37 F5Result[bool, RangeError]
+	_ = v_has_terminal_punct_32
+	_ = v_word_count_33
+	_ = v_is_first_clause_34
+	_ = v_legacy_cap_35
+	var _f5Ret_36 F5Result[bool, RangeError]
 	{
-		var v_max_count_38 uint64 = uint64(1000000000)
-		_ = v_max_count_38
-		var _tmp_39 bool
-		_ = _tmp_39
-		_tmp_39 = f5Cmp_14(v_word_count_34, v_max_count_38) > 0
-		if _tmp_39 {
-			var _tmp_40 RangeError
-			_ = _tmp_40
-			_tmp_40 = RangeError{Tag: "WordCountOutOfRange"}
-			_f5Ret_37 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_40}
+		var v_max_count_37 uint64 = uint64(1000000000)
+		_ = v_max_count_37
+		var _tmp_38 bool
+		_ = _tmp_38
+		_tmp_38 = (v_word_count_33 > v_max_count_37)
+		if _tmp_38 {
+			var _tmp_39 RangeError
+			_ = _tmp_39
+			_tmp_39 = RangeError{Tag: "WordCountOutOfRange"}
+			_f5Ret_36 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_39}
 		} else {
-			var _tmp_41 bool
-			_ = _tmp_41
-			_tmp_41 = f5Cmp_14(v_legacy_cap_36, v_max_count_38) > 0
-			if _tmp_41 {
-				var _tmp_42 RangeError
-				_ = _tmp_42
-				_tmp_42 = RangeError{Tag: "LegacyCapOutOfRange"}
-				_f5Ret_37 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_42}
+			var _tmp_40 bool
+			_ = _tmp_40
+			_tmp_40 = (v_legacy_cap_35 > v_max_count_37)
+			if _tmp_40 {
+				var _tmp_41 RangeError
+				_ = _tmp_41
+				_tmp_41 = RangeError{Tag: "LegacyCapOutOfRange"}
+				_f5Ret_36 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_41}
 			} else {
 				{
+					var _tmp_42 bool
+					_ = _tmp_42
 					var _tmp_43 bool
 					_ = _tmp_43
-					var _tmp_44 bool
-					_ = _tmp_44
-					if v_is_first_clause_35 {
-						_tmp_44 = f5Cmp_14(v_legacy_cap_36, uint64(0)) > 0
-					} else {
-						_tmp_44 = false
-					}
-					if _tmp_44 {
-						_tmp_43 = f5Cmp_14(v_word_count_34, v_legacy_cap_36) >= 0
+					if v_is_first_clause_34 {
+						_tmp_43 = (v_legacy_cap_35 > uint64(0))
 					} else {
 						_tmp_43 = false
 					}
-					var v_cap_reached_45 bool = _tmp_43
-					_ = v_cap_reached_45
+					if _tmp_43 {
+						_tmp_42 = (v_word_count_33 >= v_legacy_cap_35)
+					} else {
+						_tmp_42 = false
+					}
+					var v_cap_reached_44 bool = _tmp_42
+					_ = v_cap_reached_44
+					var _tmp_45 bool
+					_ = _tmp_45
 					var _tmp_46 bool
 					_ = _tmp_46
-					var _tmp_47 bool
-					_ = _tmp_47
-					_tmp_47 = f5Cmp_14(v_word_count_34, uint64(0)) > 0
-					if _tmp_47 {
-						if v_has_terminal_punct_33 {
-							_tmp_46 = true
+					_tmp_46 = (v_word_count_33 > uint64(0))
+					if _tmp_46 {
+						if v_has_terminal_punct_32 {
+							_tmp_45 = true
 						} else {
-							_tmp_46 = v_cap_reached_45
+							_tmp_45 = v_cap_reached_44
 						}
 					} else {
-						_tmp_46 = false
+						_tmp_45 = false
 					}
-					_f5Ret_37 = F5Result[bool, RangeError]{Ok: true, Val: _tmp_46}
+					_f5Ret_36 = F5Result[bool, RangeError]{Ok: true, Val: _tmp_45}
 				}
 			}
 		}
 	}
-	return _f5Ret_37
+	return _f5Ret_36
 }
 
-func CanCutLegacyClause(v_has_terminal_punct_33 bool, v_word_count_34 uint64, v_is_first_clause_35 bool, v_legacy_cap_36 uint64) F5Result[bool, RangeError] {
-	return f5Impl_can_cut_legacy_clause(0, v_has_terminal_punct_33, v_word_count_34, v_is_first_clause_35, v_legacy_cap_36)
+func CanCutLegacyClause(v_has_terminal_punct_32 bool, v_word_count_33 uint64, v_is_first_clause_34 bool, v_legacy_cap_35 uint64) F5Result[bool, RangeError] {
+	return f5Impl_can_cut_legacy_clause(0, v_has_terminal_punct_32, v_word_count_33, v_is_first_clause_34, v_legacy_cap_35)
 }
 
 // TryCanCutLegacyClause validates bounds before evaluation and converts runtime traps to error.
-func TryCanCutLegacyClause(v_has_terminal_punct_33 bool, v_word_count_34 uint64, v_is_first_clause_35 bool, v_legacy_cap_36 uint64) (ret F5Result[bool, RangeError], err error) {
+func TryCanCutLegacyClause(v_has_terminal_punct_32 bool, v_word_count_33 uint64, v_is_first_clause_34 bool, v_legacy_cap_35 uint64) (ret F5Result[bool, RangeError], err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -375,80 +368,80 @@ func TryCanCutLegacyClause(v_has_terminal_punct_33 bool, v_word_count_34 uint64,
 			panic(r)
 		}
 	}()
-	return CanCutLegacyClause(v_has_terminal_punct_33, v_word_count_34, v_is_first_clause_35, v_legacy_cap_36), nil
+	return CanCutLegacyClause(v_has_terminal_punct_32, v_word_count_33, v_is_first_clause_34, v_legacy_cap_35), nil
 }
 
-func f5Impl_can_reuse_node(f5Depth int, v_dag_enabled_48 bool, v_source_rev_unchanged_49 bool, v_parent_versions_unchanged_50 bool, v_invalidated_51 bool, v_is_nonverbal_readonly_52 bool, v_is_speakable_clause_53 bool, v_constraint_changed_54 bool) bool {
+func f5Impl_can_reuse_node(f5Depth int, v_dag_enabled_47 bool, v_source_rev_unchanged_48 bool, v_parent_versions_unchanged_49 bool, v_invalidated_50 bool, v_is_nonverbal_readonly_51 bool, v_is_speakable_clause_52 bool, v_constraint_changed_53 bool) bool {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_dag_enabled_48
-	_ = v_source_rev_unchanged_49
-	_ = v_parent_versions_unchanged_50
-	_ = v_invalidated_51
-	_ = v_is_nonverbal_readonly_52
-	_ = v_is_speakable_clause_53
-	_ = v_constraint_changed_54
-	var _f5Ret_55 bool
+	_ = v_dag_enabled_47
+	_ = v_source_rev_unchanged_48
+	_ = v_parent_versions_unchanged_49
+	_ = v_invalidated_50
+	_ = v_is_nonverbal_readonly_51
+	_ = v_is_speakable_clause_52
+	_ = v_constraint_changed_53
+	var _f5Ret_54 bool
 	{
+		var _tmp_55 bool
+		_ = _tmp_55
 		var _tmp_56 bool
 		_ = _tmp_56
 		var _tmp_57 bool
 		_ = _tmp_57
-		var _tmp_58 bool
-		_ = _tmp_58
-		if v_dag_enabled_48 {
-			_tmp_58 = v_source_rev_unchanged_49
-		} else {
-			_tmp_58 = false
-		}
-		if _tmp_58 {
-			_tmp_57 = v_parent_versions_unchanged_50
+		if v_dag_enabled_47 {
+			_tmp_57 = v_source_rev_unchanged_48
 		} else {
 			_tmp_57 = false
 		}
 		if _tmp_57 {
-			_tmp_56 = !v_invalidated_51
+			_tmp_56 = v_parent_versions_unchanged_49
 		} else {
 			_tmp_56 = false
 		}
-		var v_unchanged_59 bool = _tmp_56
-		_ = v_unchanged_59
+		if _tmp_56 {
+			_tmp_55 = !v_invalidated_50
+		} else {
+			_tmp_55 = false
+		}
+		var v_unchanged_58 bool = _tmp_55
+		_ = v_unchanged_58
+		var _tmp_59 bool
+		_ = _tmp_59
 		var _tmp_60 bool
 		_ = _tmp_60
-		var _tmp_61 bool
-		_ = _tmp_61
-		if v_unchanged_59 {
-			_tmp_61 = v_is_nonverbal_readonly_52
-		} else {
-			_tmp_61 = false
-		}
-		if _tmp_61 {
-			_tmp_60 = !v_is_speakable_clause_53
+		if v_unchanged_58 {
+			_tmp_60 = v_is_nonverbal_readonly_51
 		} else {
 			_tmp_60 = false
 		}
 		if _tmp_60 {
-			var _tmp_62 bool
-			_ = _tmp_62
-			if v_is_speakable_clause_53 {
-				_tmp_62 = v_constraint_changed_54
-			} else {
-				_tmp_62 = false
-			}
-			_f5Ret_55 = !_tmp_62
+			_tmp_59 = !v_is_speakable_clause_52
 		} else {
-			_f5Ret_55 = false
+			_tmp_59 = false
+		}
+		if _tmp_59 {
+			var _tmp_61 bool
+			_ = _tmp_61
+			if v_is_speakable_clause_52 {
+				_tmp_61 = v_constraint_changed_53
+			} else {
+				_tmp_61 = false
+			}
+			_f5Ret_54 = !_tmp_61
+		} else {
+			_f5Ret_54 = false
 		}
 	}
-	return _f5Ret_55
+	return _f5Ret_54
 }
 
-func CanReuseNode(v_dag_enabled_48 bool, v_source_rev_unchanged_49 bool, v_parent_versions_unchanged_50 bool, v_invalidated_51 bool, v_is_nonverbal_readonly_52 bool, v_is_speakable_clause_53 bool, v_constraint_changed_54 bool) bool {
-	return f5Impl_can_reuse_node(0, v_dag_enabled_48, v_source_rev_unchanged_49, v_parent_versions_unchanged_50, v_invalidated_51, v_is_nonverbal_readonly_52, v_is_speakable_clause_53, v_constraint_changed_54)
+func CanReuseNode(v_dag_enabled_47 bool, v_source_rev_unchanged_48 bool, v_parent_versions_unchanged_49 bool, v_invalidated_50 bool, v_is_nonverbal_readonly_51 bool, v_is_speakable_clause_52 bool, v_constraint_changed_53 bool) bool {
+	return f5Impl_can_reuse_node(0, v_dag_enabled_47, v_source_rev_unchanged_48, v_parent_versions_unchanged_49, v_invalidated_50, v_is_nonverbal_readonly_51, v_is_speakable_clause_52, v_constraint_changed_53)
 }
 
 // TryCanReuseNode validates bounds before evaluation and converts runtime traps to error.
-func TryCanReuseNode(v_dag_enabled_48 bool, v_source_rev_unchanged_49 bool, v_parent_versions_unchanged_50 bool, v_invalidated_51 bool, v_is_nonverbal_readonly_52 bool, v_is_speakable_clause_53 bool, v_constraint_changed_54 bool) (ret bool, err error) {
+func TryCanReuseNode(v_dag_enabled_47 bool, v_source_rev_unchanged_48 bool, v_parent_versions_unchanged_49 bool, v_invalidated_50 bool, v_is_nonverbal_readonly_51 bool, v_is_speakable_clause_52 bool, v_constraint_changed_53 bool) (ret bool, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -458,42 +451,42 @@ func TryCanReuseNode(v_dag_enabled_48 bool, v_source_rev_unchanged_49 bool, v_pa
 			panic(r)
 		}
 	}()
-	return CanReuseNode(v_dag_enabled_48, v_source_rev_unchanged_49, v_parent_versions_unchanged_50, v_invalidated_51, v_is_nonverbal_readonly_52, v_is_speakable_clause_53, v_constraint_changed_54), nil
+	return CanReuseNode(v_dag_enabled_47, v_source_rev_unchanged_48, v_parent_versions_unchanged_49, v_invalidated_50, v_is_nonverbal_readonly_51, v_is_speakable_clause_52, v_constraint_changed_53), nil
 }
 
-func f5Impl_must_regenerate_clause(f5Depth int, v_is_speakable_clause_63 bool, v_constraint_changed_64 bool, v_invalidated_65 bool, v_dag_enabled_66 bool) bool {
+func f5Impl_must_regenerate_clause(f5Depth int, v_is_speakable_clause_62 bool, v_constraint_changed_63 bool, v_invalidated_64 bool, v_dag_enabled_65 bool) bool {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_is_speakable_clause_63
-	_ = v_constraint_changed_64
-	_ = v_invalidated_65
-	_ = v_dag_enabled_66
-	var _f5Ret_67 bool
-	if v_is_speakable_clause_63 {
-		var _tmp_68 bool
-		_ = _tmp_68
-		if v_constraint_changed_64 {
-			_tmp_68 = true
+	_ = v_is_speakable_clause_62
+	_ = v_constraint_changed_63
+	_ = v_invalidated_64
+	_ = v_dag_enabled_65
+	var _f5Ret_66 bool
+	if v_is_speakable_clause_62 {
+		var _tmp_67 bool
+		_ = _tmp_67
+		if v_constraint_changed_63 {
+			_tmp_67 = true
 		} else {
-			_tmp_68 = v_invalidated_65
+			_tmp_67 = v_invalidated_64
 		}
-		if _tmp_68 {
-			_f5Ret_67 = true
+		if _tmp_67 {
+			_f5Ret_66 = true
 		} else {
-			_f5Ret_67 = !v_dag_enabled_66
+			_f5Ret_66 = !v_dag_enabled_65
 		}
 	} else {
-		_f5Ret_67 = false
+		_f5Ret_66 = false
 	}
-	return _f5Ret_67
+	return _f5Ret_66
 }
 
-func MustRegenerateClause(v_is_speakable_clause_63 bool, v_constraint_changed_64 bool, v_invalidated_65 bool, v_dag_enabled_66 bool) bool {
-	return f5Impl_must_regenerate_clause(0, v_is_speakable_clause_63, v_constraint_changed_64, v_invalidated_65, v_dag_enabled_66)
+func MustRegenerateClause(v_is_speakable_clause_62 bool, v_constraint_changed_63 bool, v_invalidated_64 bool, v_dag_enabled_65 bool) bool {
+	return f5Impl_must_regenerate_clause(0, v_is_speakable_clause_62, v_constraint_changed_63, v_invalidated_64, v_dag_enabled_65)
 }
 
 // TryMustRegenerateClause validates bounds before evaluation and converts runtime traps to error.
-func TryMustRegenerateClause(v_is_speakable_clause_63 bool, v_constraint_changed_64 bool, v_invalidated_65 bool, v_dag_enabled_66 bool) (ret bool, err error) {
+func TryMustRegenerateClause(v_is_speakable_clause_62 bool, v_constraint_changed_63 bool, v_invalidated_64 bool, v_dag_enabled_65 bool) (ret bool, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -503,5 +496,5 @@ func TryMustRegenerateClause(v_is_speakable_clause_63 bool, v_constraint_changed
 			panic(r)
 		}
 	}()
-	return MustRegenerateClause(v_is_speakable_clause_63, v_constraint_changed_64, v_invalidated_65, v_dag_enabled_66), nil
+	return MustRegenerateClause(v_is_speakable_clause_62, v_constraint_changed_63, v_invalidated_64, v_dag_enabled_65), nil
 }

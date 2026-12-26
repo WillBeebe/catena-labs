@@ -27,31 +27,22 @@ func (e F5TrapError) Error() string { return f5fmt.Sprintf("%s: %s", e.Code, e.M
 const f5MaxCallDepth = 8
 
 func f5AssertDepth(depth int) int {
-	next := depth + 1
-	if next > f5MaxCallDepth {
-		panic(F5TrapError{Code: "F5-BOUND", Message: f5fmt.Sprintf("call depth %d exceeds MaxCallDepth %d", next, f5MaxCallDepth)})
+	if depth >= f5MaxCallDepth {
+		f5TrapDepth(depth + 1)
 	}
-	return next
+	return depth + 1
 }
 
-func f5Cmp_3(a, b uint64) int {
-	if a < b {
-		return -1
-	}
-	if a > b {
-		return 1
-	}
-	return 0
+func f5TrapDepth(depth int) {
+	panic(F5TrapError{Code: "F5-BOUND", Message: f5fmt.Sprintf("call depth %d exceeds MaxCallDepth %d", depth, f5MaxCallDepth)})
 }
-
-func f5Eq_39(a, b uint64) bool { return f5Cmp_3(a, b) == 0 }
 
 func f5Impl_in_count_range(f5Depth int, v_v_1 uint64) bool {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
 	_ = v_v_1
 	var _f5Ret_2 bool
-	_f5Ret_2 = f5Cmp_3(v_v_1, uint64(1000000000)) <= 0
+	_f5Ret_2 = (v_v_1 <= uint64(1000000000))
 	return _f5Ret_2
 }
 
@@ -59,17 +50,19 @@ func fn_in_count_range(v_v_1 uint64) bool {
 	return f5Impl_in_count_range(0, v_v_1)
 }
 
-func f5Impl_admit_speculative_job(f5Depth int, v_spec_enabled_4 bool, v_final_waiting_5 bool, v_queue_depth_6 uint64, v_queue_limit_7 uint64, v_slot_uncertain_8 bool, v_reclamation_pending_9 bool, v_slot_busy_10 bool) bool {
+func f5Impl_admit_speculative_job(f5Depth int, v_spec_enabled_3 bool, v_final_waiting_4 bool, v_queue_depth_5 uint64, v_queue_limit_6 uint64, v_slot_uncertain_7 bool, v_reclamation_pending_8 bool, v_slot_busy_9 bool) bool {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_spec_enabled_4
-	_ = v_final_waiting_5
-	_ = v_queue_depth_6
-	_ = v_queue_limit_7
-	_ = v_slot_uncertain_8
-	_ = v_reclamation_pending_9
-	_ = v_slot_busy_10
-	var _f5Ret_11 bool
+	_ = v_spec_enabled_3
+	_ = v_final_waiting_4
+	_ = v_queue_depth_5
+	_ = v_queue_limit_6
+	_ = v_slot_uncertain_7
+	_ = v_reclamation_pending_8
+	_ = v_slot_busy_9
+	var _f5Ret_10 bool
+	var _tmp_11 bool
+	_ = _tmp_11
 	var _tmp_12 bool
 	_ = _tmp_12
 	var _tmp_13 bool
@@ -84,58 +77,56 @@ func f5Impl_admit_speculative_job(f5Depth int, v_spec_enabled_4 bool, v_final_wa
 	_ = _tmp_17
 	var _tmp_18 bool
 	_ = _tmp_18
-	var _tmp_19 bool
-	_ = _tmp_19
-	_tmp_19 = f5Impl_in_count_range(f5Depth, v_queue_depth_6)
-	if _tmp_19 {
-		_tmp_18 = f5Impl_in_count_range(f5Depth, v_queue_limit_7)
-	} else {
-		_tmp_18 = false
-	}
+	_tmp_18 = f5Impl_in_count_range(f5Depth, v_queue_depth_5)
 	if _tmp_18 {
-		_tmp_17 = v_spec_enabled_4
+		_tmp_17 = f5Impl_in_count_range(f5Depth, v_queue_limit_6)
 	} else {
 		_tmp_17 = false
 	}
 	if _tmp_17 {
-		_tmp_16 = !v_final_waiting_5
+		_tmp_16 = v_spec_enabled_3
 	} else {
 		_tmp_16 = false
 	}
 	if _tmp_16 {
-		_tmp_15 = f5Cmp_3(v_queue_limit_7, uint64(0)) > 0
+		_tmp_15 = !v_final_waiting_4
 	} else {
 		_tmp_15 = false
 	}
 	if _tmp_15 {
-		_tmp_14 = f5Cmp_3(v_queue_depth_6, v_queue_limit_7) < 0
+		_tmp_14 = (v_queue_limit_6 > uint64(0))
 	} else {
 		_tmp_14 = false
 	}
 	if _tmp_14 {
-		_tmp_13 = !v_slot_uncertain_8
+		_tmp_13 = (v_queue_depth_5 < v_queue_limit_6)
 	} else {
 		_tmp_13 = false
 	}
 	if _tmp_13 {
-		_tmp_12 = !v_reclamation_pending_9
+		_tmp_12 = !v_slot_uncertain_7
 	} else {
 		_tmp_12 = false
 	}
 	if _tmp_12 {
-		_f5Ret_11 = !v_slot_busy_10
+		_tmp_11 = !v_reclamation_pending_8
 	} else {
-		_f5Ret_11 = false
+		_tmp_11 = false
 	}
-	return _f5Ret_11
+	if _tmp_11 {
+		_f5Ret_10 = !v_slot_busy_9
+	} else {
+		_f5Ret_10 = false
+	}
+	return _f5Ret_10
 }
 
-func AdmitSpeculativeJob(v_spec_enabled_4 bool, v_final_waiting_5 bool, v_queue_depth_6 uint64, v_queue_limit_7 uint64, v_slot_uncertain_8 bool, v_reclamation_pending_9 bool, v_slot_busy_10 bool) bool {
-	return f5Impl_admit_speculative_job(0, v_spec_enabled_4, v_final_waiting_5, v_queue_depth_6, v_queue_limit_7, v_slot_uncertain_8, v_reclamation_pending_9, v_slot_busy_10)
+func AdmitSpeculativeJob(v_spec_enabled_3 bool, v_final_waiting_4 bool, v_queue_depth_5 uint64, v_queue_limit_6 uint64, v_slot_uncertain_7 bool, v_reclamation_pending_8 bool, v_slot_busy_9 bool) bool {
+	return f5Impl_admit_speculative_job(0, v_spec_enabled_3, v_final_waiting_4, v_queue_depth_5, v_queue_limit_6, v_slot_uncertain_7, v_reclamation_pending_8, v_slot_busy_9)
 }
 
 // TryAdmitSpeculativeJob validates bounds before evaluation and converts runtime traps to error.
-func TryAdmitSpeculativeJob(v_spec_enabled_4 bool, v_final_waiting_5 bool, v_queue_depth_6 uint64, v_queue_limit_7 uint64, v_slot_uncertain_8 bool, v_reclamation_pending_9 bool, v_slot_busy_10 bool) (ret bool, err error) {
+func TryAdmitSpeculativeJob(v_spec_enabled_3 bool, v_final_waiting_4 bool, v_queue_depth_5 uint64, v_queue_limit_6 uint64, v_slot_uncertain_7 bool, v_reclamation_pending_8 bool, v_slot_busy_9 bool) (ret bool, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -145,37 +136,37 @@ func TryAdmitSpeculativeJob(v_spec_enabled_4 bool, v_final_waiting_5 bool, v_que
 			panic(r)
 		}
 	}()
-	return AdmitSpeculativeJob(v_spec_enabled_4, v_final_waiting_5, v_queue_depth_6, v_queue_limit_7, v_slot_uncertain_8, v_reclamation_pending_9, v_slot_busy_10), nil
+	return AdmitSpeculativeJob(v_spec_enabled_3, v_final_waiting_4, v_queue_depth_5, v_queue_limit_6, v_slot_uncertain_7, v_reclamation_pending_8, v_slot_busy_9), nil
 }
 
-func f5Impl_should_skip_preview(f5Depth int, v_final_waiting_20 bool, v_capacity_uncertain_21 bool, v_reclamation_pending_22 bool) bool {
+func f5Impl_should_skip_preview(f5Depth int, v_final_waiting_19 bool, v_capacity_uncertain_20 bool, v_reclamation_pending_21 bool) bool {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_final_waiting_20
-	_ = v_capacity_uncertain_21
-	_ = v_reclamation_pending_22
-	var _f5Ret_23 bool
-	var _tmp_24 bool
-	_ = _tmp_24
-	if v_final_waiting_20 {
-		_tmp_24 = true
+	_ = v_final_waiting_19
+	_ = v_capacity_uncertain_20
+	_ = v_reclamation_pending_21
+	var _f5Ret_22 bool
+	var _tmp_23 bool
+	_ = _tmp_23
+	if v_final_waiting_19 {
+		_tmp_23 = true
 	} else {
-		_tmp_24 = v_capacity_uncertain_21
+		_tmp_23 = v_capacity_uncertain_20
 	}
-	if _tmp_24 {
-		_f5Ret_23 = true
+	if _tmp_23 {
+		_f5Ret_22 = true
 	} else {
-		_f5Ret_23 = v_reclamation_pending_22
+		_f5Ret_22 = v_reclamation_pending_21
 	}
-	return _f5Ret_23
+	return _f5Ret_22
 }
 
-func ShouldSkipPreview(v_final_waiting_20 bool, v_capacity_uncertain_21 bool, v_reclamation_pending_22 bool) bool {
-	return f5Impl_should_skip_preview(0, v_final_waiting_20, v_capacity_uncertain_21, v_reclamation_pending_22)
+func ShouldSkipPreview(v_final_waiting_19 bool, v_capacity_uncertain_20 bool, v_reclamation_pending_21 bool) bool {
+	return f5Impl_should_skip_preview(0, v_final_waiting_19, v_capacity_uncertain_20, v_reclamation_pending_21)
 }
 
 // TryShouldSkipPreview validates bounds before evaluation and converts runtime traps to error.
-func TryShouldSkipPreview(v_final_waiting_20 bool, v_capacity_uncertain_21 bool, v_reclamation_pending_22 bool) (ret bool, err error) {
+func TryShouldSkipPreview(v_final_waiting_19 bool, v_capacity_uncertain_20 bool, v_reclamation_pending_21 bool) (ret bool, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -185,19 +176,21 @@ func TryShouldSkipPreview(v_final_waiting_20 bool, v_capacity_uncertain_21 bool,
 			panic(r)
 		}
 	}()
-	return ShouldSkipPreview(v_final_waiting_20, v_capacity_uncertain_21, v_reclamation_pending_22), nil
+	return ShouldSkipPreview(v_final_waiting_19, v_capacity_uncertain_20, v_reclamation_pending_21), nil
 }
 
-func f5Impl_decide_audio_reuse(f5Depth int, v_prefix_digest_match_25 bool, v_wav_exact_match_26 bool, v_missing_chunks_27 uint64, v_truncated_chunks_28 uint64, v_resample_ctx_valid_29 bool, v_wav_valid_30 bool) bool {
+func f5Impl_decide_audio_reuse(f5Depth int, v_prefix_digest_match_24 bool, v_wav_exact_match_25 bool, v_missing_chunks_26 uint64, v_truncated_chunks_27 uint64, v_resample_ctx_valid_28 bool, v_wav_valid_29 bool) bool {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_prefix_digest_match_25
-	_ = v_wav_exact_match_26
-	_ = v_missing_chunks_27
-	_ = v_truncated_chunks_28
-	_ = v_resample_ctx_valid_29
-	_ = v_wav_valid_30
-	var _f5Ret_31 bool
+	_ = v_prefix_digest_match_24
+	_ = v_wav_exact_match_25
+	_ = v_missing_chunks_26
+	_ = v_truncated_chunks_27
+	_ = v_resample_ctx_valid_28
+	_ = v_wav_valid_29
+	var _f5Ret_30 bool
+	var _tmp_31 bool
+	_ = _tmp_31
 	var _tmp_32 bool
 	_ = _tmp_32
 	var _tmp_33 bool
@@ -210,53 +203,51 @@ func f5Impl_decide_audio_reuse(f5Depth int, v_prefix_digest_match_25 bool, v_wav
 	_ = _tmp_36
 	var _tmp_37 bool
 	_ = _tmp_37
-	var _tmp_38 bool
-	_ = _tmp_38
-	_tmp_38 = f5Impl_in_count_range(f5Depth, v_missing_chunks_27)
-	if _tmp_38 {
-		_tmp_37 = f5Impl_in_count_range(f5Depth, v_truncated_chunks_28)
-	} else {
-		_tmp_37 = false
-	}
+	_tmp_37 = f5Impl_in_count_range(f5Depth, v_missing_chunks_26)
 	if _tmp_37 {
-		_tmp_36 = v_prefix_digest_match_25
+		_tmp_36 = f5Impl_in_count_range(f5Depth, v_truncated_chunks_27)
 	} else {
 		_tmp_36 = false
 	}
 	if _tmp_36 {
-		_tmp_35 = v_wav_exact_match_26
+		_tmp_35 = v_prefix_digest_match_24
 	} else {
 		_tmp_35 = false
 	}
 	if _tmp_35 {
-		_tmp_34 = f5Eq_39(v_missing_chunks_27, uint64(0))
+		_tmp_34 = v_wav_exact_match_25
 	} else {
 		_tmp_34 = false
 	}
 	if _tmp_34 {
-		_tmp_33 = f5Eq_39(v_truncated_chunks_28, uint64(0))
+		_tmp_33 = (v_missing_chunks_26 == uint64(0))
 	} else {
 		_tmp_33 = false
 	}
 	if _tmp_33 {
-		_tmp_32 = v_resample_ctx_valid_29
+		_tmp_32 = (v_truncated_chunks_27 == uint64(0))
 	} else {
 		_tmp_32 = false
 	}
 	if _tmp_32 {
-		_f5Ret_31 = v_wav_valid_30
+		_tmp_31 = v_resample_ctx_valid_28
 	} else {
-		_f5Ret_31 = false
+		_tmp_31 = false
 	}
-	return _f5Ret_31
+	if _tmp_31 {
+		_f5Ret_30 = v_wav_valid_29
+	} else {
+		_f5Ret_30 = false
+	}
+	return _f5Ret_30
 }
 
-func DecideAudioReuse(v_prefix_digest_match_25 bool, v_wav_exact_match_26 bool, v_missing_chunks_27 uint64, v_truncated_chunks_28 uint64, v_resample_ctx_valid_29 bool, v_wav_valid_30 bool) bool {
-	return f5Impl_decide_audio_reuse(0, v_prefix_digest_match_25, v_wav_exact_match_26, v_missing_chunks_27, v_truncated_chunks_28, v_resample_ctx_valid_29, v_wav_valid_30)
+func DecideAudioReuse(v_prefix_digest_match_24 bool, v_wav_exact_match_25 bool, v_missing_chunks_26 uint64, v_truncated_chunks_27 uint64, v_resample_ctx_valid_28 bool, v_wav_valid_29 bool) bool {
+	return f5Impl_decide_audio_reuse(0, v_prefix_digest_match_24, v_wav_exact_match_25, v_missing_chunks_26, v_truncated_chunks_27, v_resample_ctx_valid_28, v_wav_valid_29)
 }
 
 // TryDecideAudioReuse validates bounds before evaluation and converts runtime traps to error.
-func TryDecideAudioReuse(v_prefix_digest_match_25 bool, v_wav_exact_match_26 bool, v_missing_chunks_27 uint64, v_truncated_chunks_28 uint64, v_resample_ctx_valid_29 bool, v_wav_valid_30 bool) (ret bool, err error) {
+func TryDecideAudioReuse(v_prefix_digest_match_24 bool, v_wav_exact_match_25 bool, v_missing_chunks_26 uint64, v_truncated_chunks_27 uint64, v_resample_ctx_valid_28 bool, v_wav_valid_29 bool) (ret bool, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -266,32 +257,32 @@ func TryDecideAudioReuse(v_prefix_digest_match_25 bool, v_wav_exact_match_26 boo
 			panic(r)
 		}
 	}()
-	return DecideAudioReuse(v_prefix_digest_match_25, v_wav_exact_match_26, v_missing_chunks_27, v_truncated_chunks_28, v_resample_ctx_valid_29, v_wav_valid_30), nil
+	return DecideAudioReuse(v_prefix_digest_match_24, v_wav_exact_match_25, v_missing_chunks_26, v_truncated_chunks_27, v_resample_ctx_valid_28, v_wav_valid_29), nil
 }
 
-func f5Impl_should_request_full_wav_once(f5Depth int, v_reuse_approved_40 bool, v_full_wav_already_requested_41 bool) bool {
+func f5Impl_should_request_full_wav_once(f5Depth int, v_reuse_approved_38 bool, v_full_wav_already_requested_39 bool) bool {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_reuse_approved_40
-	_ = v_full_wav_already_requested_41
-	var _f5Ret_42 bool
-	var _tmp_43 bool
-	_ = _tmp_43
-	_tmp_43 = !v_reuse_approved_40
-	if _tmp_43 {
-		_f5Ret_42 = !v_full_wav_already_requested_41
+	_ = v_reuse_approved_38
+	_ = v_full_wav_already_requested_39
+	var _f5Ret_40 bool
+	var _tmp_41 bool
+	_ = _tmp_41
+	_tmp_41 = !v_reuse_approved_38
+	if _tmp_41 {
+		_f5Ret_40 = !v_full_wav_already_requested_39
 	} else {
-		_f5Ret_42 = false
+		_f5Ret_40 = false
 	}
-	return _f5Ret_42
+	return _f5Ret_40
 }
 
-func ShouldRequestFullWavOnce(v_reuse_approved_40 bool, v_full_wav_already_requested_41 bool) bool {
-	return f5Impl_should_request_full_wav_once(0, v_reuse_approved_40, v_full_wav_already_requested_41)
+func ShouldRequestFullWavOnce(v_reuse_approved_38 bool, v_full_wav_already_requested_39 bool) bool {
+	return f5Impl_should_request_full_wav_once(0, v_reuse_approved_38, v_full_wav_already_requested_39)
 }
 
 // TryShouldRequestFullWavOnce validates bounds before evaluation and converts runtime traps to error.
-func TryShouldRequestFullWavOnce(v_reuse_approved_40 bool, v_full_wav_already_requested_41 bool) (ret bool, err error) {
+func TryShouldRequestFullWavOnce(v_reuse_approved_38 bool, v_full_wav_already_requested_39 bool) (ret bool, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -301,5 +292,5 @@ func TryShouldRequestFullWavOnce(v_reuse_approved_40 bool, v_full_wav_already_re
 			panic(r)
 		}
 	}()
-	return ShouldRequestFullWavOnce(v_reuse_approved_40, v_full_wav_already_requested_41), nil
+	return ShouldRequestFullWavOnce(v_reuse_approved_38, v_full_wav_already_requested_39), nil
 }

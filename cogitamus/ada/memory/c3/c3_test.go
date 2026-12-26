@@ -22,12 +22,12 @@ import (
 
 func TestFariPolicySHA256Pin(t *testing.T) {
 	const (
-		wantCompilerDep     = "github.com/WillBeebe/fari/wire v0.0.0-20261224061007-f0b860dd2fc2"
-		wantCompilerSum     = "github.com/WillBeebe/fari/wire v0.0.0-20261224061007-f0b860dd2fc2 h1:dfYgK0lcXCWEE1xFDVTBuEnBFgxPxYurCzHPJ7iAv84="
+		wantCompilerDep     = "github.com/WillBeebe/fari/wire v0.2.0"
+		wantCompilerSum     = "github.com/WillBeebe/fari/wire v0.2.0 h1:E8qOHRuVkY+F+fZPkH+0kAc7BA2HuiBEmfrL2j4gjP8="
 		wantSourceDigest    = "b25c9f6dff99beaab6353512dac42ade2942cb6ebe8e767f97d5f15d5f151202"
 		wantInterfaceDigest = "f9cf5f60e976e61b8f628705ac6a87e1d6a95ca75f18c1bf05b31547e730f3d9"
 		wantPlanDigest      = "2d34c666b97e8185b311d3ee02a9232ae43d35eb49e4fa26272ed1207eaecd07"
-		wantGeneratedSHA256 = "762661ee1f112ed15870c1d8317924eda26bce70c34297e184a551ef8deb17ec"
+		wantGeneratedSHA256 = "4956bf5a6ac89d19366f412c230ad0328655f8bf81658bffea89d199af2d4142"
 	)
 
 	// 1. Pin compiler identity (go.mod version + go.sum hash) without PATH dependency.

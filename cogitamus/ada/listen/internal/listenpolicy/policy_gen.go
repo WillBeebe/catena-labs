@@ -28,11 +28,14 @@ func (e F5TrapError) Error() string { return f5fmt.Sprintf("%s: %s", e.Code, e.M
 const f5MaxCallDepth = 8
 
 func f5AssertDepth(depth int) int {
-	next := depth + 1
-	if next > f5MaxCallDepth {
-		panic(F5TrapError{Code: "F5-BOUND", Message: f5fmt.Sprintf("call depth %d exceeds MaxCallDepth %d", next, f5MaxCallDepth)})
+	if depth >= f5MaxCallDepth {
+		f5TrapDepth(depth + 1)
 	}
-	return next
+	return depth + 1
+}
+
+func f5TrapDepth(depth int) {
+	panic(F5TrapError{Code: "F5-BOUND", Message: f5fmt.Sprintf("call depth %d exceeds MaxCallDepth %d", depth, f5MaxCallDepth)})
 }
 
 type VoiceState struct {
@@ -157,17 +160,7 @@ func PauseAction_Abstain() PauseAction {
 	return PauseAction{Tag: "Abstain"}
 }
 
-func f5Cmp_3(a, b uint64) int {
-	if a < b {
-		return -1
-	}
-	if a > b {
-		return 1
-	}
-	return 0
-}
-
-func f5Valid_10(v VoiceState) error {
+func f5Valid_9(v VoiceState) error {
 	switch v.Tag {
 	case "Silence":
 	case "Onset":
@@ -185,7 +178,7 @@ func f5Impl_in_million_range(f5Depth int, v_v_1 uint64) bool {
 	_ = f5Depth
 	_ = v_v_1
 	var _f5Ret_2 bool
-	_f5Ret_2 = f5Cmp_3(v_v_1, uint64(1000000)) <= 0
+	_f5Ret_2 = (v_v_1 <= uint64(1000000))
 	return _f5Ret_2
 }
 
@@ -193,20 +186,22 @@ func fn_in_million_range(v_v_1 uint64) bool {
 	return f5Impl_in_million_range(0, v_v_1)
 }
 
-func f5Impl_frame_state(f5Depth int, v_prev_state_4 VoiceState, v_snr_milli_5 uint64, v_high_thresh_milli_6 uint64, v_low_thresh_milli_7 uint64, v_hang_frames_8 uint64, v_max_hang_frames_9 uint64) VoiceState {
+func f5Impl_frame_state(f5Depth int, v_prev_state_3 VoiceState, v_snr_milli_4 uint64, v_high_thresh_milli_5 uint64, v_low_thresh_milli_6 uint64, v_hang_frames_7 uint64, v_max_hang_frames_8 uint64) VoiceState {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_prev_state_4
-	if err := f5Valid_10(v_prev_state_4); err != nil {
+	_ = v_prev_state_3
+	if err := f5Valid_9(v_prev_state_3); err != nil {
 		panic(F5TrapError{Code: "F5-BOUND", Message: err.Error()})
 	}
-	_ = v_snr_milli_5
-	_ = v_high_thresh_milli_6
-	_ = v_low_thresh_milli_7
-	_ = v_hang_frames_8
-	_ = v_max_hang_frames_9
-	var _f5Ret_11 VoiceState
+	_ = v_snr_milli_4
+	_ = v_high_thresh_milli_5
+	_ = v_low_thresh_milli_6
+	_ = v_hang_frames_7
+	_ = v_max_hang_frames_8
+	var _f5Ret_10 VoiceState
 	{
+		var _tmp_11 bool
+		_ = _tmp_11
 		var _tmp_12 bool
 		_ = _tmp_12
 		var _tmp_13 bool
@@ -217,110 +212,108 @@ func f5Impl_frame_state(f5Depth int, v_prev_state_4 VoiceState, v_snr_milli_5 ui
 		_ = _tmp_15
 		var _tmp_16 bool
 		_ = _tmp_16
-		var _tmp_17 bool
-		_ = _tmp_17
-		_tmp_17 = f5Impl_in_million_range(f5Depth, v_snr_milli_5)
-		_tmp_16 = !_tmp_17
-		if _tmp_16 {
-			_tmp_15 = true
-		} else {
-			var _tmp_18 bool
-			_ = _tmp_18
-			_tmp_18 = f5Impl_in_million_range(f5Depth, v_high_thresh_milli_6)
-			_tmp_15 = !_tmp_18
-		}
+		_tmp_16 = f5Impl_in_million_range(f5Depth, v_snr_milli_4)
+		_tmp_15 = !_tmp_16
 		if _tmp_15 {
 			_tmp_14 = true
 		} else {
-			var _tmp_19 bool
-			_ = _tmp_19
-			_tmp_19 = f5Impl_in_million_range(f5Depth, v_low_thresh_milli_7)
-			_tmp_14 = !_tmp_19
+			var _tmp_17 bool
+			_ = _tmp_17
+			_tmp_17 = f5Impl_in_million_range(f5Depth, v_high_thresh_milli_5)
+			_tmp_14 = !_tmp_17
 		}
 		if _tmp_14 {
 			_tmp_13 = true
 		} else {
-			var _tmp_20 bool
-			_ = _tmp_20
-			_tmp_20 = f5Impl_in_million_range(f5Depth, v_hang_frames_8)
-			_tmp_13 = !_tmp_20
+			var _tmp_18 bool
+			_ = _tmp_18
+			_tmp_18 = f5Impl_in_million_range(f5Depth, v_low_thresh_milli_6)
+			_tmp_13 = !_tmp_18
 		}
 		if _tmp_13 {
 			_tmp_12 = true
 		} else {
-			var _tmp_21 bool
-			_ = _tmp_21
-			_tmp_21 = f5Impl_in_million_range(f5Depth, v_max_hang_frames_9)
-			_tmp_12 = !_tmp_21
+			var _tmp_19 bool
+			_ = _tmp_19
+			_tmp_19 = f5Impl_in_million_range(f5Depth, v_hang_frames_7)
+			_tmp_12 = !_tmp_19
 		}
 		if _tmp_12 {
-			var _tmp_22 VoiceState
-			_ = _tmp_22
-			_tmp_22 = VoiceState{Tag: "Silence"}
-			var _retV_23 VoiceState = _tmp_22
-			return _retV_23
+			_tmp_11 = true
+		} else {
+			var _tmp_20 bool
+			_ = _tmp_20
+			_tmp_20 = f5Impl_in_million_range(f5Depth, v_max_hang_frames_8)
+			_tmp_11 = !_tmp_20
 		}
-		var _tmp_24 bool
-		_ = _tmp_24
-		_scrut_25 := v_prev_state_4
-		_ = _scrut_25
-		_matched_26 := false
-		if !_matched_26 {
-			if _scrut_25.Tag == "Silence" {
-				_matched_26 = true
-				_tmp_24 = true
+		if _tmp_11 {
+			var _tmp_21 VoiceState
+			_ = _tmp_21
+			_tmp_21 = VoiceState{Tag: "Silence"}
+			var _retV_22 VoiceState = _tmp_21
+			return _retV_22
+		}
+		var _tmp_23 bool
+		_ = _tmp_23
+		_scrut_24 := v_prev_state_3
+		_ = _scrut_24
+		_matched_25 := false
+		if !_matched_25 {
+			if _scrut_24.Tag == "Silence" {
+				_matched_25 = true
+				_tmp_23 = true
 			}
 		}
-		if !_matched_26 {
-			_matched_26 = true
-			_tmp_24 = false
+		if !_matched_25 {
+			_matched_25 = true
+			_tmp_23 = false
 		}
-		var v_is_silence_27 bool = _tmp_24
-		_ = v_is_silence_27
-		var _tmp_28 bool
-		_ = _tmp_28
-		_tmp_28 = f5Cmp_3(v_snr_milli_5, v_high_thresh_milli_6) >= 0
-		if _tmp_28 {
-			if v_is_silence_27 {
-				_f5Ret_11 = VoiceState{Tag: "Onset"}
+		var v_is_silence_26 bool = _tmp_23
+		_ = v_is_silence_26
+		var _tmp_27 bool
+		_ = _tmp_27
+		_tmp_27 = (v_snr_milli_4 >= v_high_thresh_milli_5)
+		if _tmp_27 {
+			if v_is_silence_26 {
+				_f5Ret_10 = VoiceState{Tag: "Onset"}
 			} else {
-				_f5Ret_11 = VoiceState{Tag: "Active"}
+				_f5Ret_10 = VoiceState{Tag: "Active"}
 			}
 		} else {
-			var _tmp_29 bool
-			_ = _tmp_29
-			_tmp_29 = f5Cmp_3(v_snr_milli_5, v_low_thresh_milli_7) >= 0
-			if _tmp_29 {
-				if v_is_silence_27 {
-					_f5Ret_11 = VoiceState{Tag: "Silence"}
+			var _tmp_28 bool
+			_ = _tmp_28
+			_tmp_28 = (v_snr_milli_4 >= v_low_thresh_milli_6)
+			if _tmp_28 {
+				if v_is_silence_26 {
+					_f5Ret_10 = VoiceState{Tag: "Silence"}
 				} else {
-					_f5Ret_11 = VoiceState{Tag: "Active"}
+					_f5Ret_10 = VoiceState{Tag: "Active"}
 				}
 			} else {
-				if v_is_silence_27 {
-					_f5Ret_11 = VoiceState{Tag: "Silence"}
+				if v_is_silence_26 {
+					_f5Ret_10 = VoiceState{Tag: "Silence"}
 				} else {
-					var _tmp_30 bool
-					_ = _tmp_30
-					_tmp_30 = f5Cmp_3(v_hang_frames_8, v_max_hang_frames_9) < 0
-					if _tmp_30 {
-						_f5Ret_11 = VoiceState{Tag: "Hold"}
+					var _tmp_29 bool
+					_ = _tmp_29
+					_tmp_29 = (v_hang_frames_7 < v_max_hang_frames_8)
+					if _tmp_29 {
+						_f5Ret_10 = VoiceState{Tag: "Hold"}
 					} else {
-						_f5Ret_11 = VoiceState{Tag: "Silence"}
+						_f5Ret_10 = VoiceState{Tag: "Silence"}
 					}
 				}
 			}
 		}
 	}
-	return _f5Ret_11
+	return _f5Ret_10
 }
 
-func FrameState(v_prev_state_4 VoiceState, v_snr_milli_5 uint64, v_high_thresh_milli_6 uint64, v_low_thresh_milli_7 uint64, v_hang_frames_8 uint64, v_max_hang_frames_9 uint64) VoiceState {
-	return f5Impl_frame_state(0, v_prev_state_4, v_snr_milli_5, v_high_thresh_milli_6, v_low_thresh_milli_7, v_hang_frames_8, v_max_hang_frames_9)
+func FrameState(v_prev_state_3 VoiceState, v_snr_milli_4 uint64, v_high_thresh_milli_5 uint64, v_low_thresh_milli_6 uint64, v_hang_frames_7 uint64, v_max_hang_frames_8 uint64) VoiceState {
+	return f5Impl_frame_state(0, v_prev_state_3, v_snr_milli_4, v_high_thresh_milli_5, v_low_thresh_milli_6, v_hang_frames_7, v_max_hang_frames_8)
 }
 
 // TryFrameState validates bounds before evaluation and converts runtime traps to error.
-func TryFrameState(v_prev_state_4 VoiceState, v_snr_milli_5 uint64, v_high_thresh_milli_6 uint64, v_low_thresh_milli_7 uint64, v_hang_frames_8 uint64, v_max_hang_frames_9 uint64) (ret VoiceState, err error) {
+func TryFrameState(v_prev_state_3 VoiceState, v_snr_milli_4 uint64, v_high_thresh_milli_5 uint64, v_low_thresh_milli_6 uint64, v_hang_frames_7 uint64, v_max_hang_frames_8 uint64) (ret VoiceState, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -330,22 +323,24 @@ func TryFrameState(v_prev_state_4 VoiceState, v_snr_milli_5 uint64, v_high_thres
 			panic(r)
 		}
 	}()
-	return FrameState(v_prev_state_4, v_snr_milli_5, v_high_thresh_milli_6, v_low_thresh_milli_7, v_hang_frames_8, v_max_hang_frames_9), nil
+	return FrameState(v_prev_state_3, v_snr_milli_4, v_high_thresh_milli_5, v_low_thresh_milli_6, v_hang_frames_7, v_max_hang_frames_8), nil
 }
 
-func f5Impl_decide_pause_action(f5Depth int, v_enabled_31 bool, v_prob_continue_ppm_32 uint64, v_wait_thresh_ppm_33 uint64, v_speculate_thresh_ppm_34 uint64, v_confidence_ppm_35 uint64, v_min_confidence_ppm_36 uint64, v_elapsed_ms_37 uint64, v_min_elapsed_ms_38 uint64) PauseAction {
+func f5Impl_decide_pause_action(f5Depth int, v_enabled_30 bool, v_prob_continue_ppm_31 uint64, v_wait_thresh_ppm_32 uint64, v_speculate_thresh_ppm_33 uint64, v_confidence_ppm_34 uint64, v_min_confidence_ppm_35 uint64, v_elapsed_ms_36 uint64, v_min_elapsed_ms_37 uint64) PauseAction {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_enabled_31
-	_ = v_prob_continue_ppm_32
-	_ = v_wait_thresh_ppm_33
-	_ = v_speculate_thresh_ppm_34
-	_ = v_confidence_ppm_35
-	_ = v_min_confidence_ppm_36
-	_ = v_elapsed_ms_37
-	_ = v_min_elapsed_ms_38
-	var _f5Ret_39 PauseAction
+	_ = v_enabled_30
+	_ = v_prob_continue_ppm_31
+	_ = v_wait_thresh_ppm_32
+	_ = v_speculate_thresh_ppm_33
+	_ = v_confidence_ppm_34
+	_ = v_min_confidence_ppm_35
+	_ = v_elapsed_ms_36
+	_ = v_min_elapsed_ms_37
+	var _f5Ret_38 PauseAction
 	{
+		var _tmp_39 bool
+		_ = _tmp_39
 		var _tmp_40 bool
 		_ = _tmp_40
 		var _tmp_41 bool
@@ -360,126 +355,124 @@ func f5Impl_decide_pause_action(f5Depth int, v_enabled_31 bool, v_prob_continue_
 		_ = _tmp_45
 		var _tmp_46 bool
 		_ = _tmp_46
-		var _tmp_47 bool
-		_ = _tmp_47
-		_tmp_47 = f5Impl_in_million_range(f5Depth, v_prob_continue_ppm_32)
-		_tmp_46 = !_tmp_47
-		if _tmp_46 {
-			_tmp_45 = true
-		} else {
-			var _tmp_48 bool
-			_ = _tmp_48
-			_tmp_48 = f5Impl_in_million_range(f5Depth, v_wait_thresh_ppm_33)
-			_tmp_45 = !_tmp_48
-		}
+		_tmp_46 = f5Impl_in_million_range(f5Depth, v_prob_continue_ppm_31)
+		_tmp_45 = !_tmp_46
 		if _tmp_45 {
 			_tmp_44 = true
 		} else {
-			var _tmp_49 bool
-			_ = _tmp_49
-			_tmp_49 = f5Impl_in_million_range(f5Depth, v_speculate_thresh_ppm_34)
-			_tmp_44 = !_tmp_49
+			var _tmp_47 bool
+			_ = _tmp_47
+			_tmp_47 = f5Impl_in_million_range(f5Depth, v_wait_thresh_ppm_32)
+			_tmp_44 = !_tmp_47
 		}
 		if _tmp_44 {
 			_tmp_43 = true
 		} else {
-			var _tmp_50 bool
-			_ = _tmp_50
-			_tmp_50 = f5Impl_in_million_range(f5Depth, v_confidence_ppm_35)
-			_tmp_43 = !_tmp_50
+			var _tmp_48 bool
+			_ = _tmp_48
+			_tmp_48 = f5Impl_in_million_range(f5Depth, v_speculate_thresh_ppm_33)
+			_tmp_43 = !_tmp_48
 		}
 		if _tmp_43 {
 			_tmp_42 = true
 		} else {
-			var _tmp_51 bool
-			_ = _tmp_51
-			_tmp_51 = f5Impl_in_million_range(f5Depth, v_min_confidence_ppm_36)
-			_tmp_42 = !_tmp_51
+			var _tmp_49 bool
+			_ = _tmp_49
+			_tmp_49 = f5Impl_in_million_range(f5Depth, v_confidence_ppm_34)
+			_tmp_42 = !_tmp_49
 		}
 		if _tmp_42 {
 			_tmp_41 = true
 		} else {
-			var _tmp_52 bool
-			_ = _tmp_52
-			_tmp_52 = f5Impl_in_million_range(f5Depth, v_elapsed_ms_37)
-			_tmp_41 = !_tmp_52
+			var _tmp_50 bool
+			_ = _tmp_50
+			_tmp_50 = f5Impl_in_million_range(f5Depth, v_min_confidence_ppm_35)
+			_tmp_41 = !_tmp_50
 		}
 		if _tmp_41 {
 			_tmp_40 = true
 		} else {
-			var _tmp_53 bool
-			_ = _tmp_53
-			_tmp_53 = f5Impl_in_million_range(f5Depth, v_min_elapsed_ms_38)
-			_tmp_40 = !_tmp_53
+			var _tmp_51 bool
+			_ = _tmp_51
+			_tmp_51 = f5Impl_in_million_range(f5Depth, v_elapsed_ms_36)
+			_tmp_40 = !_tmp_51
 		}
 		if _tmp_40 {
-			var _tmp_54 PauseAction
-			_ = _tmp_54
-			_tmp_54 = PauseAction{Tag: "Abstain"}
-			var _retV_55 PauseAction = _tmp_54
-			return _retV_55
+			_tmp_39 = true
+		} else {
+			var _tmp_52 bool
+			_ = _tmp_52
+			_tmp_52 = f5Impl_in_million_range(f5Depth, v_min_elapsed_ms_37)
+			_tmp_39 = !_tmp_52
 		}
-		var _tmp_56 bool
-		_ = _tmp_56
-		_tmp_56 = !v_enabled_31
-		if _tmp_56 {
-			var _tmp_57 PauseAction
-			_ = _tmp_57
-			_tmp_57 = PauseAction{Tag: "Abstain"}
-			var _retV_58 PauseAction = _tmp_57
-			return _retV_58
+		if _tmp_39 {
+			var _tmp_53 PauseAction
+			_ = _tmp_53
+			_tmp_53 = PauseAction{Tag: "Abstain"}
+			var _retV_54 PauseAction = _tmp_53
+			return _retV_54
 		}
-		var _tmp_59 bool
-		_ = _tmp_59
-		_tmp_59 = f5Cmp_3(v_elapsed_ms_37, v_min_elapsed_ms_38) < 0
-		if _tmp_59 {
-			var _tmp_60 PauseAction
-			_ = _tmp_60
-			_tmp_60 = PauseAction{Tag: "ContinueWait"}
-			var _retV_61 PauseAction = _tmp_60
-			return _retV_61
+		var _tmp_55 bool
+		_ = _tmp_55
+		_tmp_55 = !v_enabled_30
+		if _tmp_55 {
+			var _tmp_56 PauseAction
+			_ = _tmp_56
+			_tmp_56 = PauseAction{Tag: "Abstain"}
+			var _retV_57 PauseAction = _tmp_56
+			return _retV_57
 		}
-		var _tmp_62 bool
-		_ = _tmp_62
-		_tmp_62 = f5Cmp_3(v_confidence_ppm_35, v_min_confidence_ppm_36) < 0
-		if _tmp_62 {
-			var _tmp_63 PauseAction
-			_ = _tmp_63
-			_tmp_63 = PauseAction{Tag: "Abstain"}
-			var _retV_64 PauseAction = _tmp_63
-			return _retV_64
+		var _tmp_58 bool
+		_ = _tmp_58
+		_tmp_58 = (v_elapsed_ms_36 < v_min_elapsed_ms_37)
+		if _tmp_58 {
+			var _tmp_59 PauseAction
+			_ = _tmp_59
+			_tmp_59 = PauseAction{Tag: "ContinueWait"}
+			var _retV_60 PauseAction = _tmp_59
+			return _retV_60
 		}
-		var _tmp_65 bool
-		_ = _tmp_65
-		_tmp_65 = f5Cmp_3(v_prob_continue_ppm_32, v_wait_thresh_ppm_33) >= 0
-		if _tmp_65 {
-			var _tmp_66 PauseAction
-			_ = _tmp_66
-			_tmp_66 = PauseAction{Tag: "ContinueWait"}
-			var _retV_67 PauseAction = _tmp_66
-			return _retV_67
+		var _tmp_61 bool
+		_ = _tmp_61
+		_tmp_61 = (v_confidence_ppm_34 < v_min_confidence_ppm_35)
+		if _tmp_61 {
+			var _tmp_62 PauseAction
+			_ = _tmp_62
+			_tmp_62 = PauseAction{Tag: "Abstain"}
+			var _retV_63 PauseAction = _tmp_62
+			return _retV_63
 		}
-		var _tmp_68 bool
-		_ = _tmp_68
-		_tmp_68 = f5Cmp_3(v_prob_continue_ppm_32, v_speculate_thresh_ppm_34) <= 0
-		if _tmp_68 {
-			var _tmp_69 PauseAction
-			_ = _tmp_69
-			_tmp_69 = PauseAction{Tag: "Speculate"}
-			var _retV_70 PauseAction = _tmp_69
-			return _retV_70
+		var _tmp_64 bool
+		_ = _tmp_64
+		_tmp_64 = (v_prob_continue_ppm_31 >= v_wait_thresh_ppm_32)
+		if _tmp_64 {
+			var _tmp_65 PauseAction
+			_ = _tmp_65
+			_tmp_65 = PauseAction{Tag: "ContinueWait"}
+			var _retV_66 PauseAction = _tmp_65
+			return _retV_66
 		}
-		_f5Ret_39 = PauseAction{Tag: "Abstain"}
+		var _tmp_67 bool
+		_ = _tmp_67
+		_tmp_67 = (v_prob_continue_ppm_31 <= v_speculate_thresh_ppm_33)
+		if _tmp_67 {
+			var _tmp_68 PauseAction
+			_ = _tmp_68
+			_tmp_68 = PauseAction{Tag: "Speculate"}
+			var _retV_69 PauseAction = _tmp_68
+			return _retV_69
+		}
+		_f5Ret_38 = PauseAction{Tag: "Abstain"}
 	}
-	return _f5Ret_39
+	return _f5Ret_38
 }
 
-func DecidePauseAction(v_enabled_31 bool, v_prob_continue_ppm_32 uint64, v_wait_thresh_ppm_33 uint64, v_speculate_thresh_ppm_34 uint64, v_confidence_ppm_35 uint64, v_min_confidence_ppm_36 uint64, v_elapsed_ms_37 uint64, v_min_elapsed_ms_38 uint64) PauseAction {
-	return f5Impl_decide_pause_action(0, v_enabled_31, v_prob_continue_ppm_32, v_wait_thresh_ppm_33, v_speculate_thresh_ppm_34, v_confidence_ppm_35, v_min_confidence_ppm_36, v_elapsed_ms_37, v_min_elapsed_ms_38)
+func DecidePauseAction(v_enabled_30 bool, v_prob_continue_ppm_31 uint64, v_wait_thresh_ppm_32 uint64, v_speculate_thresh_ppm_33 uint64, v_confidence_ppm_34 uint64, v_min_confidence_ppm_35 uint64, v_elapsed_ms_36 uint64, v_min_elapsed_ms_37 uint64) PauseAction {
+	return f5Impl_decide_pause_action(0, v_enabled_30, v_prob_continue_ppm_31, v_wait_thresh_ppm_32, v_speculate_thresh_ppm_33, v_confidence_ppm_34, v_min_confidence_ppm_35, v_elapsed_ms_36, v_min_elapsed_ms_37)
 }
 
 // TryDecidePauseAction validates bounds before evaluation and converts runtime traps to error.
-func TryDecidePauseAction(v_enabled_31 bool, v_prob_continue_ppm_32 uint64, v_wait_thresh_ppm_33 uint64, v_speculate_thresh_ppm_34 uint64, v_confidence_ppm_35 uint64, v_min_confidence_ppm_36 uint64, v_elapsed_ms_37 uint64, v_min_elapsed_ms_38 uint64) (ret PauseAction, err error) {
+func TryDecidePauseAction(v_enabled_30 bool, v_prob_continue_ppm_31 uint64, v_wait_thresh_ppm_32 uint64, v_speculate_thresh_ppm_33 uint64, v_confidence_ppm_34 uint64, v_min_confidence_ppm_35 uint64, v_elapsed_ms_36 uint64, v_min_elapsed_ms_37 uint64) (ret PauseAction, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -489,5 +482,5 @@ func TryDecidePauseAction(v_enabled_31 bool, v_prob_continue_ppm_32 uint64, v_wa
 			panic(r)
 		}
 	}()
-	return DecidePauseAction(v_enabled_31, v_prob_continue_ppm_32, v_wait_thresh_ppm_33, v_speculate_thresh_ppm_34, v_confidence_ppm_35, v_min_confidence_ppm_36, v_elapsed_ms_37, v_min_elapsed_ms_38), nil
+	return DecidePauseAction(v_enabled_30, v_prob_continue_ppm_31, v_wait_thresh_ppm_32, v_speculate_thresh_ppm_33, v_confidence_ppm_34, v_min_confidence_ppm_35, v_elapsed_ms_36, v_min_elapsed_ms_37), nil
 }

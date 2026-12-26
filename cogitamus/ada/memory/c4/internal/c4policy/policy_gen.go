@@ -28,11 +28,14 @@ func (e F5TrapError) Error() string { return f5fmt.Sprintf("%s: %s", e.Code, e.M
 const f5MaxCallDepth = 8
 
 func f5AssertDepth(depth int) int {
-	next := depth + 1
-	if next > f5MaxCallDepth {
-		panic(F5TrapError{Code: "F5-BOUND", Message: f5fmt.Sprintf("call depth %d exceeds MaxCallDepth %d", next, f5MaxCallDepth)})
+	if depth >= f5MaxCallDepth {
+		f5TrapDepth(depth + 1)
 	}
-	return next
+	return depth + 1
+}
+
+func f5TrapDepth(depth int) {
+	panic(F5TrapError{Code: "F5-BOUND", Message: f5fmt.Sprintf("call depth %d exceeds MaxCallDepth %d", depth, f5MaxCallDepth)})
 }
 
 type F5Result[T any, E any] struct {
@@ -213,18 +216,6 @@ func RangeError_NovelExpansionBPSOutOfRange() RangeError {
 	return RangeError{Tag: "NovelExpansionBPSOutOfRange"}
 }
 
-func f5Cmp_12(a, b uint64) int {
-	if a < b {
-		return -1
-	}
-	if a > b {
-		return 1
-	}
-	return 0
-}
-
-func f5Eq_89(a, b uint64) bool { return f5Cmp_12(a, b) == 0 }
-
 func f5Impl_can_admit_glyph(f5Depth int, v_enabled_1 bool, v_repeat_count_2 uint64, v_min_repeats_3 uint64, v_entries_4 uint64, v_cap_5 uint64, v_approved_category_6 bool, v_is_qwen_prompt_7 bool) F5Result[bool, RangeError] {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
@@ -243,40 +234,42 @@ func f5Impl_can_admit_glyph(f5Depth int, v_enabled_1 bool, v_repeat_count_2 uint
 		_ = v_max_entry_count_10
 		var _tmp_11 bool
 		_ = _tmp_11
-		_tmp_11 = f5Cmp_12(v_repeat_count_2, v_max_repeat_count_9) > 0
+		_tmp_11 = (v_repeat_count_2 > v_max_repeat_count_9)
 		if _tmp_11 {
-			var _tmp_13 RangeError
-			_ = _tmp_13
-			_tmp_13 = RangeError{Tag: "RepeatCountOutOfRange"}
-			_f5Ret_8 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_13}
+			var _tmp_12 RangeError
+			_ = _tmp_12
+			_tmp_12 = RangeError{Tag: "RepeatCountOutOfRange"}
+			_f5Ret_8 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_12}
 		} else {
-			var _tmp_14 bool
-			_ = _tmp_14
-			_tmp_14 = f5Cmp_12(v_min_repeats_3, v_max_repeat_count_9) > 0
-			if _tmp_14 {
-				var _tmp_15 RangeError
-				_ = _tmp_15
-				_tmp_15 = RangeError{Tag: "MinRepeatsOutOfRange"}
-				_f5Ret_8 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_15}
+			var _tmp_13 bool
+			_ = _tmp_13
+			_tmp_13 = (v_min_repeats_3 > v_max_repeat_count_9)
+			if _tmp_13 {
+				var _tmp_14 RangeError
+				_ = _tmp_14
+				_tmp_14 = RangeError{Tag: "MinRepeatsOutOfRange"}
+				_f5Ret_8 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_14}
 			} else {
-				var _tmp_16 bool
-				_ = _tmp_16
-				_tmp_16 = f5Cmp_12(v_entries_4, v_max_entry_count_10) > 0
-				if _tmp_16 {
-					var _tmp_17 RangeError
-					_ = _tmp_17
-					_tmp_17 = RangeError{Tag: "EntriesOutOfRange"}
-					_f5Ret_8 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_17}
+				var _tmp_15 bool
+				_ = _tmp_15
+				_tmp_15 = (v_entries_4 > v_max_entry_count_10)
+				if _tmp_15 {
+					var _tmp_16 RangeError
+					_ = _tmp_16
+					_tmp_16 = RangeError{Tag: "EntriesOutOfRange"}
+					_f5Ret_8 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_16}
 				} else {
-					var _tmp_18 bool
-					_ = _tmp_18
-					_tmp_18 = f5Cmp_12(v_cap_5, v_max_entry_count_10) > 0
-					if _tmp_18 {
-						var _tmp_19 RangeError
-						_ = _tmp_19
-						_tmp_19 = RangeError{Tag: "CapOutOfRange"}
-						_f5Ret_8 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_19}
+					var _tmp_17 bool
+					_ = _tmp_17
+					_tmp_17 = (v_cap_5 > v_max_entry_count_10)
+					if _tmp_17 {
+						var _tmp_18 RangeError
+						_ = _tmp_18
+						_tmp_18 = RangeError{Tag: "CapOutOfRange"}
+						_f5Ret_8 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_18}
 					} else {
+						var _tmp_19 bool
+						_ = _tmp_19
 						var _tmp_20 bool
 						_ = _tmp_20
 						var _tmp_21 bool
@@ -287,39 +280,37 @@ func f5Impl_can_admit_glyph(f5Depth int, v_enabled_1 bool, v_repeat_count_2 uint
 						_ = _tmp_23
 						var _tmp_24 bool
 						_ = _tmp_24
-						var _tmp_25 bool
-						_ = _tmp_25
 						if v_enabled_1 {
-							_tmp_25 = !v_is_qwen_prompt_7
-						} else {
-							_tmp_25 = false
-						}
-						if _tmp_25 {
-							_tmp_24 = v_approved_category_6
+							_tmp_24 = !v_is_qwen_prompt_7
 						} else {
 							_tmp_24 = false
 						}
 						if _tmp_24 {
-							_tmp_23 = f5Cmp_12(v_min_repeats_3, uint64(2)) >= 0
+							_tmp_23 = v_approved_category_6
 						} else {
 							_tmp_23 = false
 						}
 						if _tmp_23 {
-							_tmp_22 = f5Cmp_12(v_repeat_count_2, v_min_repeats_3) >= 0
+							_tmp_22 = (v_min_repeats_3 >= uint64(2))
 						} else {
 							_tmp_22 = false
 						}
 						if _tmp_22 {
-							_tmp_21 = f5Cmp_12(v_cap_5, uint64(0)) > 0
+							_tmp_21 = (v_repeat_count_2 >= v_min_repeats_3)
 						} else {
 							_tmp_21 = false
 						}
 						if _tmp_21 {
-							_tmp_20 = f5Cmp_12(v_entries_4, v_cap_5) < 0
+							_tmp_20 = (v_cap_5 > uint64(0))
 						} else {
 							_tmp_20 = false
 						}
-						_f5Ret_8 = F5Result[bool, RangeError]{Ok: true, Val: _tmp_20}
+						if _tmp_20 {
+							_tmp_19 = (v_entries_4 < v_cap_5)
+						} else {
+							_tmp_19 = false
+						}
+						_f5Ret_8 = F5Result[bool, RangeError]{Ok: true, Val: _tmp_19}
 					}
 				}
 			}
@@ -346,34 +337,34 @@ func TryCanAdmitGlyph(v_enabled_1 bool, v_repeat_count_2 uint64, v_min_repeats_3
 	return CanAdmitGlyph(v_enabled_1, v_repeat_count_2, v_min_repeats_3, v_entries_4, v_cap_5, v_approved_category_6, v_is_qwen_prompt_7), nil
 }
 
-func f5Impl_can_resolve_glyph(f5Depth int, v_same_session_26 bool, v_epoch_match_27 bool, v_glyph_known_28 bool) bool {
+func f5Impl_can_resolve_glyph(f5Depth int, v_same_session_25 bool, v_epoch_match_26 bool, v_glyph_known_27 bool) bool {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_same_session_26
-	_ = v_epoch_match_27
-	_ = v_glyph_known_28
-	var _f5Ret_29 bool
-	var _tmp_30 bool
-	_ = _tmp_30
-	if v_same_session_26 {
-		_tmp_30 = v_epoch_match_27
+	_ = v_same_session_25
+	_ = v_epoch_match_26
+	_ = v_glyph_known_27
+	var _f5Ret_28 bool
+	var _tmp_29 bool
+	_ = _tmp_29
+	if v_same_session_25 {
+		_tmp_29 = v_epoch_match_26
 	} else {
-		_tmp_30 = false
+		_tmp_29 = false
 	}
-	if _tmp_30 {
-		_f5Ret_29 = v_glyph_known_28
+	if _tmp_29 {
+		_f5Ret_28 = v_glyph_known_27
 	} else {
-		_f5Ret_29 = false
+		_f5Ret_28 = false
 	}
-	return _f5Ret_29
+	return _f5Ret_28
 }
 
-func CanResolveGlyph(v_same_session_26 bool, v_epoch_match_27 bool, v_glyph_known_28 bool) bool {
-	return f5Impl_can_resolve_glyph(0, v_same_session_26, v_epoch_match_27, v_glyph_known_28)
+func CanResolveGlyph(v_same_session_25 bool, v_epoch_match_26 bool, v_glyph_known_27 bool) bool {
+	return f5Impl_can_resolve_glyph(0, v_same_session_25, v_epoch_match_26, v_glyph_known_27)
 }
 
 // TryCanResolveGlyph validates bounds before evaluation and converts runtime traps to error.
-func TryCanResolveGlyph(v_same_session_26 bool, v_epoch_match_27 bool, v_glyph_known_28 bool) (ret bool, err error) {
+func TryCanResolveGlyph(v_same_session_25 bool, v_epoch_match_26 bool, v_glyph_known_27 bool) (ret bool, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -383,53 +374,53 @@ func TryCanResolveGlyph(v_same_session_26 bool, v_epoch_match_27 bool, v_glyph_k
 			panic(r)
 		}
 	}()
-	return CanResolveGlyph(v_same_session_26, v_epoch_match_27, v_glyph_known_28), nil
+	return CanResolveGlyph(v_same_session_25, v_epoch_match_26, v_glyph_known_27), nil
 }
 
-func f5Impl_must_emit_literal(f5Depth int, v_enabled_31 bool, v_is_qwen_prompt_32 bool, v_glyph_known_33 bool, v_same_session_34 bool, v_epoch_match_35 bool) bool {
+func f5Impl_must_emit_literal(f5Depth int, v_enabled_30 bool, v_is_qwen_prompt_31 bool, v_glyph_known_32 bool, v_same_session_33 bool, v_epoch_match_34 bool) bool {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_enabled_31
-	_ = v_is_qwen_prompt_32
-	_ = v_glyph_known_33
-	_ = v_same_session_34
-	_ = v_epoch_match_35
-	var _f5Ret_36 bool
+	_ = v_enabled_30
+	_ = v_is_qwen_prompt_31
+	_ = v_glyph_known_32
+	_ = v_same_session_33
+	_ = v_epoch_match_34
+	var _f5Ret_35 bool
+	var _tmp_36 bool
+	_ = _tmp_36
 	var _tmp_37 bool
 	_ = _tmp_37
 	var _tmp_38 bool
 	_ = _tmp_38
-	var _tmp_39 bool
-	_ = _tmp_39
-	if v_is_qwen_prompt_32 {
-		_tmp_39 = true
-	} else {
-		_tmp_39 = !v_enabled_31
-	}
-	if _tmp_39 {
+	if v_is_qwen_prompt_31 {
 		_tmp_38 = true
 	} else {
-		_tmp_38 = !v_glyph_known_33
+		_tmp_38 = !v_enabled_30
 	}
 	if _tmp_38 {
 		_tmp_37 = true
 	} else {
-		_tmp_37 = !v_same_session_34
+		_tmp_37 = !v_glyph_known_32
 	}
 	if _tmp_37 {
-		_f5Ret_36 = true
+		_tmp_36 = true
 	} else {
-		_f5Ret_36 = !v_epoch_match_35
+		_tmp_36 = !v_same_session_33
 	}
-	return _f5Ret_36
+	if _tmp_36 {
+		_f5Ret_35 = true
+	} else {
+		_f5Ret_35 = !v_epoch_match_34
+	}
+	return _f5Ret_35
 }
 
-func MustEmitLiteral(v_enabled_31 bool, v_is_qwen_prompt_32 bool, v_glyph_known_33 bool, v_same_session_34 bool, v_epoch_match_35 bool) bool {
-	return f5Impl_must_emit_literal(0, v_enabled_31, v_is_qwen_prompt_32, v_glyph_known_33, v_same_session_34, v_epoch_match_35)
+func MustEmitLiteral(v_enabled_30 bool, v_is_qwen_prompt_31 bool, v_glyph_known_32 bool, v_same_session_33 bool, v_epoch_match_34 bool) bool {
+	return f5Impl_must_emit_literal(0, v_enabled_30, v_is_qwen_prompt_31, v_glyph_known_32, v_same_session_33, v_epoch_match_34)
 }
 
 // TryMustEmitLiteral validates bounds before evaluation and converts runtime traps to error.
-func TryMustEmitLiteral(v_enabled_31 bool, v_is_qwen_prompt_32 bool, v_glyph_known_33 bool, v_same_session_34 bool, v_epoch_match_35 bool) (ret bool, err error) {
+func TryMustEmitLiteral(v_enabled_30 bool, v_is_qwen_prompt_31 bool, v_glyph_known_32 bool, v_same_session_33 bool, v_epoch_match_34 bool) (ret bool, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -439,72 +430,72 @@ func TryMustEmitLiteral(v_enabled_31 bool, v_is_qwen_prompt_32 bool, v_glyph_kno
 			panic(r)
 		}
 	}()
-	return MustEmitLiteral(v_enabled_31, v_is_qwen_prompt_32, v_glyph_known_33, v_same_session_34, v_epoch_match_35), nil
+	return MustEmitLiteral(v_enabled_30, v_is_qwen_prompt_31, v_glyph_known_32, v_same_session_33, v_epoch_match_34), nil
 }
 
-func f5Impl_can_evict_lru(f5Depth int, v_enabled_40 bool, v_allow_realloc_41 bool, v_entries_42 uint64, v_cap_43 uint64) F5Result[bool, RangeError] {
+func f5Impl_can_evict_lru(f5Depth int, v_enabled_39 bool, v_allow_realloc_40 bool, v_entries_41 uint64, v_cap_42 uint64) F5Result[bool, RangeError] {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_enabled_40
-	_ = v_allow_realloc_41
-	_ = v_entries_42
-	_ = v_cap_43
-	var _f5Ret_44 F5Result[bool, RangeError]
+	_ = v_enabled_39
+	_ = v_allow_realloc_40
+	_ = v_entries_41
+	_ = v_cap_42
+	var _f5Ret_43 F5Result[bool, RangeError]
 	{
-		var v_max_entry_count_45 uint64 = uint64(1000000)
-		_ = v_max_entry_count_45
-		var _tmp_46 bool
-		_ = _tmp_46
-		_tmp_46 = f5Cmp_12(v_entries_42, v_max_entry_count_45) > 0
-		if _tmp_46 {
-			var _tmp_47 RangeError
-			_ = _tmp_47
-			_tmp_47 = RangeError{Tag: "EntriesOutOfRange"}
-			_f5Ret_44 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_47}
+		var v_max_entry_count_44 uint64 = uint64(1000000)
+		_ = v_max_entry_count_44
+		var _tmp_45 bool
+		_ = _tmp_45
+		_tmp_45 = (v_entries_41 > v_max_entry_count_44)
+		if _tmp_45 {
+			var _tmp_46 RangeError
+			_ = _tmp_46
+			_tmp_46 = RangeError{Tag: "EntriesOutOfRange"}
+			_f5Ret_43 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_46}
 		} else {
-			var _tmp_48 bool
-			_ = _tmp_48
-			_tmp_48 = f5Cmp_12(v_cap_43, v_max_entry_count_45) > 0
-			if _tmp_48 {
-				var _tmp_49 RangeError
-				_ = _tmp_49
-				_tmp_49 = RangeError{Tag: "CapOutOfRange"}
-				_f5Ret_44 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_49}
+			var _tmp_47 bool
+			_ = _tmp_47
+			_tmp_47 = (v_cap_42 > v_max_entry_count_44)
+			if _tmp_47 {
+				var _tmp_48 RangeError
+				_ = _tmp_48
+				_tmp_48 = RangeError{Tag: "CapOutOfRange"}
+				_f5Ret_43 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_48}
 			} else {
+				var _tmp_49 bool
+				_ = _tmp_49
 				var _tmp_50 bool
 				_ = _tmp_50
 				var _tmp_51 bool
 				_ = _tmp_51
-				var _tmp_52 bool
-				_ = _tmp_52
-				if v_enabled_40 {
-					_tmp_52 = v_allow_realloc_41
-				} else {
-					_tmp_52 = false
-				}
-				if _tmp_52 {
-					_tmp_51 = f5Cmp_12(v_cap_43, uint64(0)) > 0
+				if v_enabled_39 {
+					_tmp_51 = v_allow_realloc_40
 				} else {
 					_tmp_51 = false
 				}
 				if _tmp_51 {
-					_tmp_50 = f5Cmp_12(v_entries_42, v_cap_43) >= 0
+					_tmp_50 = (v_cap_42 > uint64(0))
 				} else {
 					_tmp_50 = false
 				}
-				_f5Ret_44 = F5Result[bool, RangeError]{Ok: true, Val: _tmp_50}
+				if _tmp_50 {
+					_tmp_49 = (v_entries_41 >= v_cap_42)
+				} else {
+					_tmp_49 = false
+				}
+				_f5Ret_43 = F5Result[bool, RangeError]{Ok: true, Val: _tmp_49}
 			}
 		}
 	}
-	return _f5Ret_44
+	return _f5Ret_43
 }
 
-func CanEvictLru(v_enabled_40 bool, v_allow_realloc_41 bool, v_entries_42 uint64, v_cap_43 uint64) F5Result[bool, RangeError] {
-	return f5Impl_can_evict_lru(0, v_enabled_40, v_allow_realloc_41, v_entries_42, v_cap_43)
+func CanEvictLru(v_enabled_39 bool, v_allow_realloc_40 bool, v_entries_41 uint64, v_cap_42 uint64) F5Result[bool, RangeError] {
+	return f5Impl_can_evict_lru(0, v_enabled_39, v_allow_realloc_40, v_entries_41, v_cap_42)
 }
 
 // TryCanEvictLru validates bounds before evaluation and converts runtime traps to error.
-func TryCanEvictLru(v_enabled_40 bool, v_allow_realloc_41 bool, v_entries_42 uint64, v_cap_43 uint64) (ret F5Result[bool, RangeError], err error) {
+func TryCanEvictLru(v_enabled_39 bool, v_allow_realloc_40 bool, v_entries_41 uint64, v_cap_42 uint64) (ret F5Result[bool, RangeError], err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -514,100 +505,102 @@ func TryCanEvictLru(v_enabled_40 bool, v_allow_realloc_41 bool, v_entries_42 uin
 			panic(r)
 		}
 	}()
-	return CanEvictLru(v_enabled_40, v_allow_realloc_41, v_entries_42, v_cap_43), nil
+	return CanEvictLru(v_enabled_39, v_allow_realloc_40, v_entries_41, v_cap_42), nil
 }
 
-func f5Impl_accept_c4_advancement(f5Depth int, v_sessions_replayed_53 uint64, v_round_trip_mismatches_54 uint64, v_cross_session_reuses_55 uint64, v_stale_epoch_reuses_56 uint64, v_qwen_glyph_leaks_57 uint64, v_cold_decoder_failures_58 uint64, v_repeated_savings_bps_59 uint64, v_novel_expansion_bps_60 uint64) F5Result[bool, RangeError] {
+func f5Impl_accept_c4_advancement(f5Depth int, v_sessions_replayed_52 uint64, v_round_trip_mismatches_53 uint64, v_cross_session_reuses_54 uint64, v_stale_epoch_reuses_55 uint64, v_qwen_glyph_leaks_56 uint64, v_cold_decoder_failures_57 uint64, v_repeated_savings_bps_58 uint64, v_novel_expansion_bps_59 uint64) F5Result[bool, RangeError] {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_sessions_replayed_53
-	_ = v_round_trip_mismatches_54
-	_ = v_cross_session_reuses_55
-	_ = v_stale_epoch_reuses_56
-	_ = v_qwen_glyph_leaks_57
-	_ = v_cold_decoder_failures_58
-	_ = v_repeated_savings_bps_59
-	_ = v_novel_expansion_bps_60
-	var _f5Ret_61 F5Result[bool, RangeError]
+	_ = v_sessions_replayed_52
+	_ = v_round_trip_mismatches_53
+	_ = v_cross_session_reuses_54
+	_ = v_stale_epoch_reuses_55
+	_ = v_qwen_glyph_leaks_56
+	_ = v_cold_decoder_failures_57
+	_ = v_repeated_savings_bps_58
+	_ = v_novel_expansion_bps_59
+	var _f5Ret_60 F5Result[bool, RangeError]
 	{
-		var v_max_session_count_62 uint64 = uint64(10000)
-		_ = v_max_session_count_62
-		var v_max_entry_count_63 uint64 = uint64(1000000)
-		_ = v_max_entry_count_63
-		var v_max_basis_points_64 uint64 = uint64(100000)
-		_ = v_max_basis_points_64
-		var _tmp_65 bool
-		_ = _tmp_65
-		_tmp_65 = f5Cmp_12(v_sessions_replayed_53, v_max_session_count_62) > 0
-		if _tmp_65 {
-			var _tmp_66 RangeError
-			_ = _tmp_66
-			_tmp_66 = RangeError{Tag: "SessionsReplayedOutOfRange"}
-			_f5Ret_61 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_66}
+		var v_max_session_count_61 uint64 = uint64(10000)
+		_ = v_max_session_count_61
+		var v_max_entry_count_62 uint64 = uint64(1000000)
+		_ = v_max_entry_count_62
+		var v_max_basis_points_63 uint64 = uint64(100000)
+		_ = v_max_basis_points_63
+		var _tmp_64 bool
+		_ = _tmp_64
+		_tmp_64 = (v_sessions_replayed_52 > v_max_session_count_61)
+		if _tmp_64 {
+			var _tmp_65 RangeError
+			_ = _tmp_65
+			_tmp_65 = RangeError{Tag: "SessionsReplayedOutOfRange"}
+			_f5Ret_60 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_65}
 		} else {
-			var _tmp_67 bool
-			_ = _tmp_67
-			_tmp_67 = f5Cmp_12(v_round_trip_mismatches_54, v_max_entry_count_63) > 0
-			if _tmp_67 {
-				var _tmp_68 RangeError
-				_ = _tmp_68
-				_tmp_68 = RangeError{Tag: "RoundTripMismatchesOutOfRange"}
-				_f5Ret_61 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_68}
+			var _tmp_66 bool
+			_ = _tmp_66
+			_tmp_66 = (v_round_trip_mismatches_53 > v_max_entry_count_62)
+			if _tmp_66 {
+				var _tmp_67 RangeError
+				_ = _tmp_67
+				_tmp_67 = RangeError{Tag: "RoundTripMismatchesOutOfRange"}
+				_f5Ret_60 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_67}
 			} else {
-				var _tmp_69 bool
-				_ = _tmp_69
-				_tmp_69 = f5Cmp_12(v_cross_session_reuses_55, v_max_entry_count_63) > 0
-				if _tmp_69 {
-					var _tmp_70 RangeError
-					_ = _tmp_70
-					_tmp_70 = RangeError{Tag: "CrossSessionReusesOutOfRange"}
-					_f5Ret_61 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_70}
+				var _tmp_68 bool
+				_ = _tmp_68
+				_tmp_68 = (v_cross_session_reuses_54 > v_max_entry_count_62)
+				if _tmp_68 {
+					var _tmp_69 RangeError
+					_ = _tmp_69
+					_tmp_69 = RangeError{Tag: "CrossSessionReusesOutOfRange"}
+					_f5Ret_60 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_69}
 				} else {
-					var _tmp_71 bool
-					_ = _tmp_71
-					_tmp_71 = f5Cmp_12(v_stale_epoch_reuses_56, v_max_entry_count_63) > 0
-					if _tmp_71 {
-						var _tmp_72 RangeError
-						_ = _tmp_72
-						_tmp_72 = RangeError{Tag: "StaleEpochReusesOutOfRange"}
-						_f5Ret_61 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_72}
+					var _tmp_70 bool
+					_ = _tmp_70
+					_tmp_70 = (v_stale_epoch_reuses_55 > v_max_entry_count_62)
+					if _tmp_70 {
+						var _tmp_71 RangeError
+						_ = _tmp_71
+						_tmp_71 = RangeError{Tag: "StaleEpochReusesOutOfRange"}
+						_f5Ret_60 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_71}
 					} else {
-						var _tmp_73 bool
-						_ = _tmp_73
-						_tmp_73 = f5Cmp_12(v_qwen_glyph_leaks_57, v_max_entry_count_63) > 0
-						if _tmp_73 {
-							var _tmp_74 RangeError
-							_ = _tmp_74
-							_tmp_74 = RangeError{Tag: "QwenGlyphLeaksOutOfRange"}
-							_f5Ret_61 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_74}
+						var _tmp_72 bool
+						_ = _tmp_72
+						_tmp_72 = (v_qwen_glyph_leaks_56 > v_max_entry_count_62)
+						if _tmp_72 {
+							var _tmp_73 RangeError
+							_ = _tmp_73
+							_tmp_73 = RangeError{Tag: "QwenGlyphLeaksOutOfRange"}
+							_f5Ret_60 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_73}
 						} else {
-							var _tmp_75 bool
-							_ = _tmp_75
-							_tmp_75 = f5Cmp_12(v_cold_decoder_failures_58, v_max_entry_count_63) > 0
-							if _tmp_75 {
-								var _tmp_76 RangeError
-								_ = _tmp_76
-								_tmp_76 = RangeError{Tag: "ColdDecoderFailuresOutOfRange"}
-								_f5Ret_61 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_76}
+							var _tmp_74 bool
+							_ = _tmp_74
+							_tmp_74 = (v_cold_decoder_failures_57 > v_max_entry_count_62)
+							if _tmp_74 {
+								var _tmp_75 RangeError
+								_ = _tmp_75
+								_tmp_75 = RangeError{Tag: "ColdDecoderFailuresOutOfRange"}
+								_f5Ret_60 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_75}
 							} else {
-								var _tmp_77 bool
-								_ = _tmp_77
-								_tmp_77 = f5Cmp_12(v_repeated_savings_bps_59, v_max_basis_points_64) > 0
-								if _tmp_77 {
-									var _tmp_78 RangeError
-									_ = _tmp_78
-									_tmp_78 = RangeError{Tag: "RepeatedSavingsBPSOutOfRange"}
-									_f5Ret_61 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_78}
+								var _tmp_76 bool
+								_ = _tmp_76
+								_tmp_76 = (v_repeated_savings_bps_58 > v_max_basis_points_63)
+								if _tmp_76 {
+									var _tmp_77 RangeError
+									_ = _tmp_77
+									_tmp_77 = RangeError{Tag: "RepeatedSavingsBPSOutOfRange"}
+									_f5Ret_60 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_77}
 								} else {
-									var _tmp_79 bool
-									_ = _tmp_79
-									_tmp_79 = f5Cmp_12(v_novel_expansion_bps_60, v_max_basis_points_64) > 0
-									if _tmp_79 {
-										var _tmp_80 RangeError
-										_ = _tmp_80
-										_tmp_80 = RangeError{Tag: "NovelExpansionBPSOutOfRange"}
-										_f5Ret_61 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_80}
+									var _tmp_78 bool
+									_ = _tmp_78
+									_tmp_78 = (v_novel_expansion_bps_59 > v_max_basis_points_63)
+									if _tmp_78 {
+										var _tmp_79 RangeError
+										_ = _tmp_79
+										_tmp_79 = RangeError{Tag: "NovelExpansionBPSOutOfRange"}
+										_f5Ret_60 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_79}
 									} else {
+										var _tmp_80 bool
+										_ = _tmp_80
 										var _tmp_81 bool
 										_ = _tmp_81
 										var _tmp_82 bool
@@ -622,45 +615,43 @@ func f5Impl_accept_c4_advancement(f5Depth int, v_sessions_replayed_53 uint64, v_
 										_ = _tmp_86
 										var _tmp_87 bool
 										_ = _tmp_87
-										var _tmp_88 bool
-										_ = _tmp_88
-										_tmp_88 = f5Cmp_12(v_sessions_replayed_53, uint64(30)) >= 0
-										if _tmp_88 {
-											_tmp_87 = f5Eq_89(v_round_trip_mismatches_54, uint64(0))
-										} else {
-											_tmp_87 = false
-										}
+										_tmp_87 = (v_sessions_replayed_52 >= uint64(30))
 										if _tmp_87 {
-											_tmp_86 = f5Eq_89(v_cross_session_reuses_55, uint64(0))
+											_tmp_86 = (v_round_trip_mismatches_53 == uint64(0))
 										} else {
 											_tmp_86 = false
 										}
 										if _tmp_86 {
-											_tmp_85 = f5Eq_89(v_stale_epoch_reuses_56, uint64(0))
+											_tmp_85 = (v_cross_session_reuses_54 == uint64(0))
 										} else {
 											_tmp_85 = false
 										}
 										if _tmp_85 {
-											_tmp_84 = f5Eq_89(v_qwen_glyph_leaks_57, uint64(0))
+											_tmp_84 = (v_stale_epoch_reuses_55 == uint64(0))
 										} else {
 											_tmp_84 = false
 										}
 										if _tmp_84 {
-											_tmp_83 = f5Eq_89(v_cold_decoder_failures_58, uint64(0))
+											_tmp_83 = (v_qwen_glyph_leaks_56 == uint64(0))
 										} else {
 											_tmp_83 = false
 										}
 										if _tmp_83 {
-											_tmp_82 = f5Cmp_12(v_repeated_savings_bps_59, uint64(1500)) >= 0
+											_tmp_82 = (v_cold_decoder_failures_57 == uint64(0))
 										} else {
 											_tmp_82 = false
 										}
 										if _tmp_82 {
-											_tmp_81 = f5Cmp_12(v_novel_expansion_bps_60, uint64(500)) <= 0
+											_tmp_81 = (v_repeated_savings_bps_58 >= uint64(1500))
 										} else {
 											_tmp_81 = false
 										}
-										_f5Ret_61 = F5Result[bool, RangeError]{Ok: true, Val: _tmp_81}
+										if _tmp_81 {
+											_tmp_80 = (v_novel_expansion_bps_59 <= uint64(500))
+										} else {
+											_tmp_80 = false
+										}
+										_f5Ret_60 = F5Result[bool, RangeError]{Ok: true, Val: _tmp_80}
 									}
 								}
 							}
@@ -670,15 +661,15 @@ func f5Impl_accept_c4_advancement(f5Depth int, v_sessions_replayed_53 uint64, v_
 			}
 		}
 	}
-	return _f5Ret_61
+	return _f5Ret_60
 }
 
-func AcceptC4Advancement(v_sessions_replayed_53 uint64, v_round_trip_mismatches_54 uint64, v_cross_session_reuses_55 uint64, v_stale_epoch_reuses_56 uint64, v_qwen_glyph_leaks_57 uint64, v_cold_decoder_failures_58 uint64, v_repeated_savings_bps_59 uint64, v_novel_expansion_bps_60 uint64) F5Result[bool, RangeError] {
-	return f5Impl_accept_c4_advancement(0, v_sessions_replayed_53, v_round_trip_mismatches_54, v_cross_session_reuses_55, v_stale_epoch_reuses_56, v_qwen_glyph_leaks_57, v_cold_decoder_failures_58, v_repeated_savings_bps_59, v_novel_expansion_bps_60)
+func AcceptC4Advancement(v_sessions_replayed_52 uint64, v_round_trip_mismatches_53 uint64, v_cross_session_reuses_54 uint64, v_stale_epoch_reuses_55 uint64, v_qwen_glyph_leaks_56 uint64, v_cold_decoder_failures_57 uint64, v_repeated_savings_bps_58 uint64, v_novel_expansion_bps_59 uint64) F5Result[bool, RangeError] {
+	return f5Impl_accept_c4_advancement(0, v_sessions_replayed_52, v_round_trip_mismatches_53, v_cross_session_reuses_54, v_stale_epoch_reuses_55, v_qwen_glyph_leaks_56, v_cold_decoder_failures_57, v_repeated_savings_bps_58, v_novel_expansion_bps_59)
 }
 
 // TryAcceptC4Advancement validates bounds before evaluation and converts runtime traps to error.
-func TryAcceptC4Advancement(v_sessions_replayed_53 uint64, v_round_trip_mismatches_54 uint64, v_cross_session_reuses_55 uint64, v_stale_epoch_reuses_56 uint64, v_qwen_glyph_leaks_57 uint64, v_cold_decoder_failures_58 uint64, v_repeated_savings_bps_59 uint64, v_novel_expansion_bps_60 uint64) (ret F5Result[bool, RangeError], err error) {
+func TryAcceptC4Advancement(v_sessions_replayed_52 uint64, v_round_trip_mismatches_53 uint64, v_cross_session_reuses_54 uint64, v_stale_epoch_reuses_55 uint64, v_qwen_glyph_leaks_56 uint64, v_cold_decoder_failures_57 uint64, v_repeated_savings_bps_58 uint64, v_novel_expansion_bps_59 uint64) (ret F5Result[bool, RangeError], err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -688,5 +679,5 @@ func TryAcceptC4Advancement(v_sessions_replayed_53 uint64, v_round_trip_mismatch
 			panic(r)
 		}
 	}()
-	return AcceptC4Advancement(v_sessions_replayed_53, v_round_trip_mismatches_54, v_cross_session_reuses_55, v_stale_epoch_reuses_56, v_qwen_glyph_leaks_57, v_cold_decoder_failures_58, v_repeated_savings_bps_59, v_novel_expansion_bps_60), nil
+	return AcceptC4Advancement(v_sessions_replayed_52, v_round_trip_mismatches_53, v_cross_session_reuses_54, v_stale_epoch_reuses_55, v_qwen_glyph_leaks_56, v_cold_decoder_failures_57, v_repeated_savings_bps_58, v_novel_expansion_bps_59), nil
 }

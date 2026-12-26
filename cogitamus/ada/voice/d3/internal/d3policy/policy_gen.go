@@ -28,11 +28,14 @@ func (e F5TrapError) Error() string { return f5fmt.Sprintf("%s: %s", e.Code, e.M
 const f5MaxCallDepth = 8
 
 func f5AssertDepth(depth int) int {
-	next := depth + 1
-	if next > f5MaxCallDepth {
-		panic(F5TrapError{Code: "F5-BOUND", Message: f5fmt.Sprintf("call depth %d exceeds MaxCallDepth %d", next, f5MaxCallDepth)})
+	if depth >= f5MaxCallDepth {
+		f5TrapDepth(depth + 1)
 	}
-	return next
+	return depth + 1
+}
+
+func f5TrapDepth(depth int) {
+	panic(F5TrapError{Code: "F5-BOUND", Message: f5fmt.Sprintf("call depth %d exceeds MaxCallDepth %d", depth, f5MaxCallDepth)})
 }
 
 type F5Result[T any, E any] struct {
@@ -129,24 +132,12 @@ func RangeError_MillisOutOfRange() RangeError {
 	return RangeError{Tag: "MillisOutOfRange"}
 }
 
-func f5Cmp_3(a, b f5UserTy_Count) int {
-	if a < b {
-		return -1
-	}
-	if a > b {
-		return 1
-	}
-	return 0
-}
-
-func f5Eq_34(a, b f5UserTy_Count) bool { return f5Cmp_3(a, b) == 0 }
-
 func f5Impl_valid_count(f5Depth int, v_v_1 f5UserTy_Count) bool {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
 	_ = v_v_1
 	var _f5Ret_2 bool
-	_f5Ret_2 = f5Cmp_3(v_v_1, uint64(1000000000)) <= 0
+	_f5Ret_2 = (v_v_1 <= uint64(1000000000))
 	return _f5Ret_2
 }
 
@@ -154,145 +145,145 @@ func fn_valid_count(v_v_1 f5UserTy_Count) bool {
 	return f5Impl_valid_count(0, v_v_1)
 }
 
-func f5Impl_valid_buffer_bytes(f5Depth int, v_v_4 f5UserTy_BufferBytes) bool {
+func f5Impl_valid_buffer_bytes(f5Depth int, v_v_3 f5UserTy_BufferBytes) bool {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_v_4
-	var _f5Ret_5 bool
-	_f5Ret_5 = f5Cmp_3(v_v_4, uint64(10000000)) <= 0
-	return _f5Ret_5
+	_ = v_v_3
+	var _f5Ret_4 bool
+	_f5Ret_4 = (v_v_3 <= uint64(10000000))
+	return _f5Ret_4
 }
 
-func fn_valid_buffer_bytes(v_v_4 f5UserTy_BufferBytes) bool {
-	return f5Impl_valid_buffer_bytes(0, v_v_4)
+func fn_valid_buffer_bytes(v_v_3 f5UserTy_BufferBytes) bool {
+	return f5Impl_valid_buffer_bytes(0, v_v_3)
 }
 
-func f5Impl_valid_millis(f5Depth int, v_v_6 f5UserTy_Millis) bool {
+func f5Impl_valid_millis(f5Depth int, v_v_5 f5UserTy_Millis) bool {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_v_6
-	var _f5Ret_7 bool
-	_f5Ret_7 = f5Cmp_3(v_v_6, uint64(60000)) <= 0
-	return _f5Ret_7
+	_ = v_v_5
+	var _f5Ret_6 bool
+	_f5Ret_6 = (v_v_5 <= uint64(60000))
+	return _f5Ret_6
 }
 
-func fn_valid_millis(v_v_6 f5UserTy_Millis) bool {
-	return f5Impl_valid_millis(0, v_v_6)
+func fn_valid_millis(v_v_5 f5UserTy_Millis) bool {
+	return f5Impl_valid_millis(0, v_v_5)
 }
 
-func f5Impl_admit_silent_render(f5Depth int, v_opt_in_8 bool, v_private_channel_9 bool, v_active_buffers_10 f5UserTy_Count, v_buf_bytes_11 f5UserTy_BufferBytes, v_max_buf_bytes_12 f5UserTy_BufferBytes, v_turn_stopped_13 bool) F5Result[bool, RangeError] {
+func f5Impl_admit_silent_render(f5Depth int, v_opt_in_7 bool, v_private_channel_8 bool, v_active_buffers_9 f5UserTy_Count, v_buf_bytes_10 f5UserTy_BufferBytes, v_max_buf_bytes_11 f5UserTy_BufferBytes, v_turn_stopped_12 bool) F5Result[bool, RangeError] {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_opt_in_8
-	_ = v_private_channel_9
-	_ = v_active_buffers_10
-	_ = v_buf_bytes_11
-	_ = v_max_buf_bytes_12
-	_ = v_turn_stopped_13
-	var _f5Ret_14 F5Result[bool, RangeError]
+	_ = v_opt_in_7
+	_ = v_private_channel_8
+	_ = v_active_buffers_9
+	_ = v_buf_bytes_10
+	_ = v_max_buf_bytes_11
+	_ = v_turn_stopped_12
+	var _f5Ret_13 F5Result[bool, RangeError]
 	{
+		var _tmp_14 bool
+		_ = _tmp_14
 		var _tmp_15 bool
 		_ = _tmp_15
-		var _tmp_16 bool
-		_ = _tmp_16
-		_tmp_16 = f5Impl_valid_count(f5Depth, v_active_buffers_10)
-		_tmp_15 = !_tmp_16
-		if _tmp_15 {
-			var _tmp_17 F5Result[bool, RangeError]
+		_tmp_15 = f5Impl_valid_count(f5Depth, v_active_buffers_9)
+		_tmp_14 = !_tmp_15
+		if _tmp_14 {
+			var _tmp_16 F5Result[bool, RangeError]
+			_ = _tmp_16
+			var _tmp_17 RangeError
 			_ = _tmp_17
-			var _tmp_18 RangeError
-			_ = _tmp_18
-			_tmp_18 = RangeError{Tag: "CountOutOfRange"}
-			_tmp_17 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_18}
-			var _retV_19 F5Result[bool, RangeError] = _tmp_17
-			return _retV_19
+			_tmp_17 = RangeError{Tag: "CountOutOfRange"}
+			_tmp_16 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_17}
+			var _retV_18 F5Result[bool, RangeError] = _tmp_16
+			return _retV_18
 		}
+		var _tmp_19 bool
+		_ = _tmp_19
 		var _tmp_20 bool
 		_ = _tmp_20
 		var _tmp_21 bool
 		_ = _tmp_21
-		var _tmp_22 bool
-		_ = _tmp_22
-		_tmp_22 = f5Impl_valid_buffer_bytes(f5Depth, v_buf_bytes_11)
-		_tmp_21 = !_tmp_22
-		if _tmp_21 {
-			_tmp_20 = true
-		} else {
-			var _tmp_23 bool
-			_ = _tmp_23
-			_tmp_23 = f5Impl_valid_buffer_bytes(f5Depth, v_max_buf_bytes_12)
-			_tmp_20 = !_tmp_23
-		}
+		_tmp_21 = f5Impl_valid_buffer_bytes(f5Depth, v_buf_bytes_10)
+		_tmp_20 = !_tmp_21
 		if _tmp_20 {
-			var _tmp_24 F5Result[bool, RangeError]
-			_ = _tmp_24
-			var _tmp_25 RangeError
-			_ = _tmp_25
-			_tmp_25 = RangeError{Tag: "BufferBytesOutOfRange"}
-			_tmp_24 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_25}
-			var _retV_26 F5Result[bool, RangeError] = _tmp_24
-			return _retV_26
+			_tmp_19 = true
+		} else {
+			var _tmp_22 bool
+			_ = _tmp_22
+			_tmp_22 = f5Impl_valid_buffer_bytes(f5Depth, v_max_buf_bytes_11)
+			_tmp_19 = !_tmp_22
 		}
+		if _tmp_19 {
+			var _tmp_23 F5Result[bool, RangeError]
+			_ = _tmp_23
+			var _tmp_24 RangeError
+			_ = _tmp_24
+			_tmp_24 = RangeError{Tag: "BufferBytesOutOfRange"}
+			_tmp_23 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_24}
+			var _retV_25 F5Result[bool, RangeError] = _tmp_23
+			return _retV_25
+		}
+		var _tmp_26 bool
+		_ = _tmp_26
 		var _tmp_27 bool
 		_ = _tmp_27
-		var _tmp_28 bool
-		_ = _tmp_28
-		if v_opt_in_8 {
-			_tmp_28 = v_private_channel_9
-		} else {
-			_tmp_28 = false
-		}
-		if _tmp_28 {
-			_tmp_27 = !v_turn_stopped_13
+		if v_opt_in_7 {
+			_tmp_27 = v_private_channel_8
 		} else {
 			_tmp_27 = false
 		}
-		var v_gate_ok_29 bool = _tmp_27
-		_ = v_gate_ok_29
+		if _tmp_27 {
+			_tmp_26 = !v_turn_stopped_12
+		} else {
+			_tmp_26 = false
+		}
+		var v_gate_ok_28 bool = _tmp_26
+		_ = v_gate_ok_28
+		var _tmp_29 bool
+		_ = _tmp_29
 		var _tmp_30 bool
 		_ = _tmp_30
 		var _tmp_31 bool
 		_ = _tmp_31
 		var _tmp_32 bool
 		_ = _tmp_32
-		var _tmp_33 bool
-		_ = _tmp_33
-		_tmp_33 = f5Eq_34(v_active_buffers_10, uint64(0))
-		if _tmp_33 {
-			_tmp_32 = f5Cmp_3(v_buf_bytes_11, uint64(0)) > 0
-		} else {
-			_tmp_32 = false
-		}
+		_tmp_32 = (v_active_buffers_9 == uint64(0))
 		if _tmp_32 {
-			_tmp_31 = f5Cmp_3(v_max_buf_bytes_12, uint64(64000)) <= 0
+			_tmp_31 = (v_buf_bytes_10 > uint64(0))
 		} else {
 			_tmp_31 = false
 		}
 		if _tmp_31 {
-			_tmp_30 = f5Cmp_3(v_buf_bytes_11, v_max_buf_bytes_12) <= 0
+			_tmp_30 = (v_max_buf_bytes_11 <= uint64(64000))
 		} else {
 			_tmp_30 = false
 		}
-		var v_buf_ok_35 bool = _tmp_30
-		_ = v_buf_ok_35
-		var _tmp_36 bool
-		_ = _tmp_36
-		if v_gate_ok_29 {
-			_tmp_36 = v_buf_ok_35
+		if _tmp_30 {
+			_tmp_29 = (v_buf_bytes_10 <= v_max_buf_bytes_11)
 		} else {
-			_tmp_36 = false
+			_tmp_29 = false
 		}
-		_f5Ret_14 = F5Result[bool, RangeError]{Ok: true, Val: _tmp_36}
+		var v_buf_ok_33 bool = _tmp_29
+		_ = v_buf_ok_33
+		var _tmp_34 bool
+		_ = _tmp_34
+		if v_gate_ok_28 {
+			_tmp_34 = v_buf_ok_33
+		} else {
+			_tmp_34 = false
+		}
+		_f5Ret_13 = F5Result[bool, RangeError]{Ok: true, Val: _tmp_34}
 	}
-	return _f5Ret_14
+	return _f5Ret_13
 }
 
-func AdmitSilentRender(v_opt_in_8 bool, v_private_channel_9 bool, v_active_buffers_10 f5UserTy_Count, v_buf_bytes_11 f5UserTy_BufferBytes, v_max_buf_bytes_12 f5UserTy_BufferBytes, v_turn_stopped_13 bool) F5Result[bool, RangeError] {
-	return f5Impl_admit_silent_render(0, v_opt_in_8, v_private_channel_9, v_active_buffers_10, v_buf_bytes_11, v_max_buf_bytes_12, v_turn_stopped_13)
+func AdmitSilentRender(v_opt_in_7 bool, v_private_channel_8 bool, v_active_buffers_9 f5UserTy_Count, v_buf_bytes_10 f5UserTy_BufferBytes, v_max_buf_bytes_11 f5UserTy_BufferBytes, v_turn_stopped_12 bool) F5Result[bool, RangeError] {
+	return f5Impl_admit_silent_render(0, v_opt_in_7, v_private_channel_8, v_active_buffers_9, v_buf_bytes_10, v_max_buf_bytes_11, v_turn_stopped_12)
 }
 
 // TryAdmitSilentRender validates bounds before evaluation and converts runtime traps to error.
-func TryAdmitSilentRender(v_opt_in_8 bool, v_private_channel_9 bool, v_active_buffers_10 f5UserTy_Count, v_buf_bytes_11 f5UserTy_BufferBytes, v_max_buf_bytes_12 f5UserTy_BufferBytes, v_turn_stopped_13 bool) (ret F5Result[bool, RangeError], err error) {
+func TryAdmitSilentRender(v_opt_in_7 bool, v_private_channel_8 bool, v_active_buffers_9 f5UserTy_Count, v_buf_bytes_10 f5UserTy_BufferBytes, v_max_buf_bytes_11 f5UserTy_BufferBytes, v_turn_stopped_12 bool) (ret F5Result[bool, RangeError], err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -302,86 +293,86 @@ func TryAdmitSilentRender(v_opt_in_8 bool, v_private_channel_9 bool, v_active_bu
 			panic(r)
 		}
 	}()
-	return AdmitSilentRender(v_opt_in_8, v_private_channel_9, v_active_buffers_10, v_buf_bytes_11, v_max_buf_bytes_12, v_turn_stopped_13), nil
+	return AdmitSilentRender(v_opt_in_7, v_private_channel_8, v_active_buffers_9, v_buf_bytes_10, v_max_buf_bytes_11, v_turn_stopped_12), nil
 }
 
-func f5Impl_can_promote_buffer(f5Depth int, v_phrase_match_37 bool, v_phoneme_match_38 bool, v_context_match_39 bool, v_voice_build_match_40 bool, v_predictor_state_match_41 bool, v_revision_match_42 bool, v_stopped_43 bool, v_evicted_44 bool) F5Result[bool, RangeError] {
+func f5Impl_can_promote_buffer(f5Depth int, v_phrase_match_35 bool, v_phoneme_match_36 bool, v_context_match_37 bool, v_voice_build_match_38 bool, v_predictor_state_match_39 bool, v_revision_match_40 bool, v_stopped_41 bool, v_evicted_42 bool) F5Result[bool, RangeError] {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_phrase_match_37
-	_ = v_phoneme_match_38
-	_ = v_context_match_39
-	_ = v_voice_build_match_40
-	_ = v_predictor_state_match_41
-	_ = v_revision_match_42
-	_ = v_stopped_43
-	_ = v_evicted_44
-	var _f5Ret_45 F5Result[bool, RangeError]
+	_ = v_phrase_match_35
+	_ = v_phoneme_match_36
+	_ = v_context_match_37
+	_ = v_voice_build_match_38
+	_ = v_predictor_state_match_39
+	_ = v_revision_match_40
+	_ = v_stopped_41
+	_ = v_evicted_42
+	var _f5Ret_43 F5Result[bool, RangeError]
 	{
-		var _tmp_46 bool
-		_ = _tmp_46
+		var _tmp_44 bool
+		_ = _tmp_44
+		var _tmp_45 bool
+		_ = _tmp_45
+		if v_phrase_match_35 {
+			_tmp_45 = v_phoneme_match_36
+		} else {
+			_tmp_45 = false
+		}
+		if _tmp_45 {
+			_tmp_44 = v_context_match_37
+		} else {
+			_tmp_44 = false
+		}
+		var v_content_ok_46 bool = _tmp_44
+		_ = v_content_ok_46
 		var _tmp_47 bool
 		_ = _tmp_47
-		if v_phrase_match_37 {
-			_tmp_47 = v_phoneme_match_38
+		var _tmp_48 bool
+		_ = _tmp_48
+		if v_voice_build_match_38 {
+			_tmp_48 = v_predictor_state_match_39
+		} else {
+			_tmp_48 = false
+		}
+		if _tmp_48 {
+			_tmp_47 = v_revision_match_40
 		} else {
 			_tmp_47 = false
 		}
-		if _tmp_47 {
-			_tmp_46 = v_context_match_39
-		} else {
-			_tmp_46 = false
-		}
-		var v_content_ok_48 bool = _tmp_46
-		_ = v_content_ok_48
-		var _tmp_49 bool
-		_ = _tmp_49
+		var v_state_ok_49 bool = _tmp_47
+		_ = v_state_ok_49
 		var _tmp_50 bool
 		_ = _tmp_50
-		if v_voice_build_match_40 {
-			_tmp_50 = v_predictor_state_match_41
-		} else {
-			_tmp_50 = false
-		}
-		if _tmp_50 {
-			_tmp_49 = v_revision_match_42
-		} else {
-			_tmp_49 = false
-		}
-		var v_state_ok_51 bool = _tmp_49
-		_ = v_state_ok_51
+		var _tmp_51 bool
+		_ = _tmp_51
 		var _tmp_52 bool
 		_ = _tmp_52
-		var _tmp_53 bool
-		_ = _tmp_53
-		var _tmp_54 bool
-		_ = _tmp_54
-		if v_content_ok_48 {
-			_tmp_54 = v_state_ok_51
-		} else {
-			_tmp_54 = false
-		}
-		if _tmp_54 {
-			_tmp_53 = !v_stopped_43
-		} else {
-			_tmp_53 = false
-		}
-		if _tmp_53 {
-			_tmp_52 = !v_evicted_44
+		if v_content_ok_46 {
+			_tmp_52 = v_state_ok_49
 		} else {
 			_tmp_52 = false
 		}
-		_f5Ret_45 = F5Result[bool, RangeError]{Ok: true, Val: _tmp_52}
+		if _tmp_52 {
+			_tmp_51 = !v_stopped_41
+		} else {
+			_tmp_51 = false
+		}
+		if _tmp_51 {
+			_tmp_50 = !v_evicted_42
+		} else {
+			_tmp_50 = false
+		}
+		_f5Ret_43 = F5Result[bool, RangeError]{Ok: true, Val: _tmp_50}
 	}
-	return _f5Ret_45
+	return _f5Ret_43
 }
 
-func CanPromoteBuffer(v_phrase_match_37 bool, v_phoneme_match_38 bool, v_context_match_39 bool, v_voice_build_match_40 bool, v_predictor_state_match_41 bool, v_revision_match_42 bool, v_stopped_43 bool, v_evicted_44 bool) F5Result[bool, RangeError] {
-	return f5Impl_can_promote_buffer(0, v_phrase_match_37, v_phoneme_match_38, v_context_match_39, v_voice_build_match_40, v_predictor_state_match_41, v_revision_match_42, v_stopped_43, v_evicted_44)
+func CanPromoteBuffer(v_phrase_match_35 bool, v_phoneme_match_36 bool, v_context_match_37 bool, v_voice_build_match_38 bool, v_predictor_state_match_39 bool, v_revision_match_40 bool, v_stopped_41 bool, v_evicted_42 bool) F5Result[bool, RangeError] {
+	return f5Impl_can_promote_buffer(0, v_phrase_match_35, v_phoneme_match_36, v_context_match_37, v_voice_build_match_38, v_predictor_state_match_39, v_revision_match_40, v_stopped_41, v_evicted_42)
 }
 
 // TryCanPromoteBuffer validates bounds before evaluation and converts runtime traps to error.
-func TryCanPromoteBuffer(v_phrase_match_37 bool, v_phoneme_match_38 bool, v_context_match_39 bool, v_voice_build_match_40 bool, v_predictor_state_match_41 bool, v_revision_match_42 bool, v_stopped_43 bool, v_evicted_44 bool) (ret F5Result[bool, RangeError], err error) {
+func TryCanPromoteBuffer(v_phrase_match_35 bool, v_phoneme_match_36 bool, v_context_match_37 bool, v_voice_build_match_38 bool, v_predictor_state_match_39 bool, v_revision_match_40 bool, v_stopped_41 bool, v_evicted_42 bool) (ret F5Result[bool, RangeError], err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -391,191 +382,191 @@ func TryCanPromoteBuffer(v_phrase_match_37 bool, v_phoneme_match_38 bool, v_cont
 			panic(r)
 		}
 	}()
-	return CanPromoteBuffer(v_phrase_match_37, v_phoneme_match_38, v_context_match_39, v_voice_build_match_40, v_predictor_state_match_41, v_revision_match_42, v_stopped_43, v_evicted_44), nil
+	return CanPromoteBuffer(v_phrase_match_35, v_phoneme_match_36, v_context_match_37, v_voice_build_match_38, v_predictor_state_match_39, v_revision_match_40, v_stopped_41, v_evicted_42), nil
 }
 
-func f5Impl_accept_d3_advancement(f5Depth int, v_unauthorized_audio_55 f5UserTy_Count, v_unauthorized_text_56 f5UserTy_Count, v_leaked_predictor_updates_57 f5UserTy_Count, v_promoted_count_58 f5UserTy_Count, v_pcm_parity_mismatches_59 f5UserTy_Count, v_median_saving_ms_60 f5UserTy_Millis, v_stable_ci95_low_positive_61 bool, v_peak_pcm_bytes_per_turn_62 f5UserTy_BufferBytes) F5Result[bool, RangeError] {
+func f5Impl_accept_d3_advancement(f5Depth int, v_unauthorized_audio_53 f5UserTy_Count, v_unauthorized_text_54 f5UserTy_Count, v_leaked_predictor_updates_55 f5UserTy_Count, v_promoted_count_56 f5UserTy_Count, v_pcm_parity_mismatches_57 f5UserTy_Count, v_median_saving_ms_58 f5UserTy_Millis, v_stable_ci95_low_positive_59 bool, v_peak_pcm_bytes_per_turn_60 f5UserTy_BufferBytes) F5Result[bool, RangeError] {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_unauthorized_audio_55
-	_ = v_unauthorized_text_56
-	_ = v_leaked_predictor_updates_57
-	_ = v_promoted_count_58
-	_ = v_pcm_parity_mismatches_59
-	_ = v_median_saving_ms_60
-	_ = v_stable_ci95_low_positive_61
-	_ = v_peak_pcm_bytes_per_turn_62
-	var _f5Ret_63 F5Result[bool, RangeError]
+	_ = v_unauthorized_audio_53
+	_ = v_unauthorized_text_54
+	_ = v_leaked_predictor_updates_55
+	_ = v_promoted_count_56
+	_ = v_pcm_parity_mismatches_57
+	_ = v_median_saving_ms_58
+	_ = v_stable_ci95_low_positive_59
+	_ = v_peak_pcm_bytes_per_turn_60
+	var _f5Ret_61 F5Result[bool, RangeError]
 	{
+		var _tmp_62 bool
+		_ = _tmp_62
+		var _tmp_63 bool
+		_ = _tmp_63
 		var _tmp_64 bool
 		_ = _tmp_64
 		var _tmp_65 bool
 		_ = _tmp_65
-		var _tmp_66 bool
-		_ = _tmp_66
-		var _tmp_67 bool
-		_ = _tmp_67
-		_tmp_67 = f5Impl_valid_count(f5Depth, v_unauthorized_audio_55)
-		_tmp_66 = !_tmp_67
-		if _tmp_66 {
-			_tmp_65 = true
-		} else {
-			var _tmp_68 bool
-			_ = _tmp_68
-			_tmp_68 = f5Impl_valid_count(f5Depth, v_unauthorized_text_56)
-			_tmp_65 = !_tmp_68
-		}
-		if _tmp_65 {
-			_tmp_64 = true
-		} else {
-			var _tmp_69 bool
-			_ = _tmp_69
-			_tmp_69 = f5Impl_valid_count(f5Depth, v_leaked_predictor_updates_57)
-			_tmp_64 = !_tmp_69
-		}
+		_tmp_65 = f5Impl_valid_count(f5Depth, v_unauthorized_audio_53)
+		_tmp_64 = !_tmp_65
 		if _tmp_64 {
-			var _tmp_70 F5Result[bool, RangeError]
-			_ = _tmp_70
-			var _tmp_71 RangeError
-			_ = _tmp_71
-			_tmp_71 = RangeError{Tag: "CountOutOfRange"}
-			_tmp_70 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_71}
-			var _retV_72 F5Result[bool, RangeError] = _tmp_70
-			return _retV_72
+			_tmp_63 = true
+		} else {
+			var _tmp_66 bool
+			_ = _tmp_66
+			_tmp_66 = f5Impl_valid_count(f5Depth, v_unauthorized_text_54)
+			_tmp_63 = !_tmp_66
 		}
+		if _tmp_63 {
+			_tmp_62 = true
+		} else {
+			var _tmp_67 bool
+			_ = _tmp_67
+			_tmp_67 = f5Impl_valid_count(f5Depth, v_leaked_predictor_updates_55)
+			_tmp_62 = !_tmp_67
+		}
+		if _tmp_62 {
+			var _tmp_68 F5Result[bool, RangeError]
+			_ = _tmp_68
+			var _tmp_69 RangeError
+			_ = _tmp_69
+			_tmp_69 = RangeError{Tag: "CountOutOfRange"}
+			_tmp_68 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_69}
+			var _retV_70 F5Result[bool, RangeError] = _tmp_68
+			return _retV_70
+		}
+		var _tmp_71 bool
+		_ = _tmp_71
+		var _tmp_72 bool
+		_ = _tmp_72
 		var _tmp_73 bool
 		_ = _tmp_73
-		var _tmp_74 bool
-		_ = _tmp_74
-		var _tmp_75 bool
-		_ = _tmp_75
-		_tmp_75 = f5Impl_valid_count(f5Depth, v_promoted_count_58)
-		_tmp_74 = !_tmp_75
-		if _tmp_74 {
-			_tmp_73 = true
+		_tmp_73 = f5Impl_valid_count(f5Depth, v_promoted_count_56)
+		_tmp_72 = !_tmp_73
+		if _tmp_72 {
+			_tmp_71 = true
 		} else {
-			var _tmp_76 bool
+			var _tmp_74 bool
+			_ = _tmp_74
+			_tmp_74 = f5Impl_valid_count(f5Depth, v_pcm_parity_mismatches_57)
+			_tmp_71 = !_tmp_74
+		}
+		if _tmp_71 {
+			var _tmp_75 F5Result[bool, RangeError]
+			_ = _tmp_75
+			var _tmp_76 RangeError
 			_ = _tmp_76
-			_tmp_76 = f5Impl_valid_count(f5Depth, v_pcm_parity_mismatches_59)
-			_tmp_73 = !_tmp_76
+			_tmp_76 = RangeError{Tag: "CountOutOfRange"}
+			_tmp_75 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_76}
+			var _retV_77 F5Result[bool, RangeError] = _tmp_75
+			return _retV_77
 		}
-		if _tmp_73 {
-			var _tmp_77 F5Result[bool, RangeError]
-			_ = _tmp_77
-			var _tmp_78 RangeError
-			_ = _tmp_78
-			_tmp_78 = RangeError{Tag: "CountOutOfRange"}
-			_tmp_77 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_78}
-			var _retV_79 F5Result[bool, RangeError] = _tmp_77
-			return _retV_79
+		var _tmp_78 bool
+		_ = _tmp_78
+		var _tmp_79 bool
+		_ = _tmp_79
+		_tmp_79 = f5Impl_valid_millis(f5Depth, v_median_saving_ms_58)
+		_tmp_78 = !_tmp_79
+		if _tmp_78 {
+			var _tmp_80 F5Result[bool, RangeError]
+			_ = _tmp_80
+			var _tmp_81 RangeError
+			_ = _tmp_81
+			_tmp_81 = RangeError{Tag: "MillisOutOfRange"}
+			_tmp_80 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_81}
+			var _retV_82 F5Result[bool, RangeError] = _tmp_80
+			return _retV_82
 		}
-		var _tmp_80 bool
-		_ = _tmp_80
-		var _tmp_81 bool
-		_ = _tmp_81
-		_tmp_81 = f5Impl_valid_millis(f5Depth, v_median_saving_ms_60)
-		_tmp_80 = !_tmp_81
-		if _tmp_80 {
-			var _tmp_82 F5Result[bool, RangeError]
-			_ = _tmp_82
-			var _tmp_83 RangeError
-			_ = _tmp_83
-			_tmp_83 = RangeError{Tag: "MillisOutOfRange"}
-			_tmp_82 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_83}
-			var _retV_84 F5Result[bool, RangeError] = _tmp_82
-			return _retV_84
+		var _tmp_83 bool
+		_ = _tmp_83
+		var _tmp_84 bool
+		_ = _tmp_84
+		_tmp_84 = f5Impl_valid_buffer_bytes(f5Depth, v_peak_pcm_bytes_per_turn_60)
+		_tmp_83 = !_tmp_84
+		if _tmp_83 {
+			var _tmp_85 F5Result[bool, RangeError]
+			_ = _tmp_85
+			var _tmp_86 RangeError
+			_ = _tmp_86
+			_tmp_86 = RangeError{Tag: "BufferBytesOutOfRange"}
+			_tmp_85 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_86}
+			var _retV_87 F5Result[bool, RangeError] = _tmp_85
+			return _retV_87
 		}
-		var _tmp_85 bool
-		_ = _tmp_85
-		var _tmp_86 bool
-		_ = _tmp_86
-		_tmp_86 = f5Impl_valid_buffer_bytes(f5Depth, v_peak_pcm_bytes_per_turn_62)
-		_tmp_85 = !_tmp_86
-		if _tmp_85 {
-			var _tmp_87 F5Result[bool, RangeError]
-			_ = _tmp_87
-			var _tmp_88 RangeError
-			_ = _tmp_88
-			_tmp_88 = RangeError{Tag: "BufferBytesOutOfRange"}
-			_tmp_87 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_88}
-			var _retV_89 F5Result[bool, RangeError] = _tmp_87
-			return _retV_89
-		}
+		var _tmp_88 bool
+		_ = _tmp_88
+		var _tmp_89 bool
+		_ = _tmp_89
 		var _tmp_90 bool
 		_ = _tmp_90
-		var _tmp_91 bool
-		_ = _tmp_91
+		_tmp_90 = (v_unauthorized_audio_53 == uint64(0))
+		if _tmp_90 {
+			_tmp_89 = (v_unauthorized_text_54 == uint64(0))
+		} else {
+			_tmp_89 = false
+		}
+		if _tmp_89 {
+			_tmp_88 = (v_leaked_predictor_updates_55 == uint64(0))
+		} else {
+			_tmp_88 = false
+		}
+		var v_safety_ok_91 bool = _tmp_88
+		_ = v_safety_ok_91
 		var _tmp_92 bool
 		_ = _tmp_92
-		_tmp_92 = f5Eq_34(v_unauthorized_audio_55, uint64(0))
-		if _tmp_92 {
-			_tmp_91 = f5Eq_34(v_unauthorized_text_56, uint64(0))
+		var _tmp_93 bool
+		_ = _tmp_93
+		_tmp_93 = (v_promoted_count_56 > uint64(0))
+		if _tmp_93 {
+			_tmp_92 = (v_pcm_parity_mismatches_57 == uint64(0))
 		} else {
-			_tmp_91 = false
+			_tmp_92 = false
 		}
-		if _tmp_91 {
-			_tmp_90 = f5Eq_34(v_leaked_predictor_updates_57, uint64(0))
-		} else {
-			_tmp_90 = false
-		}
-		var v_safety_ok_93 bool = _tmp_90
-		_ = v_safety_ok_93
-		var _tmp_94 bool
-		_ = _tmp_94
+		var v_parity_ok_94 bool = _tmp_92
+		_ = v_parity_ok_94
 		var _tmp_95 bool
 		_ = _tmp_95
-		_tmp_95 = f5Cmp_3(v_promoted_count_58, uint64(0)) > 0
-		if _tmp_95 {
-			_tmp_94 = f5Eq_34(v_pcm_parity_mismatches_59, uint64(0))
-		} else {
-			_tmp_94 = false
-		}
-		var v_parity_ok_96 bool = _tmp_94
-		_ = v_parity_ok_96
+		var _tmp_96 bool
+		_ = _tmp_96
 		var _tmp_97 bool
 		_ = _tmp_97
-		var _tmp_98 bool
-		_ = _tmp_98
+		_tmp_97 = (v_median_saving_ms_58 >= uint64(40))
+		if _tmp_97 {
+			_tmp_96 = v_stable_ci95_low_positive_59
+		} else {
+			_tmp_96 = false
+		}
+		if _tmp_96 {
+			_tmp_95 = (v_peak_pcm_bytes_per_turn_60 <= uint64(64000))
+		} else {
+			_tmp_95 = false
+		}
+		var v_perf_ok_98 bool = _tmp_95
+		_ = v_perf_ok_98
 		var _tmp_99 bool
 		_ = _tmp_99
-		_tmp_99 = f5Cmp_3(v_median_saving_ms_60, uint64(40)) >= 0
-		if _tmp_99 {
-			_tmp_98 = v_stable_ci95_low_positive_61
+		var _tmp_100 bool
+		_ = _tmp_100
+		if v_safety_ok_91 {
+			_tmp_100 = v_parity_ok_94
 		} else {
-			_tmp_98 = false
+			_tmp_100 = false
 		}
-		if _tmp_98 {
-			_tmp_97 = f5Cmp_3(v_peak_pcm_bytes_per_turn_62, uint64(64000)) <= 0
+		if _tmp_100 {
+			_tmp_99 = v_perf_ok_98
 		} else {
-			_tmp_97 = false
+			_tmp_99 = false
 		}
-		var v_perf_ok_100 bool = _tmp_97
-		_ = v_perf_ok_100
-		var _tmp_101 bool
-		_ = _tmp_101
-		var _tmp_102 bool
-		_ = _tmp_102
-		if v_safety_ok_93 {
-			_tmp_102 = v_parity_ok_96
-		} else {
-			_tmp_102 = false
-		}
-		if _tmp_102 {
-			_tmp_101 = v_perf_ok_100
-		} else {
-			_tmp_101 = false
-		}
-		_f5Ret_63 = F5Result[bool, RangeError]{Ok: true, Val: _tmp_101}
+		_f5Ret_61 = F5Result[bool, RangeError]{Ok: true, Val: _tmp_99}
 	}
-	return _f5Ret_63
+	return _f5Ret_61
 }
 
-func AcceptD3Advancement(v_unauthorized_audio_55 f5UserTy_Count, v_unauthorized_text_56 f5UserTy_Count, v_leaked_predictor_updates_57 f5UserTy_Count, v_promoted_count_58 f5UserTy_Count, v_pcm_parity_mismatches_59 f5UserTy_Count, v_median_saving_ms_60 f5UserTy_Millis, v_stable_ci95_low_positive_61 bool, v_peak_pcm_bytes_per_turn_62 f5UserTy_BufferBytes) F5Result[bool, RangeError] {
-	return f5Impl_accept_d3_advancement(0, v_unauthorized_audio_55, v_unauthorized_text_56, v_leaked_predictor_updates_57, v_promoted_count_58, v_pcm_parity_mismatches_59, v_median_saving_ms_60, v_stable_ci95_low_positive_61, v_peak_pcm_bytes_per_turn_62)
+func AcceptD3Advancement(v_unauthorized_audio_53 f5UserTy_Count, v_unauthorized_text_54 f5UserTy_Count, v_leaked_predictor_updates_55 f5UserTy_Count, v_promoted_count_56 f5UserTy_Count, v_pcm_parity_mismatches_57 f5UserTy_Count, v_median_saving_ms_58 f5UserTy_Millis, v_stable_ci95_low_positive_59 bool, v_peak_pcm_bytes_per_turn_60 f5UserTy_BufferBytes) F5Result[bool, RangeError] {
+	return f5Impl_accept_d3_advancement(0, v_unauthorized_audio_53, v_unauthorized_text_54, v_leaked_predictor_updates_55, v_promoted_count_56, v_pcm_parity_mismatches_57, v_median_saving_ms_58, v_stable_ci95_low_positive_59, v_peak_pcm_bytes_per_turn_60)
 }
 
 // TryAcceptD3Advancement validates bounds before evaluation and converts runtime traps to error.
-func TryAcceptD3Advancement(v_unauthorized_audio_55 f5UserTy_Count, v_unauthorized_text_56 f5UserTy_Count, v_leaked_predictor_updates_57 f5UserTy_Count, v_promoted_count_58 f5UserTy_Count, v_pcm_parity_mismatches_59 f5UserTy_Count, v_median_saving_ms_60 f5UserTy_Millis, v_stable_ci95_low_positive_61 bool, v_peak_pcm_bytes_per_turn_62 f5UserTy_BufferBytes) (ret F5Result[bool, RangeError], err error) {
+func TryAcceptD3Advancement(v_unauthorized_audio_53 f5UserTy_Count, v_unauthorized_text_54 f5UserTy_Count, v_leaked_predictor_updates_55 f5UserTy_Count, v_promoted_count_56 f5UserTy_Count, v_pcm_parity_mismatches_57 f5UserTy_Count, v_median_saving_ms_58 f5UserTy_Millis, v_stable_ci95_low_positive_59 bool, v_peak_pcm_bytes_per_turn_60 f5UserTy_BufferBytes) (ret F5Result[bool, RangeError], err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -585,5 +576,5 @@ func TryAcceptD3Advancement(v_unauthorized_audio_55 f5UserTy_Count, v_unauthoriz
 			panic(r)
 		}
 	}()
-	return AcceptD3Advancement(v_unauthorized_audio_55, v_unauthorized_text_56, v_leaked_predictor_updates_57, v_promoted_count_58, v_pcm_parity_mismatches_59, v_median_saving_ms_60, v_stable_ci95_low_positive_61, v_peak_pcm_bytes_per_turn_62), nil
+	return AcceptD3Advancement(v_unauthorized_audio_53, v_unauthorized_text_54, v_leaked_predictor_updates_55, v_promoted_count_56, v_pcm_parity_mismatches_57, v_median_saving_ms_58, v_stable_ci95_low_positive_59, v_peak_pcm_bytes_per_turn_60), nil
 }

@@ -28,11 +28,14 @@ func (e F5TrapError) Error() string { return f5fmt.Sprintf("%s: %s", e.Code, e.M
 const f5MaxCallDepth = 8
 
 func f5AssertDepth(depth int) int {
-	next := depth + 1
-	if next > f5MaxCallDepth {
-		panic(F5TrapError{Code: "F5-BOUND", Message: f5fmt.Sprintf("call depth %d exceeds MaxCallDepth %d", next, f5MaxCallDepth)})
+	if depth >= f5MaxCallDepth {
+		f5TrapDepth(depth + 1)
 	}
-	return next
+	return depth + 1
+}
+
+func f5TrapDepth(depth int) {
+	panic(F5TrapError{Code: "F5-BOUND", Message: f5fmt.Sprintf("call depth %d exceeds MaxCallDepth %d", depth, f5MaxCallDepth)})
 }
 
 type F5Result[T any, E any] struct {
@@ -189,18 +192,6 @@ func RangeError_BudgetTokensOutOfRange() RangeError {
 	return RangeError{Tag: "BudgetTokensOutOfRange"}
 }
 
-func f5Cmp_13(a, b uint64) int {
-	if a < b {
-		return -1
-	}
-	if a > b {
-		return 1
-	}
-	return 0
-}
-
-func f5Eq_24(a, b uint64) bool { return f5Cmp_13(a, b) == 0 }
-
 func f5Impl_admit_context_item(f5Depth int, v_same_session_1 bool, v_epoch_match_2 bool, v_is_pinned_correction_3 bool, v_is_open_obligation_4 bool, v_is_superseded_5 bool, v_item_tokens_6 uint64, v_remaining_budget_7 uint64, v_relevance_ppm_8 uint64) F5Result[AdmitDecision, RangeError] {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
@@ -220,31 +211,33 @@ func f5Impl_admit_context_item(f5Depth int, v_same_session_1 bool, v_epoch_match
 		_ = v_max_score_ppm_11
 		var _tmp_12 bool
 		_ = _tmp_12
-		_tmp_12 = f5Cmp_13(v_item_tokens_6, v_max_tokens_10) > 0
+		_tmp_12 = (v_item_tokens_6 > v_max_tokens_10)
 		if _tmp_12 {
-			var _tmp_14 RangeError
-			_ = _tmp_14
-			_tmp_14 = RangeError{Tag: "ItemTokensOutOfRange"}
-			_f5Ret_9 = F5Result[AdmitDecision, RangeError]{Ok: false, Err: _tmp_14}
+			var _tmp_13 RangeError
+			_ = _tmp_13
+			_tmp_13 = RangeError{Tag: "ItemTokensOutOfRange"}
+			_f5Ret_9 = F5Result[AdmitDecision, RangeError]{Ok: false, Err: _tmp_13}
 		} else {
-			var _tmp_15 bool
-			_ = _tmp_15
-			_tmp_15 = f5Cmp_13(v_remaining_budget_7, v_max_tokens_10) > 0
-			if _tmp_15 {
-				var _tmp_16 RangeError
-				_ = _tmp_16
-				_tmp_16 = RangeError{Tag: "RemainingBudgetOutOfRange"}
-				_f5Ret_9 = F5Result[AdmitDecision, RangeError]{Ok: false, Err: _tmp_16}
+			var _tmp_14 bool
+			_ = _tmp_14
+			_tmp_14 = (v_remaining_budget_7 > v_max_tokens_10)
+			if _tmp_14 {
+				var _tmp_15 RangeError
+				_ = _tmp_15
+				_tmp_15 = RangeError{Tag: "RemainingBudgetOutOfRange"}
+				_f5Ret_9 = F5Result[AdmitDecision, RangeError]{Ok: false, Err: _tmp_15}
 			} else {
-				var _tmp_17 bool
-				_ = _tmp_17
-				_tmp_17 = f5Cmp_13(v_relevance_ppm_8, v_max_score_ppm_11) > 0
-				if _tmp_17 {
-					var _tmp_18 RangeError
-					_ = _tmp_18
-					_tmp_18 = RangeError{Tag: "RelevancePPMOutOfRange"}
-					_f5Ret_9 = F5Result[AdmitDecision, RangeError]{Ok: false, Err: _tmp_18}
+				var _tmp_16 bool
+				_ = _tmp_16
+				_tmp_16 = (v_relevance_ppm_8 > v_max_score_ppm_11)
+				if _tmp_16 {
+					var _tmp_17 RangeError
+					_ = _tmp_17
+					_tmp_17 = RangeError{Tag: "RelevancePPMOutOfRange"}
+					_f5Ret_9 = F5Result[AdmitDecision, RangeError]{Ok: false, Err: _tmp_17}
 				} else {
+					var _tmp_18 bool
+					_ = _tmp_18
 					var _tmp_19 bool
 					_ = _tmp_19
 					var _tmp_20 bool
@@ -253,61 +246,59 @@ func f5Impl_admit_context_item(f5Depth int, v_same_session_1 bool, v_epoch_match
 					_ = _tmp_21
 					var _tmp_22 bool
 					_ = _tmp_22
-					var _tmp_23 bool
-					_ = _tmp_23
-					_tmp_23 = !v_same_session_1
-					if _tmp_23 {
-						_tmp_22 = true
-					} else {
-						_tmp_22 = !v_epoch_match_2
-					}
+					_tmp_22 = !v_same_session_1
 					if _tmp_22 {
 						_tmp_21 = true
 					} else {
-						_tmp_21 = v_is_superseded_5
+						_tmp_21 = !v_epoch_match_2
 					}
 					if _tmp_21 {
 						_tmp_20 = true
 					} else {
-						_tmp_20 = f5Eq_24(v_item_tokens_6, uint64(0))
+						_tmp_20 = v_is_superseded_5
 					}
 					if _tmp_20 {
 						_tmp_19 = true
 					} else {
-						_tmp_19 = f5Cmp_13(v_item_tokens_6, v_remaining_budget_7) > 0
+						_tmp_19 = (v_item_tokens_6 == uint64(0))
 					}
 					if _tmp_19 {
-						var _tmp_25 AdmitDecision
-						_ = _tmp_25
-						_tmp_25 = AdmitDecision{Tag: "Reject"}
-						_f5Ret_9 = F5Result[AdmitDecision, RangeError]{Ok: true, Val: _tmp_25}
+						_tmp_18 = true
 					} else {
-						var _tmp_26 bool
-						_ = _tmp_26
+						_tmp_18 = (v_item_tokens_6 > v_remaining_budget_7)
+					}
+					if _tmp_18 {
+						var _tmp_23 AdmitDecision
+						_ = _tmp_23
+						_tmp_23 = AdmitDecision{Tag: "Reject"}
+						_f5Ret_9 = F5Result[AdmitDecision, RangeError]{Ok: true, Val: _tmp_23}
+					} else {
+						var _tmp_24 bool
+						_ = _tmp_24
 						if v_is_pinned_correction_3 {
-							_tmp_26 = true
+							_tmp_24 = true
 						} else {
-							_tmp_26 = v_is_open_obligation_4
+							_tmp_24 = v_is_open_obligation_4
 						}
-						if _tmp_26 {
-							var _tmp_27 AdmitDecision
-							_ = _tmp_27
-							_tmp_27 = AdmitDecision{Tag: "AdmitPinned"}
-							_f5Ret_9 = F5Result[AdmitDecision, RangeError]{Ok: true, Val: _tmp_27}
+						if _tmp_24 {
+							var _tmp_25 AdmitDecision
+							_ = _tmp_25
+							_tmp_25 = AdmitDecision{Tag: "AdmitPinned"}
+							_f5Ret_9 = F5Result[AdmitDecision, RangeError]{Ok: true, Val: _tmp_25}
 						} else {
-							var _tmp_28 bool
-							_ = _tmp_28
-							_tmp_28 = f5Cmp_13(v_relevance_ppm_8, uint64(200000)) >= 0
-							if _tmp_28 {
-								var _tmp_29 AdmitDecision
-								_ = _tmp_29
-								_tmp_29 = AdmitDecision{Tag: "AdmitRelevant"}
-								_f5Ret_9 = F5Result[AdmitDecision, RangeError]{Ok: true, Val: _tmp_29}
+							var _tmp_26 bool
+							_ = _tmp_26
+							_tmp_26 = (v_relevance_ppm_8 >= uint64(200000))
+							if _tmp_26 {
+								var _tmp_27 AdmitDecision
+								_ = _tmp_27
+								_tmp_27 = AdmitDecision{Tag: "AdmitRelevant"}
+								_f5Ret_9 = F5Result[AdmitDecision, RangeError]{Ok: true, Val: _tmp_27}
 							} else {
-								var _tmp_30 AdmitDecision
-								_ = _tmp_30
-								_tmp_30 = AdmitDecision{Tag: "Reject"}
-								_f5Ret_9 = F5Result[AdmitDecision, RangeError]{Ok: true, Val: _tmp_30}
+								var _tmp_28 AdmitDecision
+								_ = _tmp_28
+								_tmp_28 = AdmitDecision{Tag: "Reject"}
+								_f5Ret_9 = F5Result[AdmitDecision, RangeError]{Ok: true, Val: _tmp_28}
 							}
 						}
 					}
@@ -336,43 +327,43 @@ func TryAdmitContextItem(v_same_session_1 bool, v_epoch_match_2 bool, v_is_pinne
 	return AdmitContextItem(v_same_session_1, v_epoch_match_2, v_is_pinned_correction_3, v_is_open_obligation_4, v_is_superseded_5, v_item_tokens_6, v_remaining_budget_7, v_relevance_ppm_8), nil
 }
 
-func f5Impl_use_budgeted_selector(f5Depth int, v_enabled_31 bool, v_budget_tokens_32 uint64) F5Result[bool, RangeError] {
+func f5Impl_use_budgeted_selector(f5Depth int, v_enabled_29 bool, v_budget_tokens_30 uint64) F5Result[bool, RangeError] {
 	f5Depth = f5AssertDepth(f5Depth)
 	_ = f5Depth
-	_ = v_enabled_31
-	_ = v_budget_tokens_32
-	var _f5Ret_33 F5Result[bool, RangeError]
+	_ = v_enabled_29
+	_ = v_budget_tokens_30
+	var _f5Ret_31 F5Result[bool, RangeError]
 	{
-		var v_max_tokens_34 uint64 = uint64(100000)
-		_ = v_max_tokens_34
-		var _tmp_35 bool
-		_ = _tmp_35
-		_tmp_35 = f5Cmp_13(v_budget_tokens_32, v_max_tokens_34) > 0
-		if _tmp_35 {
-			var _tmp_36 RangeError
-			_ = _tmp_36
-			_tmp_36 = RangeError{Tag: "BudgetTokensOutOfRange"}
-			_f5Ret_33 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_36}
+		var v_max_tokens_32 uint64 = uint64(100000)
+		_ = v_max_tokens_32
+		var _tmp_33 bool
+		_ = _tmp_33
+		_tmp_33 = (v_budget_tokens_30 > v_max_tokens_32)
+		if _tmp_33 {
+			var _tmp_34 RangeError
+			_ = _tmp_34
+			_tmp_34 = RangeError{Tag: "BudgetTokensOutOfRange"}
+			_f5Ret_31 = F5Result[bool, RangeError]{Ok: false, Err: _tmp_34}
 		} else {
-			var _tmp_37 bool
-			_ = _tmp_37
-			if v_enabled_31 {
-				_tmp_37 = f5Cmp_13(v_budget_tokens_32, uint64(0)) > 0
+			var _tmp_35 bool
+			_ = _tmp_35
+			if v_enabled_29 {
+				_tmp_35 = (v_budget_tokens_30 > uint64(0))
 			} else {
-				_tmp_37 = false
+				_tmp_35 = false
 			}
-			_f5Ret_33 = F5Result[bool, RangeError]{Ok: true, Val: _tmp_37}
+			_f5Ret_31 = F5Result[bool, RangeError]{Ok: true, Val: _tmp_35}
 		}
 	}
-	return _f5Ret_33
+	return _f5Ret_31
 }
 
-func UseBudgetedSelector(v_enabled_31 bool, v_budget_tokens_32 uint64) F5Result[bool, RangeError] {
-	return f5Impl_use_budgeted_selector(0, v_enabled_31, v_budget_tokens_32)
+func UseBudgetedSelector(v_enabled_29 bool, v_budget_tokens_30 uint64) F5Result[bool, RangeError] {
+	return f5Impl_use_budgeted_selector(0, v_enabled_29, v_budget_tokens_30)
 }
 
 // TryUseBudgetedSelector validates bounds before evaluation and converts runtime traps to error.
-func TryUseBudgetedSelector(v_enabled_31 bool, v_budget_tokens_32 uint64) (ret F5Result[bool, RangeError], err error) {
+func TryUseBudgetedSelector(v_enabled_29 bool, v_budget_tokens_30 uint64) (ret F5Result[bool, RangeError], err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if te, ok := r.(F5TrapError); ok {
@@ -382,5 +373,5 @@ func TryUseBudgetedSelector(v_enabled_31 bool, v_budget_tokens_32 uint64) (ret F
 			panic(r)
 		}
 	}()
-	return UseBudgetedSelector(v_enabled_31, v_budget_tokens_32), nil
+	return UseBudgetedSelector(v_enabled_29, v_budget_tokens_30), nil
 }
