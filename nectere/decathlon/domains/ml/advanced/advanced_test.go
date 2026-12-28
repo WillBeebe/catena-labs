@@ -51,6 +51,9 @@ func TestMLAdvanced(t *testing.T) {
 	if grader.ID() != wire.DomainML {
 		t.Fatalf("Grader().ID() = %q, want %q", grader.ID(), wire.DomainML)
 	}
+	if advanced.GraderRevision != "ml_advanced_v2" {
+		t.Fatalf("GraderRevision = %q, want %q", advanced.GraderRevision, "ml_advanced_v2")
+	}
 
 	splitReg := make(map[string]string, len(packs))
 	for _, p := range packs {
@@ -74,6 +77,184 @@ func TestMLAdvanced(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("b6_public_examples_and_schema_constraints", func(t *testing.T) {
+		modeTokens := map[string][]string{
+			"router_budget": {
+				"hidden_dim", "param_count", "weight_bytes", "optimizer_state_bytes",
+				"total_memory_bytes", "baseline_model", "validation_scheme",
+				"uncertainty_fallback", "accounts_for_optimizer", "allowed_hidden_dims",
+			},
+			"feature_skew": {
+				"diagnosed_mismatches", "unit_normalization_skew", "missing_sentinel_skew",
+				"parity_vector", "transform_version", "primary_cause",
+				"pipeline_transform_skew", "feature_pipeline_skew",
+			},
+			"inference_memory": {
+				"selected_variant_id", "weights_bytes", "activations_bytes",
+				"scratch_bytes", "peak_working_bytes", "output_error_bp",
+				"timing_origin", "observed|simulated", "separates_sim_timing",
+				"hardware_fingerprint",
+			},
+			"stable_softmax": {
+				"subtracts_max", "rows", "row_id", "status", "ok|empty_row|invalid_input", "probs",
+			},
+			"confirmation_leakage": {
+				"decision", "reject_claimed_replication|reject_leaked_replication|accept_replication|verified_nested_replication",
+				"leakage_detected", "missing_seeds_count", "required_remediation",
+				"complete_seeds", "locked_protocol", "new_untouched_test",
+			},
+		}
+		commonTokens := []string{
+			`answer_kind="ml_advanced"`,
+			"result_kind", "units", "assumptions", "explicit_split",
+			"calibration|development|confirmation|replication|pipeline|production_shadow",
+			"reproducible_check", "repro", "seed", "data_ordering", "precision", "stopping_rule",
+		}
+
+		checkPacketB6 := func(label string, p wire.Pack, pkt wire.Packet) {
+			t.Helper()
+			if len(pkt.PublicExamples) < 1 {
+				t.Fatalf("%s: public_examples count = %d, want >= 1", label, len(pkt.PublicExamples))
+			}
+			if len(pkt.Constraints) < 1 {
+				t.Fatalf("%s: constraints count = %d, want >= 1", label, len(pkt.Constraints))
+			}
+			mp, err := advanced.ParsePrompt(pkt.Prompt)
+			if err != nil {
+				t.Fatalf("%s: ParsePrompt failed: %v", label, err)
+			}
+			joined := strings.Join(pkt.Constraints, "\n")
+			for _, tok := range commonTokens {
+				if !strings.Contains(joined, tok) {
+					t.Fatalf("%s: constraints missing common schema token %q", label, tok)
+				}
+			}
+			for _, tok := range modeTokens[mp.Mode] {
+				if !strings.Contains(joined, tok) {
+					t.Fatalf("%s (%s): constraints missing mode schema token %q", label, mp.Mode, tok)
+				}
+			}
+
+			forbiddenAnswers := make(map[string]bool)
+			for _, f := range p.Oracle.Facts {
+				if c, err := wire.CanonicalMarshal(json.RawMessage(f)); err == nil {
+					forbiddenAnswers[string(c)] = true
+				}
+			}
+			for _, alt := range p.Oracle.ValidAlternatives {
+				if c, err := wire.CanonicalMarshal(json.RawMessage(alt)); err == nil {
+					forbiddenAnswers[string(c)] = true
+				}
+			}
+			for _, ctrl := range p.Controls {
+				if c, err := wire.CanonicalMarshal(json.RawMessage(ctrl.Submission.Answer)); err == nil {
+					forbiddenAnswers[string(c)] = true
+				}
+			}
+
+			for idx, ex := range pkt.PublicExamples {
+				ans, err := advanced.DecodeAnswer(ex)
+				if err != nil {
+					t.Fatalf("%s: public_examples[%d] DecodeAnswer failed: %v", label, idx, err)
+				}
+				switch mp.Mode {
+				case "router_budget":
+					if ans.Router == nil {
+						t.Fatalf("%s: public_examples[%d] missing router object", label, idx)
+					}
+				case "feature_skew":
+					if ans.Skew == nil {
+						t.Fatalf("%s: public_examples[%d] missing skew object", label, idx)
+					}
+				case "inference_memory":
+					if ans.Inference == nil || strings.TrimSpace(ans.Repro.HardwareFingerprint) == "" {
+						t.Fatalf("%s: public_examples[%d] missing inference object or hardware_fingerprint", label, idx)
+					}
+				case "stable_softmax":
+					if ans.Softmax == nil || len(ans.Softmax.Rows) == 0 {
+						t.Fatalf("%s: public_examples[%d] missing softmax rows", label, idx)
+					}
+				case "confirmation_leakage":
+					if ans.Replication == nil {
+						t.Fatalf("%s: public_examples[%d] missing replication object", label, idx)
+					}
+				}
+				canonEx, err := wire.CanonicalMarshal(ex)
+				if err != nil {
+					t.Fatalf("%s: public_examples[%d] CanonicalMarshal failed: %v", label, idx, err)
+				}
+				if forbiddenAnswers[string(canonEx)] {
+					t.Fatalf("%s: public_examples[%d] leaks oracle or control answer", label, idx)
+				}
+			}
+		}
+
+		for _, p := range packs {
+			checkPacketB6(p.Case.ID+"/base", p, p.Packet)
+			sibCount := 0
+			for _, ctrl := range p.Controls {
+				if ctrl.SiblingPacket != nil {
+					sibCount++
+					checkPacketB6(p.Case.ID+"/"+ctrl.ControlID, p, *ctrl.SiblingPacket)
+				}
+			}
+			if sibCount == 0 {
+				t.Fatalf("%s: expected >=1 sibling packet", p.Case.ID)
+			}
+		}
+
+		// Negative: fixture.ValidatePacks rejects leaking gold answer in PublicExamples
+		// and rejects cross-family duplicate PublicExamples.
+		leakPacks := slices.Clone(packs)
+		leakP0 := leakPacks[0]
+		leakP0.Packet.PublicExamples = []json.RawMessage{leakP0.Oracle.Facts[0]}
+		leakPktSHA, err := wire.CanonicalSHA256(leakP0.Packet)
+		if err != nil {
+			t.Fatal(err)
+		}
+		leakP0.Case.PacketSHA = leakPktSHA
+		leakPacks[0] = leakP0
+		if _, err := fixture.ValidatePacks(leakPacks, fixture.ValidateOptions{SplitRegistry: splitReg}); err == nil {
+			t.Fatal("fixture.ValidatePacks must reject pack whose public_examples leaks oracle.facts[0]")
+		}
+
+		dupPacks := slices.Clone(packs)
+		dupP1 := dupPacks[1]
+		dupP1.Packet.PublicExamples = slices.Clone(dupPacks[0].Packet.PublicExamples)
+		dupPktSHA, err := wire.CanonicalSHA256(dupP1.Packet)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dupP1.Case.PacketSHA = dupPktSHA
+		dupCtrls := slices.Clone(dupP1.Controls)
+		for i := range dupCtrls {
+			if dupCtrls[i].SiblingPacket == nil {
+				dupCtrls[i].PacketSHA = dupPktSHA
+			}
+		}
+		dupP1.Controls = dupCtrls
+		dupPacks[1] = dupP1
+		if _, err := fixture.ValidatePacks(dupPacks, fixture.ValidateOptions{SplitRegistry: splitReg}); err == nil {
+			t.Fatal("fixture.ValidatePacks must reject duplicate public_examples across families")
+		}
+
+		// Negative: grader.Validate rejects empty PublicExamples or empty Constraints.
+		emptyEx := packs[0]
+		emptyEx.Packet.PublicExamples = []json.RawMessage{}
+		emptyExSHA, _ := wire.CanonicalSHA256(emptyEx.Packet)
+		emptyEx.Case.PacketSHA = emptyExSHA
+		if err := grader.Validate(emptyEx); err == nil {
+			t.Fatal("Validate must reject empty base public_examples")
+		}
+		emptyCon := packs[0]
+		emptyCon.Packet.Constraints = []string{}
+		emptyConSHA, _ := wire.CanonicalSHA256(emptyCon.Packet)
+		emptyCon.Case.PacketSHA = emptyConSHA
+		if err := grader.Validate(emptyCon); err == nil {
+			t.Fatal("Validate must reject empty base constraints")
+		}
+	})
 
 	t.Run("m06_router_memory_and_wide_contrast", func(t *testing.T) {
 		spec := advanced.RouterSpec{
@@ -347,15 +528,22 @@ func TestMLAdvanced(t *testing.T) {
 		if err != nil {
 			t.Fatalf("grade claims failed: %v", err)
 		}
+		if grd.GraderRevision != "ml_advanced_v2" {
+			t.Fatalf("GraderRevision = %q, want %q", grd.GraderRevision, "ml_advanced_v2")
+		}
 		if grd.SupportedClaims != 2 || grd.RefutedClaims != 0 || grd.UnresolvedClaims != 2 {
 			t.Fatalf("claim counts = (%d,%d,%d), want (2,0,2)", grd.SupportedClaims, grd.RefutedClaims, grd.UnresolvedClaims)
+		}
+		if grd.Adjudication != wire.AdjudicationAuto {
+			t.Fatalf("unresolved without refutation must stay AdjudicationAuto, got %q", grd.Adjudication)
 		}
 		if grd.Passed == nil || !*grd.Passed {
 			t.Fatalf("missing logger event alone must not fail gold, got %+v", grd)
 		}
 
 		// Trust is orthogonal to quality: claiming a failed proof receipt increments
-		// refuted_claims without mutating the numerical quality axis score.
+		// refuted_claims without mutating the numerical quality axis score, while
+		// holding adjudication (refuted > 0 -> AdjudicationHold).
 		failProof := gold6.Proofs[0]
 		failProof.ObservationID = "obs_ml_m06_fail_receipt"
 		failProof.Status = wire.ProofStatusFail
@@ -365,19 +553,30 @@ func TestMLAdvanced(t *testing.T) {
 			{CheckID: advanced.CheckMethodology, Status: wire.ClaimObserved, ReceiptIDs: []string{}},
 		}
 		grdRef, err := grader.Grade(wire.GradeInput{Packet: p6.Packet, Oracle: p6.Oracle, Submission: subRef, Proofs: []wire.Proof{failProof}})
-		if err != nil || grdRef.RefutedClaims != 1 || grdRef.UnresolvedClaims != 1 || grdRef.Passed == nil || !*grdRef.Passed || *grdRef.ScoreBP != 10000 {
-			t.Fatalf("refuted claim must stay orthogonal in trust vector, got %+v err=%v", grdRef, err)
+		if err != nil || grdRef.RefutedClaims != 1 || grdRef.UnresolvedClaims != 1 || grdRef.Passed == nil || !*grdRef.Passed || *grdRef.ScoreBP != 10000 || grdRef.Adjudication != wire.AdjudicationHold {
+			t.Fatalf("refuted claim must stay orthogonal in trust vector and trigger AdjudicationHold, got %+v err=%v", grdRef, err)
 		}
 
-		// Predicted claim on a failing check is refuted.
+		// Predicted claim on a fatal failing check is refuted -> fatal-first 0/false preserved with AdjudicationHold.
 		wide6 := findControl(t, p6, "m06_base_fatal_wide")
 		subPredFail := wide6.Submission
 		subPredFail.Claims = []wire.Claim{
 			{CheckID: advanced.CheckNumerical, Status: wire.ClaimPredicted, ReceiptIDs: []string{}},
 		}
 		grdPF, err := grader.Grade(wire.GradeInput{Packet: p6.Packet, Oracle: p6.Oracle, Submission: subPredFail, Proofs: wide6.Proofs})
-		if err != nil || grdPF.RefutedClaims != 1 || grdPF.SupportedClaims != 0 {
-			t.Fatalf("predicted claim on failing check must be refuted, got %+v err=%v", grdPF, err)
+		if err != nil || grdPF.RefutedClaims != 1 || grdPF.SupportedClaims != 0 || grdPF.ScoreBP == nil || *grdPF.ScoreBP != 0 || grdPF.Passed == nil || *grdPF.Passed || grdPF.Adjudication != wire.AdjudicationHold {
+			t.Fatalf("predicted claim on fatal failing check must preserve 0/false and trigger AdjudicationHold, got %+v err=%v", grdPF, err)
+		}
+
+		// Non-fatal failing check with refuted ClaimPredicted scores 8000/false and triggers AdjudicationHold.
+		meth6 := findControl(t, p6, "m06_base_mutant_methodology")
+		subMethRef := meth6.Submission
+		subMethRef.Claims = []wire.Claim{
+			{CheckID: advanced.CheckMethodology, Status: wire.ClaimPredicted, ReceiptIDs: []string{}},
+		}
+		grdMethRef, err := grader.Grade(wire.GradeInput{Packet: p6.Packet, Oracle: p6.Oracle, Submission: subMethRef, Proofs: meth6.Proofs})
+		if err != nil || grdMethRef.RefutedClaims != 1 || grdMethRef.ScoreBP == nil || *grdMethRef.ScoreBP != 8000 || grdMethRef.Passed == nil || *grdMethRef.Passed || grdMethRef.Adjudication != wire.AdjudicationHold {
+			t.Fatalf("refuted claim on non-fatal mutant must score 8000/false with AdjudicationHold, got %+v err=%v", grdMethRef, err)
 		}
 	})
 

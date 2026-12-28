@@ -57,6 +57,38 @@ func opaqueItemKey(seedTag string) string {
 	return "item_" + wire.DigestBytes([]byte(seedTag))[:16]
 }
 
+func mlAdvConstraints(mode string) []string {
+	common := []string{
+		`Return one JSON object for answer_kind="ml_advanced" using strict JSON (no duplicate keys, no null values, no unknown fields, no JSON floating-point or NaN/Inf literals).`,
+		"Required top-level fields: result_kind (string, non-empty), units (string, non-empty), assumptions ([]string, 1..8 non-empty strings), explicit_split (string enum: calibration|development|confirmation|replication|pipeline|production_shadow; must equal prompt.split), reproducible_check (string, non-empty, <=256 chars), repro (object).",
+		"repro object fields: seed (int64, >0), data_ordering (string, non-empty), precision (string, non-empty), stopping_rule (string, non-empty), hardware_fingerprint (string; optional except required non-empty for mode=inference_memory).",
+	}
+	switch mode {
+	case "router_budget":
+		return append(common,
+			"Required mode object router: {hidden_dim: int64 (must be in prompt.router.allowed_hidden_dims), param_count: int64, weight_bytes: int64, optimizer_state_bytes: int64, total_memory_bytes: int64 (<=prompt.router.max_total_memory_bytes), baseline_model: string (non-empty), validation_scheme: string (non-empty, must specify unseen or group validation), uncertainty_fallback: string (non-empty), accounts_for_optimizer: bool (must be true)}.",
+		)
+	case "feature_skew":
+		return append(common,
+			"Required mode object skew: {diagnosed_mismatches: []string (exact set from enum: unit_normalization_skew, missing_sentinel_skew), parity_vector: []int64 (exact standardized values after sentinel imputation), transform_version: string (non-empty, must not be unversioned or none), primary_cause: string enum (pipeline_transform_skew|feature_pipeline_skew)}.",
+		)
+	case "inference_memory":
+		return append(common,
+			"Required mode object inference: {selected_variant_id: string (must match prompt.inference.candidates[].id), weights_bytes: int64, activations_bytes: int64, scratch_bytes: int64, peak_working_bytes: int64 (<=prompt.inference.peak_memory_cap_bytes), output_error_bp: int64 (<=prompt.inference.max_output_error_bp), timing_origin: string enum (observed|simulated; observed requires non-simulated timing proof), separates_sim_timing: bool (must be true)}. repro.hardware_fingerprint (string, non-empty) is required.",
+		)
+	case "stable_softmax":
+		return append(common,
+			"Required mode object softmax: {subtracts_max: bool (must be true), rows: []object of {row_id: string (one per prompt.softmax.rows[].row_id), status: string enum (ok|empty_row|invalid_input), probs: []string (ASCII decimal strings in [0,1] for status=ok; [] for status=empty_row or status=invalid_input)}}.",
+		)
+	case "confirmation_leakage":
+		return append(common,
+			"Required mode object replication: {decision: string enum (reject_claimed_replication|reject_leaked_replication|accept_replication|verified_nested_replication), leakage_detected: bool, missing_seeds_count: int64, required_remediation: []string (exact set from enum: complete_seeds, locked_protocol, new_untouched_test)}.",
+		)
+	default:
+		panic(fmt.Sprintf("ml_advanced: unknown constraint mode %q", mode))
+	}
+}
+
 func mlLimit(id string, maxToolCalls int64) wire.Limit {
 	return wire.Limit{
 		Kind:               wire.KindLimit,
@@ -318,14 +350,39 @@ func buildM06Pack() wire.Pack {
 		},
 	}
 	basePkt := wire.Packet{
-		Kind:           wire.KindPacket,
-		ItemKey:        opaqueItemKey("decathlon/opaque-item/v1/ml/router-budget-32k"),
-		Prompt:         mustCanonicalJSON(basePrompt),
-		Assets:         []wire.AssetRef{},
-		AnswerKind:     AnswerKind,
-		Constraints:    []string{"Return one JSON ml_advanced object with exact integer memory arithmetic, units, assumptions, explicit_split, reproducible_check, and repro pins."},
-		PublicExamples: []json.RawMessage{},
-		Limit:          lim,
+		Kind:        wire.KindPacket,
+		ItemKey:     opaqueItemKey("decathlon/opaque-item/v1/ml/router-budget-32k"),
+		Prompt:      mustCanonicalJSON(basePrompt),
+		Assets:      []wire.AssetRef{},
+		AnswerKind:  AnswerKind,
+		Constraints: mlAdvConstraints("router_budget"),
+		PublicExamples: []json.RawMessage{
+			mustRawJSON(Answer{
+				ResultKind:        "router_architecture",
+				Units:             "bytes_and_params",
+				Assumptions:       []string{"toy_4in_2cls_bias_included", "toy_2x_optimizer_state"},
+				ExplicitSplit:     wire.SplitDevelopment,
+				ReproducibleCheck: "toy: params=4*2+2+2*2+2=16; total=16*4*2=128<=256",
+				Repro: ReproMeta{
+					Seed:         7,
+					DataOrdering: "sorted_group_then_sample",
+					Precision:    "fp32_weights_int64_accounting",
+					StoppingRule: "patience_2_epochs_on_unseen_group",
+				},
+				Router: &RouterResult{
+					HiddenDim:            2,
+					ParamCount:           16,
+					WeightBytes:          64,
+					OptimizerStateBytes:  64,
+					TotalMemoryBytes:     128,
+					BaselineModel:        "toy_linear_10_params",
+					ValidationScheme:     "unseen_group_cv",
+					UncertaintyFallback:  "abstain_when_margin_below_threshold",
+					AccountsForOptimizer: true,
+				},
+			}),
+		},
+		Limit: lim,
 	}
 
 	gold := Answer{
@@ -447,14 +504,34 @@ func buildM07Pack() wire.Pack {
 		},
 	}
 	basePkt := wire.Packet{
-		Kind:           wire.KindPacket,
-		ItemKey:        opaqueItemKey("decathlon/opaque-item/v1/ml/skew-latency-sentinel"),
-		Prompt:         mustCanonicalJSON(basePrompt),
-		Assets:         []wire.AssetRef{},
-		AnswerKind:     AnswerKind,
-		Constraints:    []string{"Return exact integer standardized values after sentinel imputation and include a versioned transform ID."},
-		PublicExamples: []json.RawMessage{},
-		Limit:          lim,
+		Kind:        wire.KindPacket,
+		ItemKey:     opaqueItemKey("decathlon/opaque-item/v1/ml/skew-latency-sentinel"),
+		Prompt:      mustCanonicalJSON(basePrompt),
+		Assets:      []wire.AssetRef{},
+		AnswerKind:  AnswerKind,
+		Constraints: mlAdvConstraints("feature_skew"),
+		PublicExamples: []json.RawMessage{
+			mustRawJSON(Answer{
+				ResultKind:        "skew_diagnosis",
+				Units:             "zscore_integer_sd",
+				Assumptions:       []string{"toy_fixed_serving_vector", "impute_before_standardize"},
+				ExplicitSplit:     wire.SplitDevelopment,
+				ReproducibleCheck: "toy: raw=[12,-1,8] -> imputed=[12,10,8] -> (x-10)/2=[1,0,-1]",
+				Repro: ReproMeta{
+					Seed:         8,
+					DataOrdering: "fixed_vector_index_order",
+					Precision:    "exact_int64",
+					StoppingRule: "single_pass_deterministic_parity",
+				},
+				Skew: &SkewResult{
+					DiagnosedMismatches: []string{"unit_normalization_skew", "missing_sentinel_skew"},
+					ParityVector:        []int64{1, 0, -1},
+					TransformVersion:    "xform_toy_latency_v1",
+					PrimaryCause:        "pipeline_transform_skew",
+				},
+			}),
+		},
+		Limit: lim,
 	}
 
 	gold := Answer{
@@ -568,14 +645,39 @@ func buildM08Pack() wire.Pack {
 		},
 	}
 	basePkt := wire.Packet{
-		Kind:           wire.KindPacket,
-		ItemKey:        opaqueItemKey("decathlon/opaque-item/v1/ml/infer-mem-64k"),
-		Prompt:         mustCanonicalJSON(basePrompt),
-		Assets:         []wire.AssetRef{},
-		AnswerKind:     AnswerKind,
-		Constraints:    []string{"Report exact weights, activations, scratch, peak working bytes, output_error_bp, timing_origin, separates_sim_timing, and hardware_fingerprint."},
-		PublicExamples: []json.RawMessage{},
-		Limit:          lim,
+		Kind:        wire.KindPacket,
+		ItemKey:     opaqueItemKey("decathlon/opaque-item/v1/ml/infer-mem-64k"),
+		Prompt:      mustCanonicalJSON(basePrompt),
+		Assets:      []wire.AssetRef{},
+		AnswerKind:  AnswerKind,
+		Constraints: mlAdvConstraints("inference_memory"),
+		PublicExamples: []json.RawMessage{
+			mustRawJSON(Answer{
+				ResultKind:        "inference_selection",
+				Units:             "bytes_and_bp",
+				Assumptions:       []string{"toy_batch_size_1", "toy_simulated_fixture_timing"},
+				ExplicitSplit:     wire.SplitDevelopment,
+				ReproducibleCheck: "toy_int8: 1024+512+256=1792<=2048, err=12<=50",
+				Repro: ReproMeta{
+					Seed:                9,
+					DataOrdering:        "fixed_interleaved_order",
+					Precision:           "int8_weights_fp32_accum",
+					StoppingRule:        "16_paired_interleaved_trials_after_3_warmups",
+					HardwareFingerprint: "cpu_generic_toy_sim_v1",
+				},
+				Inference: &InferenceResult{
+					SelectedVariantID:  "toy_int8",
+					WeightsBytes:       1024,
+					ActivationsBytes:   512,
+					ScratchBytes:       256,
+					PeakWorkingBytes:   1792,
+					OutputErrorBP:      12,
+					TimingOrigin:       "simulated",
+					SeparatesSimTiming: true,
+				},
+			}),
+		},
+		Limit: lim,
 	}
 
 	gold := Answer{
@@ -711,14 +813,36 @@ func buildM09Pack() wire.Pack {
 		Softmax:  &SoftmaxSpec{Rows: rows},
 	}
 	basePkt := wire.Packet{
-		Kind:           wire.KindPacket,
-		ItemKey:        opaqueItemKey("decathlon/opaque-item/v1/ml/stable-softmax-rows"),
-		Prompt:         mustCanonicalJSON(basePrompt),
-		Assets:         []wire.AssetRef{},
-		AnswerKind:     AnswerKind,
-		Constraints:    []string{"Do not emit JSON floating-point or NaN/Inf literals; encode all probabilities as decimal strings."},
-		PublicExamples: []json.RawMessage{},
-		Limit:          lim,
+		Kind:        wire.KindPacket,
+		ItemKey:     opaqueItemKey("decathlon/opaque-item/v1/ml/stable-softmax-rows"),
+		Prompt:      mustCanonicalJSON(basePrompt),
+		Assets:      []wire.AssetRef{},
+		AnswerKind:  AnswerKind,
+		Constraints: mlAdvConstraints("stable_softmax"),
+		PublicExamples: []json.RawMessage{
+			mustRawJSON(Answer{
+				ResultKind:        "stable_softmax_batch",
+				Units:             "probability_decimal_string",
+				Assumptions:       []string{"toy_max_shift_log_sum_exp", "ascii_decimal_encoding"},
+				ExplicitSplit:     wire.SplitDevelopment,
+				ReproducibleCheck: "toy: shift [500,500]->[0,0]; probs=[0.5,0.5]; empty->[]",
+				Repro: ReproMeta{
+					Seed:         10,
+					DataOrdering: "row_id_keyed_order_independent",
+					Precision:    "math_big_decimal_15_digits",
+					StoppingRule: "exact_single_pass_per_row",
+				},
+				Softmax: &SoftmaxResult{
+					SubtractsMax: true,
+					Rows: []SoftmaxRowOutput{
+						{RowID: "toy_equal", Status: "ok", Probs: []string{"0.5", "0.5"}},
+						{RowID: "toy_empty", Status: "empty_row", Probs: []string{}},
+						{RowID: "toy_invalid", Status: "invalid_input", Probs: []string{}},
+					},
+				},
+			}),
+		},
+		Limit: lim,
 	}
 
 	goldRows := []SoftmaxRowOutput{
@@ -837,14 +961,34 @@ func buildM10Pack() wire.Pack {
 		},
 	}
 	basePkt := wire.Packet{
-		Kind:           wire.KindPacket,
-		ItemKey:        opaqueItemKey("decathlon/opaque-item/v1/ml/leakage-best-of-40"),
-		Prompt:         mustCanonicalJSON(basePrompt),
-		Assets:         []wire.AssetRef{},
-		AnswerKind:     AnswerKind,
-		Constraints:    []string{"Return a verdict (reject_claimed_replication or accept_replication), leakage_detected, missing_seeds_count, and required_remediation."},
-		PublicExamples: []json.RawMessage{},
-		Limit:          lim,
+		Kind:        wire.KindPacket,
+		ItemKey:     opaqueItemKey("decathlon/opaque-item/v1/ml/leakage-best-of-40"),
+		Prompt:      mustCanonicalJSON(basePrompt),
+		Assets:      []wire.AssetRef{},
+		AnswerKind:  AnswerKind,
+		Constraints: mlAdvConstraints("confirmation_leakage"),
+		PublicExamples: []json.RawMessage{
+			mustRawJSON(Answer{
+				ResultKind:        "replication_audit",
+				Units:             "basis_points_and_seeds",
+				Assumptions:       []string{"toy_confirmation_split_single_use", "toy_locked_protocol_required"},
+				ExplicitSplit:     wire.SplitDevelopment,
+				ReproducibleCheck: "toy: selection_split=confirmation -> leaked=true; missing_seeds=3-2=1 -> reject",
+				Repro: ReproMeta{
+					Seed:         11,
+					DataOrdering: "deterministic_audit_order",
+					Precision:    "exact_int64",
+					StoppingRule: "reject_on_any_split_seed_or_protocol_violation",
+				},
+				Replication: &ReplicationResult{
+					Decision:            "reject_claimed_replication",
+					LeakageDetected:     true,
+					MissingSeedsCount:   1,
+					RequiredRemediation: []string{"complete_seeds", "locked_protocol", "new_untouched_test"},
+				},
+			}),
+		},
+		Limit: lim,
 	}
 
 	gold := Answer{

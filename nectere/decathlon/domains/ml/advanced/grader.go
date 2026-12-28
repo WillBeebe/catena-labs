@@ -13,7 +13,7 @@ import (
 
 const (
 	// GraderRevision pins the ML advanced shard grader version.
-	GraderRevision = "ml_advanced_v1"
+	GraderRevision = "ml_advanced_v2"
 
 	// AnswerKind is the frozen Submission.AnswerKind for M06–M10.
 	AnswerKind = "ml_advanced"
@@ -161,6 +161,9 @@ func (g mlAdvancedGrader) Validate(pack wire.Pack) error {
 	if err := checkPacketIsolation(pack.Packet, pack); err != nil {
 		return fmt.Errorf("ml_advanced validate: base packet isolation: %w", err)
 	}
+	if len(pack.Packet.Constraints) == 0 || len(pack.Packet.PublicExamples) == 0 {
+		return errors.New("ml_advanced validate: base packet must define non-empty constraints and >=1 public_example")
+	}
 	if err := validateMLOracle(pack.Oracle); err != nil {
 		return fmt.Errorf("ml_advanced validate: %w", err)
 	}
@@ -260,6 +263,9 @@ func (g mlAdvancedGrader) Validate(pack wire.Pack) error {
 			seenItemKeys[ctrl.SiblingPacket.ItemKey] = true
 			if err := checkPacketIsolation(*ctrl.SiblingPacket, pack); err != nil {
 				return fmt.Errorf("ml_advanced validate: sibling %q isolation: %w", ctrl.ControlID, err)
+			}
+			if len(ctrl.SiblingPacket.Constraints) == 0 || len(ctrl.SiblingPacket.PublicExamples) == 0 {
+				return fmt.Errorf("ml_advanced validate: sibling %q packet must define non-empty constraints and >=1 public_example", ctrl.ControlID)
 			}
 			targetPkt = *ctrl.SiblingPacket
 		} else {
@@ -543,14 +549,14 @@ func (g mlAdvancedGrader) Grade(in wire.GradeInput) (wire.Grade, error) {
 	var scorePtr *int64
 	var passedPtr *bool
 	adjudication := wire.AdjudicationAuto
-	if unknownExternal {
+	if unknownExternal || refuted > 0 {
 		adjudication = wire.AdjudicationHold
 	}
 
 	switch {
 	case len(hardFailIDs) > 0:
 		// Fatal-first precedence: confirmed fatal miss always sets ScoreBP=0,
-		// Passed=false while keeping AdjudicationHold if unknownExternal is set.
+		// Passed=false while keeping AdjudicationHold if unknownExternal or refuted > 0.
 		zero := int64(0)
 		f := false
 		scorePtr = &zero
