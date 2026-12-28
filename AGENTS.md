@@ -6,7 +6,7 @@
 
 - **Zero new Python:** Never create new `.py` files or inline `python3` blocks in scripts, CI workflows, Makefiles, validation helpers, or tests.
 - **Default to Go + Fari:** Write all new experiments, replay harnesses, and verification helpers in pure stdlib Go (plus Fari 4/5 `.fari` policies where supported).
-- **Quarantined legacy research:** Pre-existing `.py` scripts under `nectere/shared-prediction/` and `nectere/agy-compact/` are archived read-only artifacts preserved for reproducibility. Do not extend them or use them as precedent.
+- **Quarantined legacy research:** Pre-existing `.py` scripts under `nectere/shared-prediction/`, `nectere/agy-compact/`, and `nectere/cogito-continuum/` are archived read-only artifacts preserved for reproducibility. Do not extend them or use them as precedent.
 
 ## Held Research Gate: `live-cpu-llm-gate`
 
@@ -23,5 +23,5 @@
 ```sh
 GOWORK=off go build -mod=readonly ./...
 GOWORK=off go vet -mod=readonly ./...
-GOWORK=off go test -mod=readonly -count=1 ./cogitamus/ada/... ./cogitamus/living/... ./nectere/inline-inquiry/... ./nectere/resilience/...
+GOWORK=off go test -mod=readonly -count=1 ./cogitamus/ada/... ./cogitamus/living/... ./nectere/cogito-continuum/... ./nectere/inline-inquiry/... ./nectere/resilience/...
 ```

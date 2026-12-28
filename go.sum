@@ -8,6 +8,8 @@ github.com/WillBeebe/fari/wire v0.2.0 h1:E8qOHRuVkY+F+fZPkH+0kAc7BA2HuiBEmfrL2j4
 github.com/WillBeebe/fari/wire v0.2.0/go.mod h1:vZprrpFSn5t6OVL6cRL6qccHYaqFjwM+Ezksnr3/jVE=
 github.com/WillBeebe/mater v0.4.0 h1:vwFqG4OX9UJohhbmYqNtPULScoSnBehb1xURxqtttSM=
 github.com/WillBeebe/mater v0.4.0/go.mod h1:7KIPTtOAQWPzAtQFQSeh2UUhLZqKW0ByboOUu28Ondo=
+github.com/WillBeebe/memoria v0.2.0 h1:8qcJei2JfieIpc8MDeSv+9ofmMGOLpUfHR8bLShKiMs=
+github.com/WillBeebe/memoria v0.2.0/go.mod h1:TfWytuMo+p6R+0d0Fd/tXbWElkLdm1F+NgFH6rNTPWY=
 github.com/WillBeebe/nectere/v2 v2.5.0 h1:gcDlHP4e+ikPCWJ1B3o2dbhM3THpJ4jAZDwKEcXtbtk=
 github.com/WillBeebe/nectere/v2 v2.5.0/go.mod h1:WKHkifM4vcSRlUQA1DnnJ4YLO1Tf+G+bDmJLbiSAMPM=
 github.com/WillBeebe/nexum/v3 v3.11.0 h1:KSk6s1kePIQWpBkpnzQXkBIETso05xO8m+DoensaZGk=

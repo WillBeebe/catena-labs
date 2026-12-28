@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Voice lab · Cogitamus</title>
+<meta name="theme-color" content="#0e1015">
+<link rel="icon" type="image/svg+xml" href="./icon.svg">
+<link rel="stylesheet" href="./lab.css">
+<script type="module" src="./lab.js"></script>
+</head>
+<body>
+<svg class="symbols" aria-hidden="true"><defs>
+<symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-3 0h6"/></symbol>
+<symbol id="stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><path d="m7 4 13 8-13 8z"/></symbol>
+<symbol id="key" viewBox="0 0 24 24"><path d="M13 12a5.5 5.5 0 1 0-1-1L3 20v2h4v-3h3v-3z"/><circle cx="17" cy="7" r="1"/></symbol>
+<symbol id="voiceIcon" viewBox="0 0 24 24"><path d="M11 4 5 9H2v6h3l6 5zM15 9q3 3 0 6M18 5q7 7 0 14"/></symbol>
+<symbol id="save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+<symbol id="again" viewBox="0 0 24 24"><path d="M4 5v6h6M4 11a8 8 0 1 1 2 7"/></symbol>
+<symbol id="wave" viewBox="0 0 24 24"><path d="M2 10v4m4-7v10m4-15v20m4-16v12m4-10v8m4-6v4"/></symbol>
+<symbol id="books" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="m5 12 5 5 10-11"/></symbol>
+<symbol id="cancel" viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></symbol>
+</defs></svg>
+<header><div class="wrap">
+ <div class="brand"><img src="./icon.svg" alt="">Cogitamus<span>Voice lab</span></div>
+ <div class="links"><span id="local">Warming up</span><button id="reset" title="Clear test memories and history"><svg><use href="#again"/></svg>Reset</button></div>
+</div></header>
+<main class="wrap">
+ <section id="stage" aria-label="Live recognition">
+  <div id="scope"><canvas id="visual" aria-hidden="true"></canvas></div>
+  <h1 id="words">Talk to <em>12 minds</em></h1>
+  <p id="hint" role="status" aria-atomic="true">Tell me where you put something. Then ask in your own words.</p>
+  <div id="actions">
+   <button id="talk" class="primary" aria-describedby="hint privacy" disabled><svg><use href="#mic"/></svg>Start talking</button>
+   <button id="example" disabled><svg><use href="#play"/></svg>Run example</button>
+   <button id="chain" title="Hear Atlas follow the keys from a bag to a car" disabled><svg><use href="#key"/></svg>Follow the keys</button>
+   <button id="create" disabled><svg><use href="#wave"/></svg>Make audio</button>
+   <button id="memories" disabled><svg><use href="#books"/></svg>Memory experiment</button>
+   <button id="browseMemories" hidden><svg><use href="#books"/></svg>Browse facts</button>
+   <button id="interrupt" hidden><svg><use href="#cancel"/></svg>Cancel</button>
+  </div>
+  <div id="memoryLab" hidden>
+   <form id="askMemory">
+    <input id="askText" aria-label="Question for selected minds" placeholder="Ask your own question…" maxlength="240" autocomplete="off" required>
+    <button type="submit">Ask</button>
+   </form>
+   <div id="prompts" aria-label="Sample questions">
+    <button data-question="Where are my keys?">My keys</button>
+    <button data-question="Where is the truck?">The truck</button>
+    <button data-question="When was Ronald Reagan president?">Reagan</button>
+    <button data-question="Where is the passport?">The passport</button>
+    <button data-question="Who wrote Frankenstein?">Frankenstein</button>
+   </div>
+  </div>
+  <p id="privacy">Microphone audio and clips go to the lab server for processing. Both examples use synthetic speech.</p>
+  <div id="clipTools" hidden>
+   <label><input type="checkbox" id="saveClips" autocomplete="off" aria-describedby="clipState"><i></i>Save mic clips</label>
+   <span id="clipState" role="status"></span>
+   <button id="openClips" aria-haspopup="dialog"><svg><use href="#wave"/></svg>Label clips <b id="clipCount">0</b></button>
+  </div>
+  <form id="studio" hidden>
+    <input id="line" aria-label="Text to synthesize" value="My keys are in the green bag." maxlength="240" required>
+    <select id="reader" aria-label="Input voice"></select>
+    <button class="primary" id="generate">Play &amp; test</button>
+    <button id="filebtn" type="button">Open clip</button>
+    <button type="button" id="wav" title="Download last synthesized input" disabled><svg><use href="#save"/></svg>WAV</button>
+    <input id="file" type="file" accept="audio/*" hidden>
+  </form>
+  <button id="return" hidden>Return to my session</button>
+ </section>
+ <section id="comparison" aria-label="Reactions">
+  <div id="round" hidden>
+   <div class="phases">
+    <button id="independent" aria-pressed="true">Independent</button>
+    <button id="discuss" aria-pressed="false">Let them discuss</button>
+    <button id="hearExchange" hidden><svg><use href="#play"/></svg>Hear exchange</button>
+    <b id="outcomes" role="status"></b>
+   </div>
+   <p id="exchange"></p>
+  </div>
+  <div class="belt">
+   <h2 id="listeners">Listening panel</h2>
+   <div id="options">
+    <label><input type="checkbox" id="auto"><i></i>Hands-free</label>
+    <label title="Ask before saving new facts from the microphone. Learned proposals always require confirmation."><input type="checkbox" id="review" disabled autocomplete="off" aria-describedby="reviewHelp"><i></i>Review facts</label>
+    <label id="providerChoice" hidden>Speech <select id="recognition" aria-label="Microphone transcription"><option value="local" selected>Local</option><option value="api">External API</option></select></label>
+    <label>Pause <select id="delay" aria-label="Pause before answering"><option value="160">160 ms</option><option value="320">320 ms</option><option value="640">640 ms</option><option value="800">800 ms</option><option value="1000">1 s</option><option value="1600" selected>1.6 s</option><option value="0">Manual</option></select></label>
+    <label>Hear <select id="speaker" aria-label="Spoken responses" autocomplete="off"><option value="together" selected>All together</option><option value="first">First selected</option><option value="all">All in turn</option><option value="off">None</option></select></label>
+    <label title="Auto uses a natural voice when ready and the fast voice otherwise. Natural always waits for neural speech.">Voice <select id="voice" aria-label="Reply voice"><option value="auto" selected>Auto</option><option value="fast">Fast</option><option value="natural">Natural</option></select></label>
+   </div>
+  </div>
+  <div id="cards"></div>
+  <div id="timing" hidden>
+   <div><span>First words</span><b id="first"></b></div>
+   <div><span>First interpretation</span><b id="idea"></b></div>
+   <div><span>Final after speech</span><b id="delayMs"></b></div>
+   <div><span>Voice after speech</span><b id="soundMs"></b></div>
+  </div>
+  <p id="guide">Try “These are my keys.” Wait for a question, then say “In the green bag.” <span id="reviewHelp">With “Review facts” on, you confirm new facts spoken into the microphone. Learned proposals always require confirmation.</span> Memories clear on reset or reload.</p>
+ </section>
+ <section id="history" hidden>
+  <div class="belt"><h2>Session log</h2><button id="export"><svg><use href="#save"/></svg>Export JSON</button></div>
+  <p>Open a turn to inspect earlier guesses. Each mind’s time includes interpretation and memory lookup. First words and interpretation are timed from pressing Start talking or starting a clip. Final and voice delays use the last detected speech frame. Voice timing ends at scheduled playback.</p>
+  <div id="rows"></div>
+ </section>
+ <footer><a href="./study" target="_blank" rel="noopener">Speech study</a> <span>·</span> Temporary memories <span>·</span> Base model <code id="model"></code></footer>
+</main>
+<dialog id="clear"><h2>Reset this session?</h2><p><span id="resetScope">This clears all 12 test memories and the session log. Your personal graph stays untouched.</span><span id="clipResetNote" hidden> Saved microphone clips stay in Label clips.</span></p><form method="dialog"><button>Cancel</button><button value="reset" class="primary">Reset lab</button></form></dialog>
+<dialog id="memoriesDialog" aria-labelledby="memoryTitle">
+ <div class="belt"><h2 id="memoryTitle">Memory journals</h2><button id="closeMemories" aria-label="Close"><svg><use href="#cancel"/></svg></button></div>
+ <div class="phases">
+  <select id="journal" aria-label="Listener"></select>
+  <input type="search" id="findMemory" placeholder="Find a fact…" aria-label="Search memories">
+ </div>
+ <p id="memoryCount" role="status"></p>
+ <div id="memoryList"></div>
+</dialog>
+<dialog id="clipDialog" aria-labelledby="clipTitle">
+ <div class="belt"><h2 id="clipTitle">Label clips</h2><button id="closeClips" aria-label="Close"><svg><use href="#cancel"/></svg></button></div>
+ <div class="clipBar">
+  <select id="clipFilter" aria-label="Filter clips"><option value="flagged">Needs a label</option><option value="all">All clips</option><option value="labeled">Labeled</option></select>
+  <span id="clipStats"></span>
+ </div>
+ <div id="clipBody">
+  <div id="clipList" aria-label="Saved microphone turns"></div>
+  <div id="clipEditor" hidden>
+   <div id="clipReason"></div>
+   <audio id="clipAudio" controls preload="metadata" aria-label="Recorded microphone turn"></audio>
+   <div id="clipHeard"></div>
+   <div id="clipPreview"></div>
+   <label for="clipLabel">What you actually said</label>
+   <textarea rows="3" id="clipLabel" maxlength="1024" autocomplete="off" placeholder="Type the words you hear"></textarea>
+   <div class="clipBar">
+    <button id="saveLabel" class="primary">Save correction</button>
+    <button id="correctClip">Heard correctly</button>
+    <button id="unclearClip">Can’t tell</button>
+    <button id="deleteClip">Delete</button>
+   </div>
+  </div>
+ </div>
+ <div id="clipNotice" role="status"></div>
+ <p id="clipDetails"></p>
+ <div class="clipBar">
+  <button id="exportLabels"><svg><use href="#save"/></svg>Export labels</button>
+  <button id="clearClips">Delete all clips</button>
+ </div>
+</dialog>
+</body></html>

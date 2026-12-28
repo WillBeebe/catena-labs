@@ -25,6 +25,7 @@ Per the Cogitamus Pkg 13 Ship Accord (`gate-prereg-freeze-v3`), keep `live-cpu-l
 | `nectere/inline-inquiry/` | Bounded inline inquiry replay (pure Go). |
 | `nectere/agy-compact/` | Historical compaction trials (quarantined read-only Python). |
 | `nectere/context-elasticity/` | Context-elasticity experiment notes. |
+| `nectere/cogito-continuum/` | Cogito Continuum voice lab, clips/recordings, roundtable discussion & world/personal memory, lookahead, scale, and speakers suite. |
 
 ## Build & Verification
 
@@ -33,7 +34,7 @@ Run with `GOWORK=off` and Go 1.26+:
 ```sh
 GOWORK=off go build -mod=readonly ./...
 GOWORK=off go vet -mod=readonly ./...
-GOWORK=off go test -mod=readonly -count=1 ./cogitamus/ada/... ./cogitamus/living/... ./nectere/inline-inquiry/... ./nectere/resilience/...
+GOWORK=off go test -mod=readonly -count=1 ./cogitamus/ada/... ./cogitamus/living/... ./nectere/cogito-continuum/... ./nectere/inline-inquiry/... ./nectere/resilience/...
 ```
 
 > [!NOTE]
