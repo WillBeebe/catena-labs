@@ -27,7 +27,7 @@ type validatedPackArtifact struct {
 	pack           wire.Pack
 	packetBytes    []byte
 	oracleBytes    []byte
-	siblingPackets map[string][]byte // packet_sha -> canonical sibling packet bytes
+	siblingPackets map[string][]byte // packet_sha -> canonical sibling or condition-variant packet bytes
 	assetBlobs     map[string][]byte // asset_sha -> verified asset bytes (for manifest assets when supplied)
 	candidateAsset map[string]wire.AssetRef
 	bindings       []Binding
@@ -35,14 +35,19 @@ type validatedPackArtifact struct {
 	oracleSecrets  []string // canonical JSON strings of non-empty oracle facts / gold answers
 }
 
+type itemKeyOwner struct {
+	scope     string // "case:<id>" or "sibling:<case>:<ctrl>"
+	packetSHA string
+}
+
 // LineageRegistry enforces family-split uniqueness, binding distinctness,
 // cross-split digest isolation, and cross-family public-example boundaries
 // across packs and incremental materializations.
 type LineageRegistry struct {
-	familySplits   map[string]string // family_id -> split
-	caseFamilies   map[string]string // case_id -> family_id
-	itemKeyOwners  map[string]string // item_key -> owner scope ("case:<id>" or "sibling:<case>:<ctrl>")
-	handles        map[string]string // handle -> case_id (covers both packet_handle and oracle_handle)
+	familySplits   map[string]string       // family_id -> split
+	caseFamilies   map[string]string       // case_id -> family_id
+	itemKeyOwners  map[string]itemKeyOwner // item_key -> owner scope + packet_sha
+	handles        map[string]string       // handle -> case_id (covers both packet_handle and oracle_handle)
 	bindingIDs     map[string]struct{}
 	bindingTuples  map[string]struct{} // case_id + "\x00" + variant_id + "\x00" + condition
 	pairKeys       map[string]struct{}
@@ -60,7 +65,7 @@ func NewLineageRegistry(initialSplits map[string]string) (*LineageRegistry, erro
 	r := &LineageRegistry{
 		familySplits:   make(map[string]string, len(initialSplits)),
 		caseFamilies:   make(map[string]string),
-		itemKeyOwners:  make(map[string]string),
+		itemKeyOwners:  make(map[string]itemKeyOwner),
 		handles:        make(map[string]string),
 		bindingIDs:     make(map[string]struct{}),
 		bindingTuples:  make(map[string]struct{}),
@@ -292,7 +297,7 @@ func validateSinglePack(pack wire.Pack, resolvedAssets map[string][]byte, opts V
 		return validatedPackArtifact{}, fmt.Errorf("%w: %w: case %d > %d", ErrBoundsExceeded, wire.ErrRecordTooLarge, len(caseBytes), wire.MaxRecordBytes)
 	}
 
-	// Check sibling packet SHAs before pack.Validate() so mismatches wrap ErrDigestMismatch.
+	// Check sibling and condition-variant packet SHAs before pack.Validate() so mismatches wrap ErrDigestMismatch.
 	siblingPackets := make(map[string][]byte)
 	for _, ctrl := range pack.Controls {
 		if ctrl.SiblingPacket != nil {
@@ -305,7 +310,7 @@ func validateSinglePack(pack wire.Pack, resolvedAssets map[string][]byte, opts V
 			}
 			sibSHA := wire.DigestBytes(sibBytes)
 			if sibSHA != ctrl.PacketSHA {
-				return validatedPackArtifact{}, fmt.Errorf("%w: sibling control %q packet_sha %s != computed %s", ErrDigestMismatch, ctrl.ControlID, ctrl.PacketSHA, sibSHA)
+				return validatedPackArtifact{}, fmt.Errorf("%w: control %q sibling_packet packet_sha %s != computed %s", ErrDigestMismatch, ctrl.ControlID, ctrl.PacketSHA, sibSHA)
 			}
 			siblingPackets[sibSHA] = sibBytes
 		}
@@ -334,11 +339,20 @@ func validateSinglePack(pack wire.Pack, resolvedAssets map[string][]byte, opts V
 	if err := validatePacketAssets("packet", pack.Packet.Assets, manifestByID, candidateAssets); err != nil {
 		return validatedPackArtifact{}, err
 	}
+	validatedSiblingAssets := make(map[string]struct{}, len(siblingPackets))
 	for _, ctrl := range pack.Controls {
 		if ctrl.SiblingPacket != nil {
-			if err := validatePacketAssets("sibling:"+ctrl.ControlID, ctrl.SiblingPacket.Assets, manifestByID, candidateAssets); err != nil {
+			if _, done := validatedSiblingAssets[ctrl.PacketSHA]; done {
+				continue
+			}
+			scope := "sibling:" + ctrl.ControlID
+			if ctrl.ControlKind != wire.ControlSibling {
+				scope = "condition:" + ctrl.Condition + ":" + ctrl.ControlID
+			}
+			if err := validatePacketAssets(scope, ctrl.SiblingPacket.Assets, manifestByID, candidateAssets); err != nil {
 				return validatedPackArtifact{}, err
 			}
+			validatedSiblingAssets[ctrl.PacketSHA] = struct{}{}
 		}
 	}
 
@@ -394,6 +408,7 @@ func validateSinglePack(pack wire.Pack, resolvedAssets map[string][]byte, opts V
 			return validatedPackArtifact{}, err
 		}
 	}
+	countedSiblingSHAs := make(map[string]struct{}, len(siblingPackets))
 	for _, ctrl := range pack.Controls {
 		subBytes, err := wire.CanonicalMarshal(ctrl.Submission)
 		if err != nil {
@@ -418,8 +433,11 @@ func validateSinglePack(pack wire.Pack, resolvedAssets map[string][]byte, opts V
 			}
 		}
 		if ctrl.SiblingPacket != nil {
-			if err := addBudget(int64(len(siblingPackets[ctrl.PacketSHA])), "sibling_packet:"+ctrl.ControlID); err != nil {
-				return validatedPackArtifact{}, err
+			if _, counted := countedSiblingSHAs[ctrl.PacketSHA]; !counted {
+				countedSiblingSHAs[ctrl.PacketSHA] = struct{}{}
+				if err := addBudget(int64(len(siblingPackets[ctrl.PacketSHA])), "sibling_packet:"+ctrl.ControlID); err != nil {
+					return validatedPackArtifact{}, err
+				}
 			}
 		}
 	}
@@ -485,10 +503,18 @@ func validateSinglePack(pack wire.Pack, resolvedAssets map[string][]byte, opts V
 		caseCtrlSet[cid] = struct{}{}
 	}
 
+	type condVariantPacket struct {
+		controlID string
+		packetSHA string
+		itemKey   string
+		packet    wire.Packet
+	}
 	seenCtrl := make(map[string]struct{}, len(pack.Controls))
 	seenSiblingItemKey := map[string]struct{}{pack.Packet.ItemKey: {}}
 	seenSiblingCondSHA := make(map[string]struct{})
 	var siblingCtrls []wire.ControlFixture
+	var groundedVariant *condVariantPacket
+	var groundedPlainCtrls []wire.ControlFixture
 
 	for _, ctrl := range pack.Controls {
 		if _, dup := seenCtrl[ctrl.ControlID]; dup {
@@ -535,15 +561,67 @@ func validateSinglePack(pack wire.Pack, resolvedAssets map[string][]byte, opts V
 				return validatedPackArtifact{}, fmt.Errorf("%w: sibling control_id %q collides with root case_id", ErrDuplicateBinding, ctrl.ControlID)
 			}
 			siblingCtrls = append(siblingCtrls, ctrl)
+		} else if ctrl.SiblingPacket != nil {
+			if ctrl.Condition != wire.ConditionGrounded {
+				return validatedPackArtifact{}, fmt.Errorf("%w: non-sibling control %q (condition %q) must not attach sibling_packet", ErrInvalidBinding, ctrl.ControlID, ctrl.Condition)
+			}
+			if ctrl.PacketSHA == pktSHA {
+				return validatedPackArtifact{}, fmt.Errorf("%w: grounded control %q sibling_packet identical to base packet", ErrDuplicateBinding, ctrl.ControlID)
+			}
+			if ctrl.SiblingPacket.AnswerKind != pack.Packet.AnswerKind {
+				return validatedPackArtifact{}, fmt.Errorf("%w: grounded control %q sibling_packet.answer_kind %q != packet.answer_kind %q", ErrInvalidBinding, ctrl.ControlID, ctrl.SiblingPacket.AnswerKind, pack.Packet.AnswerKind)
+			}
+			if ctrl.Submission.AnswerKind != ctrl.SiblingPacket.AnswerKind {
+				return validatedPackArtifact{}, fmt.Errorf("%w: grounded control %q submission.answer_kind %q != sibling_packet.answer_kind %q", ErrInvalidBinding, ctrl.ControlID, ctrl.Submission.AnswerKind, ctrl.SiblingPacket.AnswerKind)
+			}
+			if len(ctrl.SiblingPacket.Assets) == 0 {
+				return validatedPackArtifact{}, fmt.Errorf("%w: grounded control %q sibling_packet must declare at least one asset", ErrInvalidBinding, ctrl.ControlID)
+			}
+			if ctrl.SiblingPacket.ItemKey == pack.Packet.ItemKey {
+				return validatedPackArtifact{}, fmt.Errorf("%w: grounded control %q reuses base item_key %q", ErrDuplicateBinding, ctrl.ControlID, ctrl.SiblingPacket.ItemKey)
+			}
+			if groundedVariant == nil {
+				groundedVariant = &condVariantPacket{
+					controlID: ctrl.ControlID,
+					packetSHA: ctrl.PacketSHA,
+					itemKey:   ctrl.SiblingPacket.ItemKey,
+					packet:    *ctrl.SiblingPacket,
+				}
+			} else if ctrl.PacketSHA != groundedVariant.packetSHA {
+				if ctrl.SiblingPacket.ItemKey == groundedVariant.itemKey {
+					return validatedPackArtifact{}, fmt.Errorf("%w: %w: grounded control %q reuses item_key %q with conflicting packet_sha %s != %s (%q)", ErrInvalidBinding, ErrDuplicateBinding, ctrl.ControlID, ctrl.SiblingPacket.ItemKey, ctrl.PacketSHA, groundedVariant.packetSHA, groundedVariant.controlID)
+				}
+				return validatedPackArtifact{}, fmt.Errorf("%w: grounded control %q packet_sha %s conflicts with grounded control %q (%s)", ErrInvalidBinding, ctrl.ControlID, ctrl.PacketSHA, groundedVariant.controlID, groundedVariant.packetSHA)
+			} else if ctrl.SiblingPacket.ItemKey != groundedVariant.itemKey {
+				return validatedPackArtifact{}, fmt.Errorf("%w: grounded control %q item_key %q conflicts with grounded control %q (%q)", ErrInvalidBinding, ctrl.ControlID, ctrl.SiblingPacket.ItemKey, groundedVariant.controlID, groundedVariant.itemKey)
+			}
 		} else {
-			if ctrl.SiblingPacket != nil {
-				return validatedPackArtifact{}, fmt.Errorf("%w: non-sibling control %q must not attach sibling_packet", ErrInvalidBinding, ctrl.ControlID)
-			}
-			if ctrl.PacketSHA != pktSHA {
-				return validatedPackArtifact{}, fmt.Errorf("%w: control %q packet_sha %s != case.packet_sha %s", ErrDigestMismatch, ctrl.ControlID, ctrl.PacketSHA, pktSHA)
-			}
 			if ctrl.Submission.AnswerKind != pack.Packet.AnswerKind {
 				return validatedPackArtifact{}, fmt.Errorf("%w: control %q submission.answer_kind %q != packet.answer_kind %q", ErrInvalidBinding, ctrl.ControlID, ctrl.Submission.AnswerKind, pack.Packet.AnswerKind)
+			}
+			if ctrl.Condition == wire.ConditionGrounded {
+				groundedPlainCtrls = append(groundedPlainCtrls, ctrl)
+			} else if ctrl.PacketSHA != pktSHA {
+				return validatedPackArtifact{}, fmt.Errorf("%w: control %q packet_sha %s != case.packet_sha %s", ErrDigestMismatch, ctrl.ControlID, ctrl.PacketSHA, pktSHA)
+			}
+		}
+	}
+	if groundedVariant != nil {
+		if len(groundedPlainCtrls) > 0 {
+			return validatedPackArtifact{}, fmt.Errorf("%w: half-grounded pack: grounded control %q attaches sibling_packet while %q does not", ErrInvalidBinding, groundedVariant.controlID, groundedPlainCtrls[0].ControlID)
+		}
+		for _, sib := range siblingCtrls {
+			if sib.SiblingPacket.ItemKey == groundedVariant.itemKey {
+				return validatedPackArtifact{}, fmt.Errorf("%w: sibling control %q reuses grounded condition item_key %q", ErrDuplicateBinding, sib.ControlID, groundedVariant.itemKey)
+			}
+			if sib.PacketSHA == groundedVariant.packetSHA {
+				return validatedPackArtifact{}, fmt.Errorf("%w: sibling control %q reuses grounded condition packet_sha %s", ErrDuplicateBinding, sib.ControlID, groundedVariant.packetSHA)
+			}
+		}
+	} else {
+		for _, gc := range groundedPlainCtrls {
+			if gc.PacketSHA != pktSHA {
+				return validatedPackArtifact{}, fmt.Errorf("%w: control %q packet_sha %s != case.packet_sha %s", ErrDigestMismatch, gc.ControlID, gc.PacketSHA, pktSHA)
 			}
 		}
 	}
@@ -553,13 +631,18 @@ func validateSinglePack(pack wire.Pack, resolvedAssets map[string][]byte, opts V
 		}
 	}
 
-	// 8. Candidate Packet leakage & exposed answer canary checks (base + all siblings).
+	// 8. Candidate Packet leakage & exposed answer canary checks (base + condition variant + all siblings).
 	baseFS, err := buildForbiddenSetForPack(pack, opts.Canaries, nil)
 	if err != nil {
 		return validatedPackArtifact{}, err
 	}
 	if err := checkPacketNoLeaks(pack.Packet, baseFS, assetBlobsByID); err != nil {
 		return validatedPackArtifact{}, err
+	}
+	if groundedVariant != nil {
+		if err := checkPacketNoLeaks(groundedVariant.packet, baseFS, assetBlobsByID); err != nil {
+			return validatedPackArtifact{}, fmt.Errorf("condition %q: %w", wire.ConditionGrounded, err)
+		}
 	}
 	for i := range siblingCtrls {
 		sib := siblingCtrls[i]
@@ -577,12 +660,22 @@ func validateSinglePack(pack wire.Pack, resolvedAssets map[string][]byte, opts V
 	slices.Sort(sortedConds)
 	bindings := make([]Binding, 0, len(sortedConds)+len(siblingCtrls))
 	for _, cond := range sortedConds {
+		condItemKey := pack.Packet.ItemKey
+		condPktSHA := pktSHA
+		condLimitID := pack.Case.LimitID
+		condAnswerKind := pack.Packet.AnswerKind
+		if cond == wire.ConditionGrounded && groundedVariant != nil {
+			condItemKey = groundedVariant.itemKey
+			condPktSHA = groundedVariant.packetSHA
+			condLimitID = groundedVariant.packet.Limit.ID
+			condAnswerKind = groundedVariant.packet.AnswerKind
+		}
 		bKey := BindingKey{
 			CaseID:    pack.Case.ID,
 			FamilyID:  pack.Case.FamilyID,
 			VariantID: pack.Case.ID,
 			Condition: cond,
-			PacketSHA: pktSHA,
+			PacketSHA: condPktSHA,
 			IsSibling: false,
 		}
 		bid, err := DeriveBindingID(bKey)
@@ -597,16 +690,16 @@ func validateSinglePack(pack wire.Pack, resolvedAssets map[string][]byte, opts V
 			VariantID:    pack.Case.ID,
 			Condition:    cond,
 			IsSibling:    false,
-			ItemKey:      pack.Packet.ItemKey,
-			PacketSHA:    pktSHA,
+			ItemKey:      condItemKey,
+			PacketSHA:    condPktSHA,
 			OracleSHA:    orcSHA,
 			PacketHandle: pack.PacketHandle,
 			OracleHandle: pack.OracleHandle,
 			RubricSHA:    pack.Case.RubricSHA,
 			GeneratorSHA: pack.Case.GeneratorSHA,
 			ToolchainSHA: pack.Case.ToolchainSHA,
-			LimitID:      pack.Case.LimitID,
-			AnswerKind:   pack.Packet.AnswerKind,
+			LimitID:      condLimitID,
+			AnswerKind:   condAnswerKind,
 		})
 	}
 	for _, sib := range siblingCtrls {
@@ -648,9 +741,14 @@ func validateSinglePack(pack wire.Pack, resolvedAssets map[string][]byte, opts V
 
 	// Collect canonical public examples and oracle/gold secrets for cross-family checks.
 	pubExamples := collectCanonicalNonEmptyRaw(pack.Packet.PublicExamples)
+	if groundedVariant != nil {
+		pubExamples = append(pubExamples, collectCanonicalNonEmptyRaw(groundedVariant.packet.PublicExamples)...)
+	}
 	for _, sib := range siblingCtrls {
 		pubExamples = append(pubExamples, collectCanonicalNonEmptyRaw(sib.SiblingPacket.PublicExamples)...)
 	}
+	slices.Sort(pubExamples)
+	pubExamples = slices.Compact(pubExamples)
 	oracleSecrets := make([]string, 0, len(baseFS.canonicalAnswers))
 	for s := range baseFS.canonicalAnswers {
 		oracleSecrets = append(oracleSecrets, s)
@@ -821,14 +919,19 @@ func (r *LineageRegistry) registerBinding(b Binding) error {
 		return fmt.Errorf("%w: binding (%s, %s, %s) already exists", ErrDuplicateBinding, b.CaseID, b.VariantID, b.Condition)
 	}
 
-	// Base conditions of the SAME case share the base Packet's item_key, while
-	// distinct cases or siblings must NEVER collide on item_key.
+	// Base conditions of the SAME case may share an item_key only when mapping to
+	// the exact same PacketSHA; distinct cases or siblings must NEVER collide.
 	ownerScope := "case:" + b.CaseID
 	if b.IsSibling {
 		ownerScope = "sibling:" + b.CaseID + ":" + b.VariantID
 	}
-	if prevOwner, exists := r.itemKeyOwners[b.ItemKey]; exists && prevOwner != ownerScope {
-		return fmt.Errorf("%w: item_key %q reused across %s and %s", ErrDuplicateBinding, b.ItemKey, prevOwner, ownerScope)
+	if prev, exists := r.itemKeyOwners[b.ItemKey]; exists {
+		if prev.scope != ownerScope {
+			return fmt.Errorf("%w: item_key %q reused across %s and %s", ErrDuplicateBinding, b.ItemKey, prev.scope, ownerScope)
+		}
+		if prev.packetSHA != b.PacketSHA {
+			return fmt.Errorf("%w: item_key %q maps to conflicting packet_sha %s and %s in %s", ErrDuplicateBinding, b.ItemKey, prev.packetSHA, b.PacketSHA, ownerScope)
+		}
 	}
 
 	// Verify distinct wire PairKey and SlotID ("Distinct bindings never reuse slot IDs").
@@ -860,7 +963,7 @@ func (r *LineageRegistry) registerBinding(b Binding) error {
 
 	r.bindingIDs[b.BindingID] = struct{}{}
 	r.bindingTuples[tuple] = struct{}{}
-	r.itemKeyOwners[b.ItemKey] = ownerScope
+	r.itemKeyOwners[b.ItemKey] = itemKeyOwner{scope: ownerScope, packetSHA: b.PacketSHA}
 	r.packetSplits[b.PacketSHA] = b.Split
 	r.pairKeys[pairKey] = struct{}{}
 	r.slotIDs[slotID] = struct{}{}

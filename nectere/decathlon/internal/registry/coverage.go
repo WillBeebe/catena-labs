@@ -134,6 +134,13 @@ func DefaultQ0CoverageOptions() CoverageOptions {
 	}
 }
 
+type itemKeyClaim struct {
+	owner          string
+	caseID         string
+	packetSHA      string
+	sharedGrounded bool // true iff claimed by a non-sibling ConditionGrounded control with SiblingPacket != nil
+}
+
 // VerifyCoverage verifies all root, family, case-condition, non-overlapping ID,
 // tier-mix, ML-flag, and condition-level control invariants for reg.
 func VerifyCoverage(reg *wire.Registry, opts CoverageOptions) (CoverageReport, error) {
@@ -167,7 +174,7 @@ func VerifyCoverage(reg *wire.Registry, opts CoverageOptions) (CoverageReport, e
 	seenCaseDomain := make(map[string]string, len(packs))
 	seenFamilies := make(map[string]string, len(packs))
 	seenHandles := make(map[string]string, len(packs)*2)
-	seenItemKeys := make(map[string]string, len(packs)*2)
+	seenItemKeys := make(map[string]itemKeyClaim, len(packs)*2)
 	seenControlIDs := make(map[string]string, len(packs)*6)
 
 	for _, p := range packs {
@@ -199,9 +206,13 @@ func VerifyCoverage(reg *wire.Registry, opts CoverageOptions) (CoverageReport, e
 			seenHandles[h.val] = cid
 		}
 		if prev, dup := seenItemKeys[p.Packet.ItemKey]; dup {
-			return CoverageReport{}, fmt.Errorf("%w: item_key %q shared by %q and %q", ErrDuplicateBinding, p.Packet.ItemKey, prev, cid)
+			return CoverageReport{}, fmt.Errorf("%w: item_key %q shared by %q and %q", ErrDuplicateBinding, p.Packet.ItemKey, prev.owner, cid)
 		}
-		seenItemKeys[p.Packet.ItemKey] = cid
+		seenItemKeys[p.Packet.ItemKey] = itemKeyClaim{
+			owner:     cid,
+			caseID:    cid,
+			packetSHA: p.Case.PacketSHA,
+		}
 
 		if opts.ExpectedSplit != "" && p.Case.Split != opts.ExpectedSplit {
 			return CoverageReport{}, fmt.Errorf("%w: case %q split %q != %q", ErrCoverageMismatch, cid, p.Case.Split, opts.ExpectedSplit)
@@ -263,10 +274,19 @@ func VerifyCoverage(reg *wire.Registry, opts CoverageOptions) (CoverageReport, e
 			}
 			if ctrl.SiblingPacket != nil {
 				owner := cid + "/" + ctrl.ControlID
+				isSharedGrounded := ctrl.ControlKind != wire.ControlSibling && ctrl.Condition == wire.ConditionGrounded
 				if prev, dup := seenItemKeys[ctrl.SiblingPacket.ItemKey]; dup {
-					return CoverageReport{}, fmt.Errorf("%w: sibling item_key %q shared by %q and %q", ErrDuplicateBinding, ctrl.SiblingPacket.ItemKey, prev, owner)
+					if !(isSharedGrounded && prev.sharedGrounded && prev.caseID == cid && ctrl.PacketSHA != "" && prev.packetSHA == ctrl.PacketSHA) {
+						return CoverageReport{}, fmt.Errorf("%w: sibling item_key %q shared by %q and %q", ErrDuplicateBinding, ctrl.SiblingPacket.ItemKey, prev.owner, owner)
+					}
+				} else {
+					seenItemKeys[ctrl.SiblingPacket.ItemKey] = itemKeyClaim{
+						owner:          owner,
+						caseID:         cid,
+						packetSHA:      ctrl.PacketSHA,
+						sharedGrounded: isSharedGrounded,
+					}
 				}
-				seenItemKeys[ctrl.SiblingPacket.ItemKey] = owner
 			}
 			ctrlCountByCond[ctrl.Condition]++
 			ctrlKindsByCond[ctrl.Condition][ctrl.ControlKind] = true
