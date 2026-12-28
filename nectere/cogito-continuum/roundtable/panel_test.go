@@ -172,8 +172,10 @@ func TestConcurrentPanel(t *testing.T) {
 					t.Error(err)
 				}
 				c := p.Counts()
-				if c["atlas"] != c["nova"] || c["atlas"] != c["lumen"] {
-					t.Errorf("partial commit observed: %v", c)
+				for _, id := range ids[1:] {
+					if c["atlas"] != c[id] {
+						t.Errorf("partial commit observed: %v", c)
+					}
 				}
 			}
 		})

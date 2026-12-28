@@ -82,6 +82,7 @@ func TestPrivateStudyPage(t *testing.T) {
 type fakeSpeech struct {
 	next              voice.Partial
 	calls             int
+	speakCalls        int
 	stream, discarded string
 	final             bool
 	err               error
@@ -94,6 +95,7 @@ func (f *fakeSpeech) Feed(id string, _ []byte, final bool) (voice.Partial, error
 }
 func (f *fakeSpeech) Discard(id string) error { f.discarded = id; return nil }
 func (f *fakeSpeech) Speak(text, mind string) ([]byte, error) {
+	f.speakCalls++
 	return []byte(mind + " " + text), f.err
 }
 
@@ -342,6 +344,14 @@ func TestLocalGuardAndVoice(t *testing.T) {
 	if w.Header().Get("Content-Type") != "audio/wav" || w.Body.String() != "nova hello" {
 		t.Fatal(w.Header(), w.Body)
 	}
+	// Second identical /speak hits LRU cache without invoking engine.Speak again.
+	w2 := c.post(t, "/speak", 0, []byte(`{"mind":"nova","natural":true,"text":"hello"}`), 200)
+	if w2.Body.String() != "nova hello" || c.speech.speakCalls != 1 {
+		t.Fatalf("expected LRU cache hit (speakCalls=%d), got %q", c.speech.speakCalls, w2.Body.String())
+	}
+	// /prefetch on cached entry returns 204 immediately; uncached returns 202.
+	c.post(t, "/prefetch", 0, []byte(`{"mind":"nova","natural":true,"text":"hello"}`), 204)
+	c.post(t, "/prefetch", 0, []byte(`{"mind":"atlas","natural":true,"text":"your keys are in the car"}`), 202)
 }
 
 func emptyCounts() map[string]int {

@@ -39,6 +39,7 @@
    <button id="memories" disabled><svg><use href="#books"/></svg>Memory experiment</button>
    <button id="browseMemories" hidden><svg><use href="#books"/></svg>Browse facts</button>
    <button id="interrupt" hidden><svg><use href="#cancel"/></svg>Cancel</button>
+   <button id="micoff" hidden title="Release the warm microphone">Mic off</button>
   </div>
   <div id="memoryLab" hidden>
    <form id="askMemory">
@@ -80,7 +81,7 @@
    <p id="exchange"></p>
   </div>
   <div class="belt">
-   <h2 id="listeners">Listening panel</h2>
+   <div class="panel-head"><h2 id="listeners">Listening panel</h2><div id="presets"><button type="button" id="selAll" title="Listen with all twelve minds">All 12</button><button type="button" id="selThree" title="Listen with Atlas, Lumen, and Nova">First 3</button><button type="button" id="selOne" title="Listen with Atlas only">Only Atlas</button></div></div>
    <div id="options">
     <label><input type="checkbox" id="auto"><i></i>Hands-free</label>
     <label title="Ask before saving new facts from the microphone. Learned proposals always require confirmation."><input type="checkbox" id="review" disabled autocomplete="off" aria-describedby="reviewHelp"><i></i>Review facts</label>

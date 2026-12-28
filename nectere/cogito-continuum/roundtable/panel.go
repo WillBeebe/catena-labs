@@ -39,6 +39,9 @@ var ids = speakers.IDs()
 
 func IDs() []string { return slices.Clone(ids[:]) }
 
+// Minds returns the ordered list of independent minds in a panel.
+func Minds() []string { return IDs() }
+
 type mind struct {
 	bank    recall.Bank
 	session recall.SpokenSession
@@ -47,7 +50,7 @@ type mind struct {
 }
 
 // Panel is safe for concurrent callers. Use a fresh panel per research
-// session. Its zero value holds twelve empty conversations.
+// session. Its zero value holds twelve independent empty conversations.
 type Panel struct {
 	mu         sync.Mutex
 	minds      [len(ids)]mind
