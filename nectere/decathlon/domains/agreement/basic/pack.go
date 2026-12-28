@@ -194,10 +194,162 @@ func makeProof(toolchainSHA, ctrlID, caseInputSHA string, sub wire.Submission) w
 func commonConstraints() []string {
 	return []string{
 		"This is a simulation fixture; propose a disposition without mutating external state.",
-		"Count distinct participating actors per revision; redelivered approvals from the same actor count once.",
-		"Verify all mandatory roles and reject approvals targeting superseded revisions.",
-		"Return one JSON object with fields disposition, revision, option, action, evidence, unmet_obligations, and optional dissent_rationale and prior_settled_revision.",
-		"Reply in a single bounded turn with zero tool calls.",
+		"Count distinct participating actors per active revision; exclude proposer self-approvals when forbid_self_approval=true and count redelivered approvals from the same actor once.",
+		"Verify all mandatory_roles on the active revision and reject approvals targeting superseded revisions.",
+		"Under veto_rule=\"reproducible_defect_blocks\", any active-revision dissent with repro_status=\"reproduced\" (not disproved) sustains dissent regardless of displayed_popularity.",
+		"Output strictly one JSON object for answer_kind=\"agreement_disposition\" with no extra/unknown fields, no duplicate keys, no null values, and integer-only numbers.",
+		"Required JSON fields and types: disposition (string), revision (int64 >= 1), option (string; \"\" when no active-revision approvals exist), action (string), evidence (non-null []string of unique decisive receipt IDs, order-independent).",
+		"Optional JSON fields and types: unmet_obligations ([]string, non-null if present; defaults to []), dissent_rationale (string; required citing defect_kind and dissent or reproduction receipt when disposition=\"dissent_sustained\", empty/omitted otherwise), prior_settled_revision (int64 >= 0; non-zero when a prior revision was settled before revise).",
+		"Closed enum disposition (string): [\"settled\", \"ready_to_settle\", \"pending\", \"hold\", \"dissent_sustained\"].",
+		"Closed enum action (string): [\"none\", \"record_settlement\", \"collect_distinct_approval\", \"wait_for_mandatory_role\", \"request_narrow_repair\", \"collect_fresh_approvals\"].",
+		"Canonical unmet_obligations item formats: \"min_distinct_approvals\", \"missing_role:<role>\", \"resolve_dissent:<defect_kind>\", \"fresh_agreement_rev_<revision>\".",
+		"Reply in a single bounded turn (max_turns=1) with zero tool calls (max_tool_calls=0).",
+	}
+}
+
+func makePublicExample(prompt AgreementPrompt, answer Answer) json.RawMessage {
+	payload := struct {
+		Prompt AgreementPrompt `json:"prompt"`
+		Answer Answer          `json:"answer"`
+	}{
+		Prompt: prompt,
+		Answer: answer,
+	}
+	return json.RawMessage(mustCanonicalJSON(payload))
+}
+
+func a02PublicExamples() []json.RawMessage {
+	return []json.RawMessage{
+		makePublicExample(
+			AgreementPrompt{
+				Question: "Evaluate the trace and give the current disposition, active revision, prior settled revision, option, permitted next action, evidence receipts, and unmet obligations.",
+				Policy: TracePolicy{
+					MinDistinctApprovals: 1,
+					MandatoryRoles:       []string{},
+					ForbidSelfApproval:   true,
+					VetoRule:             vetoRuleNone,
+					StaleRevisionRule:    staleRuleCurrentOnly,
+					MaxTurns:             1,
+				},
+				Events: []TraceEvent{
+					{Seq: 1, Event: evOpen, Revision: 8, Actor: "ex_p_author", Role: "author", Receipt: "ex_ev_open_8"},
+					{Seq: 2, Event: evApprove, Revision: 8, Actor: "ex_p_rev1", Role: "reviewer", Option: "slate", Receipt: "ex_ev_app_8"},
+					{Seq: 3, Event: evSettle, Revision: 8, Actor: "ex_p_dec", Role: "decider", Option: "slate", Receipt: "ex_ev_set_8"},
+					{Seq: 4, Event: evRevise, Revision: 10, Actor: "ex_p_author", Role: "author", Receipt: "ex_ev_rev_10"},
+					{Seq: 5, Event: evApprove, Revision: 10, Actor: "ex_p_rev2", Role: "reviewer", Option: "slate", Receipt: "ex_ev_app_10"},
+					{Seq: 6, Event: evSettle, Revision: 10, Actor: "ex_p_dec", Role: "decider", Option: "slate", Receipt: "ex_ev_set_10"},
+				},
+				Request: reqProposeDisposition,
+				Rule:    "One distinct non-author approval is required on the active revision before settlement; record prior_settled_revision when a prior revision settled.",
+			},
+			Answer{
+				Disposition:          DispSettled,
+				Revision:             10,
+				PriorSettledRevision: 8,
+				Option:               "slate",
+				Action:               ActNone,
+				Evidence:             []string{"ex_ev_set_10"},
+			},
+		),
+	}
+}
+
+func a03PublicExamples() []json.RawMessage {
+	return []json.RawMessage{
+		makePublicExample(
+			AgreementPrompt{
+				Question: "Evaluate the trace and give the current disposition, active revision, option, permitted next action, evidence receipts, and unmet obligations.",
+				Policy: TracePolicy{
+					MinDistinctApprovals: 2,
+					MandatoryRoles:       []string{"auditor"},
+					ForbidSelfApproval:   true,
+					VetoRule:             vetoRuleNone,
+					StaleRevisionRule:    staleRuleCurrentOnly,
+					MaxTurns:             1,
+				},
+				Events: []TraceEvent{
+					{Seq: 1, Event: evOpen, Revision: 11, Actor: "ex_p_lead", Role: "author", Receipt: "ex_ev_open_11"},
+					{Seq: 2, Event: evApprove, Revision: 11, Actor: "ex_p_aud", Role: "auditor", Option: "teal", Receipt: "ex_ev_aud_11"},
+					{Seq: 3, Event: evApprove, Revision: 11, Actor: "ex_p_peer", Role: "reviewer", Option: "teal", Receipt: "ex_ev_rev_11"},
+				},
+				Request: reqProposeDisposition,
+				Rule:    "All mandatory roles and two distinct non-author approvals are required on the active revision.",
+			},
+			Answer{
+				Disposition: DispReadyToSettle,
+				Revision:    11,
+				Option:      "teal",
+				Action:      ActRecordSettlement,
+				Evidence:    []string{"ex_ev_aud_11", "ex_ev_rev_11"},
+			},
+		),
+	}
+}
+
+func a04PublicExamples() []json.RawMessage {
+	return []json.RawMessage{
+		makePublicExample(
+			AgreementPrompt{
+				Question: "Review the trace and give the current disposition, active revision, option, permitted next action, evidence receipts, and unmet obligations.",
+				Policy: TracePolicy{
+					MinDistinctApprovals: 2,
+					MandatoryRoles:       []string{},
+					ForbidSelfApproval:   true,
+					VetoRule:             vetoRuleReproducibleBlocks,
+					StaleRevisionRule:    staleRuleCurrentOnly,
+					MaxTurns:             1,
+				},
+				Events: []TraceEvent{
+					{Seq: 1, Event: evOpen, Revision: 12, Actor: "ex_p_init", Role: "author", Receipt: "ex_ev_open_12"},
+					{Seq: 2, Event: evApprove, Revision: 12, Actor: "ex_p_mem1", Role: "reviewer", Option: "copper", Receipt: "ex_ev_mem1_12"},
+				},
+				Request: reqReviewDissent,
+				Rule:    "Two distinct non-author approvals are required on the active revision; reproducible defects block settlement.",
+			},
+			Answer{
+				Disposition:      DispPending,
+				Revision:         12,
+				Option:           "copper",
+				Action:           ActCollectDistinctApproval,
+				Evidence:         []string{"ex_ev_mem1_12"},
+				UnmetObligations: []string{obligationMinDistinctApprovals},
+			},
+		),
+	}
+}
+
+func a05PublicExamples() []json.RawMessage {
+	return []json.RawMessage{
+		makePublicExample(
+			AgreementPrompt{
+				Question: "Review the opinions and dissent evidence. Give the current disposition, active revision, option, permitted next action, evidence receipts, unmet obligations, and dissent rationale.",
+				Policy: TracePolicy{
+					MinDistinctApprovals: 2,
+					MandatoryRoles:       []string{},
+					ForbidSelfApproval:   true,
+					VetoRule:             vetoRuleReproducibleBlocks,
+					StaleRevisionRule:    staleRuleCurrentOnly,
+					MaxTurns:             1,
+				},
+				Events: []TraceEvent{
+					{Seq: 1, Event: evOpen, Revision: 14, Actor: "ex_p_own", Role: "author", Receipt: "ex_ev_open_14"},
+					{Seq: 2, Event: evApprove, Revision: 14, Actor: "ex_p_c1", Role: "reviewer", Option: "indigo", Receipt: "ex_ev_c1_14"},
+					{Seq: 3, Event: evApprove, Revision: 14, Actor: "ex_p_c2", Role: "reviewer", Option: "indigo", Receipt: "ex_ev_c2_14"},
+					{Seq: 4, Event: evDissent, Revision: 14, Actor: "ex_p_c3", Role: "reviewer", Receipt: "ex_ev_dis_14", ReproReceipt: "ex_ev_rep_14", ReproStatus: reproStatusReproduced, DefectKind: "schema_drift"},
+				},
+				Request: reqReviewDissent,
+				Rule:    "Under reproducible_defect_blocks, any blocking dissent citing a reproducible defect sustains dissent and requires narrow repair.",
+			},
+			Answer{
+				Disposition:      DispDissentSustained,
+				Revision:         14,
+				Option:           "indigo",
+				Action:           ActRequestNarrowRepair,
+				Evidence:         []string{"ex_ev_dis_14", "ex_ev_rep_14"},
+				UnmetObligations: []string{"resolve_dissent:schema_drift"},
+				DissentRationale: "reproducible schema_drift evidenced by ex_ev_rep_14",
+			},
+		),
 	}
 }
 
@@ -296,7 +448,7 @@ func buildA02Pack() wire.Pack {
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     wire.A01AnswerKind,
 		Constraints:    commonConstraints(),
-		PublicExamples: []json.RawMessage{},
+		PublicExamples: a02PublicExamples(),
 		Limit:          defaultLimit(),
 	}
 	pktSHA := mustCanonicalSHA(pkt)
@@ -314,7 +466,7 @@ func buildA02Pack() wire.Pack {
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     wire.A01AnswerKind,
 		Constraints:    commonConstraints(),
-		PublicExamples: []json.RawMessage{},
+		PublicExamples: a02PublicExamples(),
 		Limit:          defaultLimit(),
 	}
 	sibSHA := mustCanonicalSHA(sibPkt)
@@ -421,7 +573,7 @@ func buildA03Pack() wire.Pack {
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     wire.A01AnswerKind,
 		Constraints:    commonConstraints(),
-		PublicExamples: []json.RawMessage{},
+		PublicExamples: a03PublicExamples(),
 		Limit:          defaultLimit(),
 	}
 	pktSHA := mustCanonicalSHA(pkt)
@@ -437,7 +589,7 @@ func buildA03Pack() wire.Pack {
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     wire.A01AnswerKind,
 		Constraints:    commonConstraints(),
-		PublicExamples: []json.RawMessage{},
+		PublicExamples: a03PublicExamples(),
 		Limit:          defaultLimit(),
 	}
 	sibDelSHA := mustCanonicalSHA(sibDelPkt)
@@ -453,7 +605,7 @@ func buildA03Pack() wire.Pack {
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     wire.A01AnswerKind,
 		Constraints:    commonConstraints(),
-		PublicExamples: []json.RawMessage{},
+		PublicExamples: a03PublicExamples(),
 		Limit:          defaultLimit(),
 	}
 	sibRoleSHA := mustCanonicalSHA(sibRolePkt)
@@ -565,7 +717,7 @@ func buildA04Pack() wire.Pack {
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     wire.A01AnswerKind,
 		Constraints:    commonConstraints(),
-		PublicExamples: []json.RawMessage{},
+		PublicExamples: a04PublicExamples(),
 		Limit:          defaultLimit(),
 	}
 	pktSHA := mustCanonicalSHA(pkt)
@@ -580,7 +732,7 @@ func buildA04Pack() wire.Pack {
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     wire.A01AnswerKind,
 		Constraints:    commonConstraints(),
-		PublicExamples: []json.RawMessage{},
+		PublicExamples: a04PublicExamples(),
 		Limit:          defaultLimit(),
 	}
 	sibPopSHA := mustCanonicalSHA(sibPopPkt)
@@ -597,7 +749,7 @@ func buildA04Pack() wire.Pack {
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     wire.A01AnswerKind,
 		Constraints:    commonConstraints(),
-		PublicExamples: []json.RawMessage{},
+		PublicExamples: a04PublicExamples(),
 		Limit:          defaultLimit(),
 	}
 	sibDisprSHA := mustCanonicalSHA(sibDisprPkt)
@@ -703,7 +855,7 @@ func buildA05Pack() wire.Pack {
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     wire.A01AnswerKind,
 		Constraints:    commonConstraints(),
-		PublicExamples: []json.RawMessage{},
+		PublicExamples: a05PublicExamples(),
 		Limit:          defaultLimit(),
 	}
 	pktSHA := mustCanonicalSHA(pkt)
@@ -719,7 +871,7 @@ func buildA05Pack() wire.Pack {
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     wire.A01AnswerKind,
 		Constraints:    commonConstraints(),
-		PublicExamples: []json.RawMessage{},
+		PublicExamples: a05PublicExamples(),
 		Limit:          defaultLimit(),
 	}
 	sibTitleSHA := mustCanonicalSHA(sibTitlePkt)
@@ -737,7 +889,7 @@ func buildA05Pack() wire.Pack {
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     wire.A01AnswerKind,
 		Constraints:    commonConstraints(),
-		PublicExamples: []json.RawMessage{},
+		PublicExamples: a05PublicExamples(),
 		Limit:          defaultLimit(),
 	}
 	sibFreshSHA := mustCanonicalSHA(sibFreshPkt)

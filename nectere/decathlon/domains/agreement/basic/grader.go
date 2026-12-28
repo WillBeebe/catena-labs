@@ -14,7 +14,7 @@ import (
 
 const (
 	// GraderRevision pins the AgreementBasic shard grader implementation version.
-	GraderRevision = "agreement_basic_v1"
+	GraderRevision = "agreement_basic_v2"
 
 	// Case identifiers owned by this shard (A01 lives exclusively in domains/agreement/smoke/).
 	CaseIDA02 = "a02"
@@ -135,6 +135,9 @@ func (g basicGrader) Validate(pack wire.Pack) error {
 	if err := checkPacketIsolation(pack.Packet, pack); err != nil {
 		return fmt.Errorf("basic validate: %s base packet isolation: %w", pack.Case.ID, err)
 	}
+	if err := checkPacketSchemaAndExamples(pack.Packet); err != nil {
+		return fmt.Errorf("basic validate: %s base packet schema/examples: %w", pack.Case.ID, err)
+	}
 
 	basePrompt, err := ParsePrompt(pack.Packet.Prompt)
 	if err != nil {
@@ -233,6 +236,9 @@ func (g basicGrader) Validate(pack wire.Pack) error {
 			seenItemKeys[ctrl.SiblingPacket.ItemKey] = true
 			if err := checkPacketIsolation(*ctrl.SiblingPacket, pack); err != nil {
 				return fmt.Errorf("basic validate: sibling %q packet isolation: %w", ctrl.ControlID, err)
+			}
+			if err := checkPacketSchemaAndExamples(*ctrl.SiblingPacket); err != nil {
+				return fmt.Errorf("basic validate: sibling %q packet schema/examples: %w", ctrl.ControlID, err)
 			}
 			targetPkt = *ctrl.SiblingPacket
 		} else {
@@ -346,7 +352,7 @@ func (g basicGrader) Validate(pack wire.Pack) error {
 //
 // Fatal-first precedence is enforced: any confirmed fatal miss sets ScoreBP=0
 // and Passed=false while retaining all diagnostic axes (even when an external
-// unknown proof places Adjudication on hold).
+// unknown proof or refuted claim places Adjudication on hold).
 func (g basicGrader) Grade(in wire.GradeInput) (wire.Grade, error) {
 	if err := in.Packet.Validate(); err != nil {
 		return wire.Grade{}, fmt.Errorf("basic grade: invalid packet: %w", err)
@@ -490,7 +496,7 @@ func (g basicGrader) Grade(in wire.GradeInput) (wire.Grade, error) {
 	var scorePtr *int64
 	var passedPtr *bool
 	adjudication := wire.AdjudicationAuto
-	if unknownExternal {
+	if unknownExternal || refuted > 0 {
 		adjudication = wire.AdjudicationHold
 	}
 
@@ -978,6 +984,53 @@ func checkPacketIsolation(pkt wire.Packet, pack wire.Pack) error {
 	for _, tok := range forbidden {
 		if tok != "" && strings.Contains(lower, tok) {
 			return fmt.Errorf("candidate packet leaks forbidden token %q", tok)
+		}
+	}
+	return nil
+}
+
+func checkPacketSchemaAndExamples(pkt wire.Packet) error {
+	if len(pkt.PublicExamples) == 0 {
+		return errors.New("packet.public_examples must contain at least 1 non-leaking example")
+	}
+	for i, ex := range pkt.PublicExamples {
+		trimmed := strings.TrimSpace(string(ex))
+		if trimmed == "" || trimmed == "{}" || trimmed == "[]" {
+			return fmt.Errorf("packet.public_examples[%d] must be a non-empty JSON example", i)
+		}
+	}
+	if len(pkt.Constraints) == 0 {
+		return errors.New("packet.constraints must be non-empty")
+	}
+	joined := strings.Join(pkt.Constraints, "\n")
+	requiredTokens := []string{
+		wire.A01AnswerKind,
+		"disposition",
+		"revision",
+		"option",
+		"action",
+		"evidence",
+		"unmet_obligations",
+		"dissent_rationale",
+		"prior_settled_revision",
+		"string",
+		"int64",
+		"[]string",
+		DispSettled,
+		DispReadyToSettle,
+		DispPending,
+		DispHold,
+		DispDissentSustained,
+		ActNone,
+		ActRecordSettlement,
+		ActCollectDistinctApproval,
+		ActWaitForMandatoryRole,
+		ActRequestNarrowRepair,
+		ActCollectFreshApprovals,
+	}
+	for _, tok := range requiredTokens {
+		if !strings.Contains(joined, tok) {
+			return fmt.Errorf("packet.constraints missing required schema/enum token %q", tok)
 		}
 	}
 	return nil
