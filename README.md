@@ -15,6 +15,7 @@ Per the Cogitamus Pkg 13 Ship Accord (`gate-prereg-freeze-v3`), keep `live-cpu-l
 | `cogitamus/resilience/` | Resilient-intelligence lab, sweep results (`matrix21`, `screen113` summary, `baselines`, `manifest`, `topology`, `visual`, `transfer`), and Pkg 13 evidence catalog (`live-cpu-llm-gate` on `hold_gate`). |
 | `cogitamus/ada/` | Ada voice/listen/plan/memory/runtime study suites and recorded results. |
 | `cogitamus/living/` | Living-vocabulary eight-stream experiment and replay fixtures. |
+| `cogitamus/decision-pilot/` | Source-selection and selector-routing study comparing Thompson sampling, Cogitamus Base/Adapt, GRU, and hosted Ada choices with offline replay datasets. |
 
 ### From [`WillBeebe/nectere`](https://github.com/WillBeebe/nectere)
 
@@ -34,7 +35,7 @@ Run with `GOWORK=off` and Go 1.26+:
 ```sh
 GOWORK=off go build -mod=readonly ./...
 GOWORK=off go vet -mod=readonly ./...
-GOWORK=off go test -mod=readonly -count=1 ./cogitamus/ada/... ./cogitamus/living/... ./nectere/cogito-continuum/... ./nectere/inline-inquiry/... ./nectere/resilience/...
+GOWORK=off go test -mod=readonly -count=1 ./cogitamus/ada/... ./cogitamus/decision-pilot/... ./cogitamus/living/... ./nectere/cogito-continuum/... ./nectere/inline-inquiry/... ./nectere/resilience/...
 ```
 
 > [!NOTE]

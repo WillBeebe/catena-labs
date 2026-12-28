@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>When does switching help? · Cogitamus</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f8f7f1;color:#173739;font:16px/1.5 system-ui,sans-serif}main{max-width:770px;margin:5vh auto;padding:20px}small{letter-spacing:.1em;font-weight:700;color:#466e66}h1{font:normal clamp(32px,6vw,51px)/1.1 Georgia,serif;margin:16px 0}p{max-width:65ch}section{background:white;padding:clamp(13px,4vw,32px);border:1px solid #d3dfd7;border-radius:14px;margin:28px 0}label{font-weight:600}select{background:white;color:inherit;padding:.45rem;border:1px solid #9baea6;border-radius:6px;font:inherit;margin:0 8px 12px 0}input{width:100%;margin:16px 0 24px;accent-color:#10695b}output{float:right;font-weight:700}.row{display:grid;grid-template-columns:6rem 1fr 4.5rem;align-items:center;gap:8px;margin:14px 0;font-variant-numeric:tabular-nums}strong{text-align:right}.track{background:#eff1ea;border-radius:4px}.bar{height:17px;background:#5e7885;border-radius:4px}.Short{background:#01765f}.Recent{background:#c36b30}#readout{border-top:1px solid #d3dfd7;padding-top:16px;margin-bottom:0}footer{color:#425e60;font-size:.92rem}a{color:#006450}
+</style>
+<main>
+<small>COGITAMUS &nbsp; / &nbsp; 28 DEC 2026</small>
+<h1>When does switching help?</h1>
+<p>Change how often the best source moves. The selector only sees past choices and outcomes. This slider changes the mix of held-out cases used to score it.</p>
+<section>
+<select id="panel" aria-label="Experiment"><option value="fixed">Turn 97 · switch after 64</option><option value="variable">Turn 97 · variable switch</option><option value="repeat">1,000 turns · replication</option></select>
+<select id="rate" aria-label="Success probabilities"><option value="all">All rates</option><option value="low">20% and 40%</option><option value="center">40% and 60%</option><option value="high">60% and 80%</option></select>
+<p><label for="share">Worlds with a switch</label><output id="value" for="share"></output></p>
+<input id="share" type="range" min="0" max="100" value="50">
+<b id="metric"></b>
+<div id="bars"></div>
+<p id="readout" aria-live="polite"></p>
+</section>
+<footer>Short and Long are trained selectors. Recent compares the last four outcomes per proposed source, breaking ties in favor of Adapt. Blind10 chooses Base at random on 10% of disagreements. Each policy stays fixed as the mix changes. The original evaluation used 50%. These are weighted estimates without uncertainty intervals. <a href="scores.csv">Download scores</a></footer>
+</main>
+<script>
+const data={"fixed":{"low":{"Base":[53.17383,44.62891],"Adapt":[70.54443,37.60986],"Short":[67.95654,41.39404],"Recent":[62.6709,43.20068]},"center":{"Base":[57.66602,42.98096],"Adapt":[70.16602,32.09229],"Short":[66.72363,37.68311],"Recent":[61.36475,40.35645]},"high":{"Base":[45.12939,40.1123],"Adapt":[75.25635,26.0498],"Short":[73.10791,32.55615],"Recent":[64.56299,37.42676]},"all":{"Base":[51.98975,42.57406],"Adapt":[71.98893,31.91732],"Short":[69.2627,37.2111],"Recent":[62.86621,40.32796]}},"variable":{"low":{"Base":[52.9541,45.03174],"Adapt":[70.87402,41.08887],"Short":[68.12744,44.00635],"Recent":[63.30566,44.82422]},"center":{"Base":[57.73926,44.67773],"Adapt":[70.00732,37.01172],"Short":[66.54053,40.94238],"Recent":[62.10938,42.32178]},"high":{"Base":[45.17822,40.1001],"Adapt":[74.49951,33.19092],"Short":[72.20459,37.42676],"Recent":[64.2334,39.61182]},"all":{"Base":[51.95719,43.26986],"Adapt":[71.79362,37.09717],"Short":[68.95752,40.79183],"Recent":[63.21615,42.2526]}},"repeat":{"low":{"Base":[125.76621,126.42227],"Adapt":[14.55908,58.76426],"Long":[12.83271,59.04961],"Short":[13.83701,59.14521],"Recent":[14.44736,60.37393],"Blind10":[25.0791,68.29717]},"center":{"Base":[80.94561,82.62539],"Adapt":[37.40645,78.87676],"Long":[28.16699,69.78613],"Short":[25.94639,63.79219],"Recent":[27.76084,71.68809],"Blind10":[21.34092,65.44238]},"high":{"Base":[42.13564,53.20498],"Adapt":[69.0625,100.62646],"Long":[58.42822,87.81475],"Short":[46.83633,75.56875],"Recent":[30.74844,63.28105],"Blind10":[40.03994,81.27861]},"all":{"Base":[82.94915,87.41755],"Adapt":[40.34268,79.42249],"Long":[33.14264,72.21683],"Short":[28.87324,66.16872],"Recent":[24.31888,65.11436],"Blind10":[28.81999,71.67272]}}};
+const el=id=>document.getElementById(id);
+function draw(){
+ const key=el('panel').value, long=key==='repeat', p=+el('share').value/100;
+ const d=data[key][el('rate').value];
+ el('value').textContent=Math.round(p*100)+'%';
+ el('metric').textContent=long?'Expected successes lost per 1,000 turns · lower is better':'Accuracy on turn 97 · higher is better';
+ const scores=Object.entries(d).map(([name,[stable,shift]])=>[name,(1-p)*stable+p*shift]);
+ scores.sort((a,b)=>long?a[1]-b[1]:b[1]-a[1]);
+ el('bars').innerHTML=scores.map(([name,v])=>'<div class="row"><span>'+name+'</span><div class="track"><div class="bar '+name+'" style="width:'+v*(long ? .5 : 1)+'%"></div></div><strong>'+v.toFixed(2)+(long?'':'%')+'</strong></div>').join('');
+ const winner=long?'Recent':'Short', x=Object.fromEntries(scores), gap=long?x.Adapt-x[winner]:x[winner]-x.Adapt;
+ el('readout').textContent=winner+(gap>=0?' gains ':' loses ')+Math.abs(gap).toFixed(2)+(long?' expected successes':' percentage points')+' compared with always using Adapt.';
+}
+for(const id of ['panel','rate','share'])el(id).addEventListener('input',draw);
+draw();
+</script></html>
