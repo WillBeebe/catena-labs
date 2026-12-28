@@ -52,6 +52,9 @@ type ReproducibilityInfo struct {
 // SlotRecord binds a frozen planned slot to its domain metadata, policy admission
 // decision, optional execution attempt, sealed blind grade, and optional grade
 // assessment. Raw prompt/answer/oracle/route fields are never copied into Report.
+//
+// I05 consistency: when Grade is present with non-empty HardFailIDs (whether held
+// or non-held), ScoreBP must be non-nil 0 and Passed must be non-nil false.
 type SlotRecord struct {
 	Slot            wire.Slot              `json:"slot"`
 	Origin          string                 `json:"origin,omitempty"`
@@ -175,6 +178,11 @@ type Counts struct {
 
 // ArmSummary holds reconciled quality, exclusion bounds, latency, cost, and
 // orthogonal trust metrics for one neutral arm within a cohort.
+//
+// BestCasePassPlannedBP and BestCasePassSentBP treat blocked and genuinely
+// missing-evidence unscored slots as potentially passing, while excluding held
+// grades with non-empty HardFailIDs so known hard failures never inflate upper
+// pass-rate bounds.
 type ArmSummary struct {
 	ArmID                  string             `json:"arm_id"`
 	Counts                 Counts             `json:"counts"`

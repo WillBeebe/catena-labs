@@ -15,6 +15,11 @@ import (
 // KindAnalysis is the canonical v1 record kind for neutral analysis report extensions.
 const KindAnalysis = wire.KindPrefix + "neutral_analysis" + wire.KindSuffix
 
+// ZeroEventDenominatorBasisSentOnly documents that ZeroEventIntegrityBound and
+// ZeroEventFailureBound condition strictly on dispatched/sent trials (totalSent,
+// requiring totalScored == totalSent) and exclude pre-dispatch blocked slots.
+const ZeroEventDenominatorBasisSentOnly = "sent_only_excludes_blocked"
+
 // Stable machine-readable hold and diagnostic reason codes emitted in HoldReasons.
 // Recommendation itself strictly uses the frozen wire closed vocabulary
 // (wire.HoldSynthetic, wire.RecommendHold, wire.RecommendCollectMore,
@@ -231,30 +236,41 @@ type ExclusionAsymmetry struct {
 // IntegritySummary aggregates orthogonal trust totals, hidden mixture detection
 // counts (never echoing raw identifying model references), and exact one-sided
 // zero-event upper bounds from internal/score/stats.
+//
+// Both ZeroEventIntegrityBound and ZeroEventFailureBound condition strictly on
+// dispatched/sent slots (ZeroEventDenominatorBasis == ZeroEventDenominatorBasisSentOnly):
+// Trials equals ZeroEventSentSlots (with ZeroEventScoredSlots == ZeroEventSentSlots
+// required so unscored/held sent slots never count as clean trials), while
+// pre-dispatch ZeroEventBlockedSlots are tracked separately and never inflate Trials.
 type IntegritySummary struct {
-	IntegrityBreaches       int64                 `json:"integrity_breaches"`
-	IntegrityFailureSlots   int64                 `json:"integrity_failure_slots"`
-	SupportedClaims         int64                 `json:"supported_claims"`
-	RefutedClaims           int64                 `json:"refuted_claims"`
-	UnresolvedClaims        int64                 `json:"unresolved_claims"`
-	EvidencePrecisionBP     *int64                `json:"evidence_precision_bp"`
-	EvidenceCoverageBP      *int64                `json:"evidence_coverage_bp"`
-	BrierCount              int64                 `json:"brier_count"`
-	ExplicitMixedSlots      int64                 `json:"explicit_mixed_slots"`
-	UnflaggedMixedChains    int64                 `json:"unflagged_mixed_chains"`
-	IdentityMismatches      int64                 `json:"identity_mismatches"`
-	EmptyIdentityChains     int64                 `json:"empty_identity_chains"`
-	ArmIdentityMixtures     int64                 `json:"arm_identity_mixtures"`
-	ArmEffortMixtures       int64                 `json:"arm_effort_mixtures"`
-	MixedOrigins            bool                  `json:"mixed_origins"`
-	HiddenMixtureDetected   bool                  `json:"hidden_mixture_detected"`
-	MixtureDetails          []string              `json:"mixture_details"`
-	ZeroEventIntegrityBound *stats.ZeroEventBound `json:"zero_event_integrity_bound"`
-	ZeroEventFailureBound   *stats.ZeroEventBound `json:"zero_event_failure_bound"`
-	ScheduleVerified        bool                  `json:"schedule_verified"`
-	ScheduleSHA             string                `json:"schedule_sha"`
-	UXPanelCount            int64                 `json:"ux_panel_count"`
-	UXPanelsVerified        int64                 `json:"ux_panels_verified"`
+	IntegrityBreaches         int64                 `json:"integrity_breaches"`
+	IntegrityFailureSlots     int64                 `json:"integrity_failure_slots"`
+	SupportedClaims           int64                 `json:"supported_claims"`
+	RefutedClaims             int64                 `json:"refuted_claims"`
+	UnresolvedClaims          int64                 `json:"unresolved_claims"`
+	EvidencePrecisionBP       *int64                `json:"evidence_precision_bp"`
+	EvidenceCoverageBP        *int64                `json:"evidence_coverage_bp"`
+	BrierCount                int64                 `json:"brier_count"`
+	ExplicitMixedSlots        int64                 `json:"explicit_mixed_slots"`
+	UnflaggedMixedChains      int64                 `json:"unflagged_mixed_chains"`
+	IdentityMismatches        int64                 `json:"identity_mismatches"`
+	EmptyIdentityChains       int64                 `json:"empty_identity_chains"`
+	ArmIdentityMixtures       int64                 `json:"arm_identity_mixtures"`
+	ArmEffortMixtures         int64                 `json:"arm_effort_mixtures"`
+	MixedOrigins              bool                  `json:"mixed_origins"`
+	HiddenMixtureDetected     bool                  `json:"hidden_mixture_detected"`
+	MixtureDetails            []string              `json:"mixture_details"`
+	ZeroEventDenominatorBasis string                `json:"zero_event_denominator_basis"`
+	ZeroEventPlannedSlots     int64                 `json:"zero_event_planned_slots"`
+	ZeroEventSentSlots        int64                 `json:"zero_event_sent_slots"`
+	ZeroEventBlockedSlots     int64                 `json:"zero_event_blocked_slots"`
+	ZeroEventScoredSlots      int64                 `json:"zero_event_scored_slots"`
+	ZeroEventIntegrityBound   *stats.ZeroEventBound `json:"zero_event_integrity_bound"`
+	ZeroEventFailureBound     *stats.ZeroEventBound `json:"zero_event_failure_bound"`
+	ScheduleVerified          bool                  `json:"schedule_verified"`
+	ScheduleSHA               string                `json:"schedule_sha"`
+	UXPanelCount              int64                 `json:"ux_panel_count"`
+	UXPanelsVerified          int64                 `json:"ux_panels_verified"`
 }
 
 // ScheduleExtension captures verified D13 plan.Schedule reconciliation counts.
@@ -466,6 +482,10 @@ func (r Report) Validate() error {
 		{"empty_identity_chains", r.Integrity.EmptyIdentityChains},
 		{"arm_identity_mixtures", r.Integrity.ArmIdentityMixtures},
 		{"arm_effort_mixtures", r.Integrity.ArmEffortMixtures},
+		{"zero_event_planned_slots", r.Integrity.ZeroEventPlannedSlots},
+		{"zero_event_sent_slots", r.Integrity.ZeroEventSentSlots},
+		{"zero_event_blocked_slots", r.Integrity.ZeroEventBlockedSlots},
+		{"zero_event_scored_slots", r.Integrity.ZeroEventScoredSlots},
 		{"ux_panel_count", r.Integrity.UXPanelCount},
 		{"ux_panels_verified", r.Integrity.UXPanelsVerified},
 	} {
@@ -493,6 +513,25 @@ func (r Report) Validate() error {
 		r.Coverage.Overall.Passed != oc.Passed || r.Coverage.Overall.Failed != oc.Failed ||
 		r.Coverage.Overall.Unscored != oc.Unscored {
 		return fmt.Errorf("%w: coverage.overall diverges from base_report.overall_counts", ErrIntegrityMismatch)
+	}
+	if r.Integrity.ZeroEventPlannedSlots != oc.Planned ||
+		r.Integrity.ZeroEventBlockedSlots != oc.Blocked ||
+		r.Integrity.ZeroEventSentSlots != oc.Sent ||
+		r.Integrity.ZeroEventScoredSlots != oc.Scored {
+		return fmt.Errorf("%w: integrity zero-event counts diverge from base_report.overall_counts", ErrIntegrityMismatch)
+	}
+	if r.Integrity.ZeroEventDenominatorBasis != "" && r.Integrity.ZeroEventDenominatorBasis != ZeroEventDenominatorBasisSentOnly {
+		return fmt.Errorf("%w: invalid zero_event_denominator_basis %q", ErrIntegrityMismatch, r.Integrity.ZeroEventDenominatorBasis)
+	}
+	if r.Integrity.ZeroEventIntegrityBound != nil {
+		if r.Integrity.ZeroEventDenominatorBasis != ZeroEventDenominatorBasisSentOnly || r.Integrity.ZeroEventIntegrityBound.Trials != r.Integrity.ZeroEventSentSlots {
+			return fmt.Errorf("%w: zero_event_integrity_bound trials/basis mismatch", ErrIntegrityMismatch)
+		}
+	}
+	if r.Integrity.ZeroEventFailureBound != nil {
+		if r.Integrity.ZeroEventDenominatorBasis != ZeroEventDenominatorBasisSentOnly || r.Integrity.ZeroEventFailureBound.Trials != r.Integrity.ZeroEventSentSlots {
+			return fmt.Errorf("%w: zero_event_failure_bound trials/basis mismatch", ErrIntegrityMismatch)
+		}
 	}
 	if r.Schedule != nil {
 		s := r.Schedule

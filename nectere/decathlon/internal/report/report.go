@@ -346,11 +346,31 @@ func validateSlotRecord(sr SlotRecord, protocolSHA, policySHA string) error {
 		if err := sr.Grade.Validate(); err != nil {
 			return fmt.Errorf("%w: grade: %v", ErrInvalidInput, err)
 		}
+		if err := validateGradeConsistency(sr.Grade); err != nil {
+			return fmt.Errorf("%w: grade: %v", ErrInvalidInput, err)
+		}
 	}
 	if sr.ConfidenceBP != nil {
 		if err := wire.ValidateBP(*sr.ConfidenceBP); err != nil {
 			return fmt.Errorf("%w: confidence_bp: %v", ErrInvalidInput, err)
 		}
+	}
+	return nil
+}
+
+// validateGradeConsistency enforces I05 fatal-first consistency on external grades:
+// any non-empty HardFailIDs must carry an explicit ScoreBP=0 and Passed=false
+// (for both held and non-held grades). Never coerce missing or contradictory scores.
+func validateGradeConsistency(g *wire.Grade) error {
+	if len(g.HardFailIDs) == 0 {
+		return nil
+	}
+	if g.ScoreBP == nil || g.Passed == nil {
+		return fmt.Errorf("grade with hard_fail_ids %v requires non-nil score_bp=0 and passed=false", g.HardFailIDs)
+	}
+	if *g.ScoreBP != 0 || *g.Passed {
+		return fmt.Errorf("grade with hard_fail_ids %v must have score_bp=0 and passed=false (got score_bp=%d, passed=%t)",
+			g.HardFailIDs, *g.ScoreBP, *g.Passed)
 	}
 	return nil
 }
@@ -467,15 +487,20 @@ func classifySlot(sr SlotRecord) slotDisposition {
 	if sr.Grade == nil || sr.Grade.Passed == nil || sr.Grade.ScoreBP == nil || sr.Grade.Adjudication == wire.AdjudicationHold {
 		d.unscored = true
 		d.exclusionReason = sr.ExclusionReason
-		// Derive this from the grade, never from a caller-supplied exclusion label.
+		// Derive heldHardFailure directly from non-empty HardFailIDs rather than
+		// trusting caller-supplied exclusion labels or requiring non-nil ScoreBP/Passed,
+		// so even direct classifySlot callers never allow a held hard failure to
+		// inflate BestCasePassPlannedBP or BestCasePassSentBP.
 		g := sr.Grade
-		d.heldHardFailure = g != nil && g.Adjudication == wire.AdjudicationHold && len(g.HardFailIDs) > 0 && g.ScoreBP != nil && *g.ScoreBP == 0 && g.Passed != nil && !*g.Passed
+		d.heldHardFailure = g != nil && len(g.HardFailIDs) > 0
 		if d.exclusionReason == "" {
 			if g != nil && g.Adjudication == wire.AdjudicationHold {
 				d.exclusionReason = "adjudication_hold"
 				if d.heldHardFailure {
 					d.exclusionReason = "adjudication_hold_hard_failure"
 				}
+			} else if d.heldHardFailure {
+				d.exclusionReason = "hard_failure_missing_grading_evidence"
 			} else {
 				d.exclusionReason = "missing_grading_evidence"
 			}
@@ -923,8 +948,9 @@ func finalizeArm(arm *armAccum) (ArmSummary, error) {
 		}
 	}
 
-	// Held grades stay out of comparisons, but a confirmed hard miss
-	// cannot become a pass even if all missing evidence turns favorable.
+	// Held grades stay out of comparisons, and any held grade carrying
+	// non-empty HardFailIDs is subtracted via arm.heldHardFailures so it can
+	// never flip to a pass or inflate BestCasePassPlannedBP / BestCasePassSentBP.
 	possiblePasses := c.Passed + c.Unscored - arm.heldHardFailures
 	perSuccess := computeCostPerSuccess(c.Passed, c.Sent, totals)
 	lat := computeLatencySummary(arm.wallSamplesMS, arm.queueSamplesMS)

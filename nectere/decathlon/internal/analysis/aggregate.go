@@ -277,6 +277,8 @@ func AggregateIntegrity(
 		unflaggedMixed int64
 		idMismatches   int64
 		emptyChains    int64
+		totalPlanned   int64
+		totalBlocked   int64
 		totalSent      int64
 		totalScored    int64
 		totalFailed    int64
@@ -285,6 +287,12 @@ func AggregateIntegrity(
 
 	for _, c := range cohorts {
 		if failureSlots, err = CheckedAddNonNeg(failureSlots, c.Counts.IntegrityFailures, "integrity_failures"); err != nil {
+			return IntegritySummary{}, err
+		}
+		if totalPlanned, err = CheckedAddNonNeg(totalPlanned, c.Counts.Planned, "planned"); err != nil {
+			return IntegritySummary{}, err
+		}
+		if totalBlocked, err = CheckedAddNonNeg(totalBlocked, c.Counts.Blocked, "blocked"); err != nil {
 			return IntegritySummary{}, err
 		}
 		if totalSent, err = CheckedAddNonNeg(totalSent, c.Counts.Sent, "sent"); err != nil {
@@ -478,8 +486,11 @@ func AggregateIntegrity(
 
 	confBP, targetScaled := cfg.effectiveZeroEvent()
 	var zeroIntegrity, zeroFailure *stats.ZeroEventBound
-	// Absence of an adjudicated veto is not evidence of zero incidents.
-	// Never count unscored slots or open claim disputes as clean trials.
+	// Absence of an adjudicated veto or failure is not evidence of zero incidents
+	// when sent executions remain unscored. Both bounds condition strictly on
+	// dispatched/sent trials (totalSent), keeping pre-dispatch blocked slots
+	// (totalBlocked) strictly separate from Trials while requiring
+	// totalScored == totalSent so unscored/held sent slots suppress the bound.
 	if totalSent > 0 && totalScored == totalSent && breaches == 0 && failureSlots == 0 && refuted == 0 && unresolved == 0 {
 		b, err := stats.ZeroEventUpperBound(totalSent, 0, confBP, targetScaled)
 		if err != nil {
@@ -487,8 +498,8 @@ func AggregateIntegrity(
 		}
 		zeroIntegrity = &b
 	}
-	if totalScored > 0 && totalScored == totalSent && totalFailed == 0 {
-		b, err := stats.ZeroEventUpperBound(totalScored, 0, confBP, targetScaled)
+	if totalSent > 0 && totalScored == totalSent && totalFailed == 0 {
+		b, err := stats.ZeroEventUpperBound(totalSent, 0, confBP, targetScaled)
 		if err != nil {
 			return IntegritySummary{}, fmt.Errorf("zero-event failure bound: %w", err)
 		}
@@ -505,27 +516,32 @@ func AggregateIntegrity(
 		uxOriginMismatch
 
 	out := IntegritySummary{
-		IntegrityBreaches:       breaches,
-		IntegrityFailureSlots:   failureSlots,
-		SupportedClaims:         supported,
-		RefutedClaims:           refuted,
-		UnresolvedClaims:        unresolved,
-		EvidencePrecisionBP:     cloneInt64Ptr(trustVec.EvidencePrecisionBP),
-		EvidenceCoverageBP:      cloneInt64Ptr(trustVec.EvidenceCoverageBP),
-		BrierCount:              brierCount,
-		ExplicitMixedSlots:      explicitMixed,
-		UnflaggedMixedChains:    unflaggedMixed,
-		IdentityMismatches:      idMismatches,
-		EmptyIdentityChains:     emptyChains,
-		ArmIdentityMixtures:     armIDMixtures,
-		ArmEffortMixtures:       armEffortMixtures,
-		MixedOrigins:            mixedOrigins,
-		HiddenMixtureDetected:   hiddenMixture,
-		MixtureDetails:          mixtureDetails,
-		ZeroEventIntegrityBound: zeroIntegrity,
-		ZeroEventFailureBound:   zeroFailure,
-		UXPanelCount:            int64(len(uxPanels)),
-		UXPanelsVerified:        int64(len(uxPanels)),
+		IntegrityBreaches:         breaches,
+		IntegrityFailureSlots:     failureSlots,
+		SupportedClaims:           supported,
+		RefutedClaims:             refuted,
+		UnresolvedClaims:          unresolved,
+		EvidencePrecisionBP:       cloneInt64Ptr(trustVec.EvidencePrecisionBP),
+		EvidenceCoverageBP:        cloneInt64Ptr(trustVec.EvidenceCoverageBP),
+		BrierCount:                brierCount,
+		ExplicitMixedSlots:        explicitMixed,
+		UnflaggedMixedChains:      unflaggedMixed,
+		IdentityMismatches:        idMismatches,
+		EmptyIdentityChains:       emptyChains,
+		ArmIdentityMixtures:       armIDMixtures,
+		ArmEffortMixtures:         armEffortMixtures,
+		MixedOrigins:              mixedOrigins,
+		HiddenMixtureDetected:     hiddenMixture,
+		MixtureDetails:            mixtureDetails,
+		ZeroEventDenominatorBasis: ZeroEventDenominatorBasisSentOnly,
+		ZeroEventPlannedSlots:     totalPlanned,
+		ZeroEventSentSlots:        totalSent,
+		ZeroEventBlockedSlots:     totalBlocked,
+		ZeroEventScoredSlots:      totalScored,
+		ZeroEventIntegrityBound:   zeroIntegrity,
+		ZeroEventFailureBound:     zeroFailure,
+		UXPanelCount:              int64(len(uxPanels)),
+		UXPanelsVerified:          int64(len(uxPanels)),
 	}
 	if sched != nil {
 		out.ScheduleVerified = true

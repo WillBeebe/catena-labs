@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/WillBeebe/catena-labs/nectere/decathlon/internal/analysis"
@@ -1143,6 +1144,181 @@ func TestNeutralAnalysis(t *testing.T) {
 		})
 		if err != nil {
 			t.Fatalf("walk prod files: %v", err)
+		}
+	})
+}
+
+func TestZeroEventDenominatorBasisAndBlockedSlots(t *testing.T) {
+	t.Run("blocked_zero_vs_blocked_positive_records_sent_only_basis", func(t *testing.T) {
+		proto, protoSHA := makeProtocol(t, 12, []string{})
+		hi, tr := int64(10000), true
+
+		buildPassingSlots := func(n int, blockedIDs map[int]bool) []report.SlotRecord {
+			slots := make([]report.SlotRecord, 0, n)
+			for i := 1; i <= n; i++ {
+				fam := fmt.Sprintf("fam_%02d", i)
+				sr := makeSlotRecord(t, proto, protoSHA, fam, wire.DomainGraph, wire.TierStandard,
+					"arm_only", wire.OriginControlled, "ref_only", "effort_high", 1, &hi, &tr)
+				if blockedIDs[i] {
+					sr.Admission.Verdict = wire.VerdictHold
+					sr.Admission.Reason = wire.ReasonUnavailable
+					sr.Attempt = nil
+					sr.Grade = nil
+				}
+				slots = append(slots, sr)
+			}
+			return slots
+		}
+		buildInput := func(slots []report.SlotRecord) analysis.Input {
+			return analysis.Input{
+				ReportInput: report.Input{
+					Protocol:        proto,
+					SuiteSHA:        wire.DigestBytes([]byte("suite-zero-event")),
+					Pins:            report.DefaultPins("grader_v1", proto, map[string]string{}),
+					Reproducibility: makeRepro(true),
+					GradesLocked:    true,
+					Slots:           slots,
+					TrustExtraByArm: map[string]report.TrustSupplementary{},
+				},
+				Contrasts: []pairs.Contrast{},
+				Config: analysis.Config{
+					Stats: stats.ContrastConfig{Bootstrap: stats.BootstrapConfig{Resamples: 100}},
+				},
+			}
+		}
+
+		// Case A: Blocked == 0 (Planned=12, Blocked=0, Sent=12, Scored=12, Passed=12, Failed=0).
+		inNoBlock := buildInput(buildPassingSlots(12, nil))
+		// Case B: Blocked > 0 (Planned=12, Blocked=4, Sent=8, Scored=8, Passed=8, Failed=0).
+		inWithBlock := buildInput(buildPassingSlots(12, map[int]bool{1: true, 2: true, 3: true, 4: true}))
+
+		// Exercise concurrently under -race.
+		const workers = 4
+		repNoBlock := make([]analysis.Report, workers)
+		repWithBlock := make([]analysis.Report, workers)
+		errA := make([]error, workers)
+		errB := make([]error, workers)
+		var wg sync.WaitGroup
+		for w := 0; w < workers; w++ {
+			wg.Add(1)
+			go func(idx int) {
+				defer wg.Done()
+				repNoBlock[idx], errA[idx] = analysis.Build(inNoBlock)
+				repWithBlock[idx], errB[idx] = analysis.Build(inWithBlock)
+			}(w)
+		}
+		wg.Wait()
+
+		for w := 0; w < workers; w++ {
+			if errA[w] != nil || errB[w] != nil {
+				t.Fatalf("worker %d Build failed: errA=%v errB=%v", w, errA[w], errB[w])
+			}
+			if repNoBlock[w].AnalysisSHA != repNoBlock[0].AnalysisSHA || repWithBlock[w].AnalysisSHA != repWithBlock[0].AnalysisSHA {
+				t.Fatalf("worker %d AnalysisSHA mismatch", w)
+			}
+		}
+
+		// Validate Case A (Blocked == 0).
+		r0 := repNoBlock[0]
+		if r0.Integrity.ZeroEventDenominatorBasis != analysis.ZeroEventDenominatorBasisSentOnly {
+			t.Fatalf("Blocked==0 basis=%q, want %q", r0.Integrity.ZeroEventDenominatorBasis, analysis.ZeroEventDenominatorBasisSentOnly)
+		}
+		if r0.Integrity.ZeroEventPlannedSlots != 12 || r0.Integrity.ZeroEventBlockedSlots != 0 ||
+			r0.Integrity.ZeroEventSentSlots != 12 || r0.Integrity.ZeroEventScoredSlots != 12 {
+			t.Fatalf("Blocked==0 counts unexpected: %+v", r0.Integrity)
+		}
+		if r0.Integrity.ZeroEventIntegrityBound == nil || r0.Integrity.ZeroEventIntegrityBound.Trials != 12 ||
+			r0.Integrity.ZeroEventFailureBound == nil || r0.Integrity.ZeroEventFailureBound.Trials != 12 {
+			t.Fatalf("Blocked==0 bounds unexpected: int=%+v fail=%+v", r0.Integrity.ZeroEventIntegrityBound, r0.Integrity.ZeroEventFailureBound)
+		}
+
+		// Validate Case B (Blocked > 0): bounds must condition strictly on Sent=8 (NOT Planned=12),
+		// keeping Blocked=4 separate, while overall decision holds due to blocked_or_unscored_slots_present.
+		rb := repWithBlock[0]
+		if rb.Integrity.ZeroEventDenominatorBasis != analysis.ZeroEventDenominatorBasisSentOnly {
+			t.Fatalf("Blocked>0 basis=%q, want %q", rb.Integrity.ZeroEventDenominatorBasis, analysis.ZeroEventDenominatorBasisSentOnly)
+		}
+		if rb.Integrity.ZeroEventPlannedSlots != 12 || rb.Integrity.ZeroEventBlockedSlots != 4 ||
+			rb.Integrity.ZeroEventSentSlots != 8 || rb.Integrity.ZeroEventScoredSlots != 8 {
+			t.Fatalf("Blocked>0 counts unexpected: %+v", rb.Integrity)
+		}
+		if rb.Integrity.ZeroEventIntegrityBound == nil || rb.Integrity.ZeroEventIntegrityBound.Trials != 8 {
+			t.Fatalf("Blocked>0 integrity bound must condition on Sent=8, got %+v", rb.Integrity.ZeroEventIntegrityBound)
+		}
+		if rb.Integrity.ZeroEventFailureBound == nil || rb.Integrity.ZeroEventFailureBound.Trials != 8 {
+			t.Fatalf("Blocked>0 failure bound must condition on Sent=8, got %+v", rb.Integrity.ZeroEventFailureBound)
+		}
+		if rb.Integrity.ZeroEventIntegrityBound.UpperScaled1e8 <= r0.Integrity.ZeroEventIntegrityBound.UpperScaled1e8 {
+			t.Fatalf("Blocked>0 bound (n=8) must be looser than Blocked==0 bound (n=12): %d vs %d",
+				rb.Integrity.ZeroEventIntegrityBound.UpperScaled1e8, r0.Integrity.ZeroEventIntegrityBound.UpperScaled1e8)
+		}
+		if rb.Recommendation != wire.RecommendHold || !slices.Contains(rb.HoldReasons, analysis.ReasonBlockedOrUnscored) {
+			t.Fatalf("Blocked>0 must still hold recommendation: rec=%q reasons=%v", rb.Recommendation, rb.HoldReasons)
+		}
+		md, err := analysis.RenderMarkdown(rb)
+		if err != nil {
+			t.Fatalf("RenderMarkdown Blocked>0: %v", err)
+		}
+		if !strings.Contains(md, "Zero-Event Integrity Bound: 0/8") ||
+			!strings.Contains(md, "Zero-Event Failure Bound: 0/8") ||
+			!strings.Contains(md, "basis=`sent_only_excludes_blocked`, sent=8, blocked=4") {
+			t.Fatalf("Markdown did not clearly disclose sent/blocked basis:\n%s", md)
+		}
+
+		// Case C: All slots blocked (Planned=12, Blocked=12, Sent=0) -> both bounds nil, metadata preserved.
+		allBlocked := buildInput(buildPassingSlots(12, map[int]bool{
+			1: true, 2: true, 3: true, 4: true, 5: true, 6: true,
+			7: true, 8: true, 9: true, 10: true, 11: true, 12: true,
+		}))
+		repAllBlk, err := analysis.Build(allBlocked)
+		if err != nil {
+			t.Fatalf("AllBlocked Build: %v", err)
+		}
+		if repAllBlk.Integrity.ZeroEventIntegrityBound != nil || repAllBlk.Integrity.ZeroEventFailureBound != nil {
+			t.Fatalf("AllBlocked must suppress zero-event bounds, got int=%+v fail=%+v",
+				repAllBlk.Integrity.ZeroEventIntegrityBound, repAllBlk.Integrity.ZeroEventFailureBound)
+		}
+		if repAllBlk.Integrity.ZeroEventPlannedSlots != 12 || repAllBlk.Integrity.ZeroEventBlockedSlots != 12 ||
+			repAllBlk.Integrity.ZeroEventSentSlots != 0 || repAllBlk.Integrity.ZeroEventScoredSlots != 0 ||
+			repAllBlk.Integrity.ZeroEventDenominatorBasis != analysis.ZeroEventDenominatorBasisSentOnly {
+			t.Fatalf("AllBlocked metadata unexpected: %+v", repAllBlk.Integrity)
+		}
+	})
+
+	t.Run("blocked_with_unscored_sent_suppresses_bounds_and_rejects_inconsistent_hard_fail", func(t *testing.T) {
+		ig, err := analysis.AggregateIntegrity([]report.CohortReport{{
+			Origin: wire.OriginControlled,
+			Counts: report.Counts{
+				Planned:    10,
+				Blocked:    3,
+				Sent:       7,
+				Scored:     6,
+				Passed:     6,
+				Unscored:   1,
+				Exclusions: map[string]int64{"blocked": 3, "adjudication_hold": 1},
+			},
+		}}, nil, nil, false, analysis.Config{}, nil, nil)
+		if err != nil {
+			t.Fatalf("AggregateIntegrity: %v", err)
+		}
+		if ig.ZeroEventIntegrityBound != nil || ig.ZeroEventFailureBound != nil {
+			t.Fatalf("Sent>Scored must suppress zero-event bounds, got int=%+v fail=%+v",
+				ig.ZeroEventIntegrityBound, ig.ZeroEventFailureBound)
+		}
+		if ig.ZeroEventDenominatorBasis != analysis.ZeroEventDenominatorBasisSentOnly ||
+			ig.ZeroEventPlannedSlots != 10 || ig.ZeroEventBlockedSlots != 3 ||
+			ig.ZeroEventSentSlots != 7 || ig.ZeroEventScoredSlots != 6 {
+			t.Fatalf("AggregateIntegrity metadata mismatch: %+v", ig)
+		}
+
+		// Verify analysis.Build also fails closed on held grade with HardFailIDs and nil ScoreBP/Passed.
+		badHeld := makeWinningInput(t, 6, wire.OriginControlled, 100)
+		badHeld.ReportInput.Slots[0].Grade.Adjudication = wire.AdjudicationHold
+		badHeld.ReportInput.Slots[0].Grade.HardFailIDs = []string{"chk_main"}
+		badHeld.ReportInput.Slots[0].Grade.ScoreBP = nil
+		badHeld.ReportInput.Slots[0].Grade.Passed = nil
+		if _, err := analysis.Build(badHeld); !errors.Is(err, report.ErrInvalidInput) {
+			t.Fatalf("analysis.Build should fail closed on inconsistent held hard-fail grade, got %v", err)
 		}
 	})
 }

@@ -156,6 +156,18 @@ func (o Observation) Validate() error {
 		if err := o.Grade.Validate(); err != nil {
 			return fmt.Errorf("%w: grade: %v", ErrInvalidObservation, err)
 		}
+		// Enforce I05 fatal-first consistency: non-empty HardFailIDs must carry
+		// explicit ScoreBP=0 and Passed=false (for both held and non-held grades).
+		if len(o.Grade.HardFailIDs) > 0 {
+			if o.Grade.ScoreBP == nil || o.Grade.Passed == nil {
+				return fmt.Errorf("%w: grade with hard_fail_ids %v requires non-nil score_bp=0 and passed=false",
+					ErrInvalidObservation, o.Grade.HardFailIDs)
+			}
+			if *o.Grade.ScoreBP != 0 || *o.Grade.Passed {
+				return fmt.Errorf("%w: grade with hard_fail_ids %v must have score_bp=0 and passed=false (got score_bp=%d, passed=%t)",
+					ErrInvalidObservation, o.Grade.HardFailIDs, *o.Grade.ScoreBP, *o.Grade.Passed)
+			}
+		}
 		// Per BUILDER-CONTRACT §6, invalid_response and subject_timeout are
 		// included as 0 and fail when scored; reject contradictory non-zero/pass grades.
 		if (o.Termination == wire.TermInvalidResponse || o.Termination == wire.TermSubjectTimeout) && !o.Mixed {
@@ -202,6 +214,11 @@ type MatchedPair struct {
 
 // ExcludedPair records one pair key that could not enter the matched denominator
 // together with its deterministic exclusion reason and underlying terminations.
+// Every ExcludedPair—including completed attempts held under AdjudicationHold
+// with or without HardFailIDs—receives symmetric [-10000, +10000] bp Manski
+// sensitivity bounds rather than a point-clamped delta, preserving exact
+// arm-swap and direction-reversal antisymmetry (distinct from confirmed scored
+// hard failures, which enter MatchedPairs directly at their observed delta).
 type ExcludedPair struct {
 	PairKey              string `json:"pair_key"`
 	FamilyID             string `json:"family_id"`
@@ -221,6 +238,11 @@ type ExcludedPair struct {
 // seeds, variants, and conditions receive exactly one root-family weight in
 // macro-averages. Outcome is computed strictly from the exact unrounded sign
 // of ExactMeanDeltaBP.
+//
+// WorstCaseDeltaBP and BestCaseDeltaBP apply symmetric [-10000, +10000] bp
+// Manski bounds to every ExcludedCount pair (including AdjudicationHold pairs
+// with HardFailIDs), whereas confirmed non-held hard failures are scored in
+// MatchedCount at their exact observed paired delta.
 type FamilySummary struct {
 	FamilyID             string      `json:"family_id"`
 	Domain               string      `json:"domain"`
@@ -250,6 +272,10 @@ type FamilySummary struct {
 // sensitivity bounds for one reporting slice (overall, domain, tier, or
 // domain/tier). Denominator is strictly the count of scored root families
 // (Wins + Ties + Losses == Denominator), distinct from MatchedPairs.
+//
+// WorstCaseMacroDeltaBP and BestCaseMacroDeltaBP propagate each family's
+// symmetric [-10000, +10000] bp Manski bounds across all TotalFamilies, keeping
+// excluded/held pair uncertainty symmetric under arm-swap and direction reversal.
 type StratumSummary struct {
 	Key                   string      `json:"key"`
 	Domain                string      `json:"domain"`

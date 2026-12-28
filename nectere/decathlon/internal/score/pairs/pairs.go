@@ -318,7 +318,15 @@ func Match(contrast Contrast, observations []Observation) (Result, error) {
 // extractScore returns the scorable basis-point metric value and pass verdict
 // for obs according to BUILDER-CONTRACT §6, or scorable=false when excluded
 // from the quality denominator (mixed, outage, policy/budget block, cancelled,
-// identity_unknown, or missing/null grade on a completed attempt).
+// identity_unknown, missing/null grade on a completed attempt, or any grade
+// carrying adjudication_hold—including when HardFailIDs is non-empty).
+//
+// Confirmed non-held hard failures (auto/agreed/vetoed with I05 ScoreBP=0 and
+// Passed=false) ARE scorable and enter MatchedPairs with their exact observed
+// paired delta. By contrast, AdjudicationHold observations (with or without
+// HardFailIDs) remain excluded here so un-adjudicated holds never silently
+// enter MatchedPairs and instead receive symmetric [-10000, +10000] bp Manski
+// bounds in aggregateFamilies.
 func extractScore(obs Observation, metric string) (valBP int64, passed bool, scorable bool) {
 	if obs.Mixed {
 		return 0, false, false
@@ -330,7 +338,7 @@ func extractScore(obs Observation, metric string) (valBP int64, passed bool, sco
 		return 0, false, true
 	case wire.TermCompleted:
 		// Align with internal/report.classifySlot: adjudication_hold is unscored
-		// even if a diagnostic ScoreBP is populated.
+		// even if ScoreBP, Passed, or HardFailIDs are populated.
 		if obs.Grade == nil || obs.Grade.ScoreBP == nil || obs.Grade.Passed == nil || obs.Grade.Adjudication == wire.AdjudicationHold {
 			return 0, false, false
 		}
@@ -441,8 +449,20 @@ func aggregateFamilies(matched []MatchedPair, excluded []ExcludedPair, famMeta m
 		conds := sortedStringKeys(condSet)
 		vars := sortedStringKeys(varSet)
 
-		// Manski worst/best-case bounds replace each excluded pair's delta with
-		// -10000 bp (worst) and +10000 bp (best).
+		// Manski worst/best-case sensitivity bounds replace each excluded or held
+		// pair's unknown paired delta with symmetric [-10000, +10000] bp limits.
+		//
+		// Rationale (distinct from confirmed scored hard failures):
+		//  1. Confirmed non-held hard failures are scorable (0/false) and enter
+		//     MatchedPairs directly, contributing their exact paired delta without
+		//     Manski widening.
+		//  2. Pairs excluded due to AdjudicationHold (even with HardFailIDs),
+		//     missing arms, outages, blocks, or mismatches lack a jointly
+		//     adjudicated two-arm contrast; because each arm lies in [0, 10000]
+		//     bp, the unidentified paired delta spans symmetric [-10000, +10000].
+		//  3. Symmetric [-10000, +10000] bp bounds preserve exact arm-swap and
+		//     direction-reversal antisymmetry (WorstCase(A vs B) == -BestCase(B vs A)),
+		//     which unilateral asymmetric clamping on a held arm would violate.
 		excludedSpan := new(big.Int).Mul(big.NewInt(eCount), maxScale)
 		worstNum := new(big.Int).Sub(sumDelta, excludedSpan)
 		bestNum := new(big.Int).Add(sumDelta, excludedSpan)

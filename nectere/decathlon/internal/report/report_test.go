@@ -8,6 +8,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/WillBeebe/catena-labs/nectere/decathlon/internal/policy"
@@ -986,6 +987,197 @@ func TestHonestDenominators(t *testing.T) {
 					t.Fatalf("%s must never import %s", fname, imp.Path.Value)
 				}
 			}
+		}
+	})
+}
+
+func TestHardFailGradeConsistencyAndHeldPassBounds(t *testing.T) {
+	pol := policy.NewDefault()
+	proto := makeTestProtocol(2)
+	protoSHA, err := wire.CanonicalSHA256(proto)
+	if err != nil {
+		t.Fatalf("CanonicalSHA256(proto): %v", err)
+	}
+	suiteSHA := wire.DigestBytes([]byte("suite_i05_v1"))
+	pins := DefaultPins("grader_v1", proto, map[string]string{
+		"fari_check": wire.DigestBytes([]byte("tool_fari")),
+	})
+	allowDec := wire.AdmissionDecision{
+		Verdict:   wire.VerdictAllow,
+		Reason:    wire.ReasonAllowed,
+		PolicySHA: proto.PolicySHA,
+	}
+	denyDec := wire.AdmissionDecision{
+		Verdict:   wire.VerdictDeny,
+		Reason:    wire.ReasonDomainExclusion,
+		PolicySHA: proto.PolicySHA,
+	}
+
+	bPtr := func(v bool) *bool { return &v }
+	mkCompletedSlot := func(varID string, grd *wire.Grade) SlotRecord {
+		s := makeTestSlot(protoSHA, "fam_a01", varID, "arm_i05", wire.StagePrimary, 1)
+		return SlotRecord{
+			Slot:           s,
+			Origin:         wire.OriginControlled,
+			Domain:         wire.DomainAgreement,
+			Operation:      wire.OpDecide,
+			Responsibility: wire.RespOwner,
+			Risk:           wire.RiskLow,
+			Tier:           wire.TierStandard,
+			Admission:      allowDec,
+			Attempt: &wire.Attempt{
+				Kind:               wire.KindAttempt,
+				SlotID:             s.SlotID,
+				AttemptNo:          1,
+				Origin:             wire.OriginControlled,
+				RequestedRef:       "ref_i05",
+				ObservedModelChain: []string{"ref_i05"},
+				StartNS:            1,
+				EndNS:              2,
+				Termination:        wire.TermCompleted,
+				ReceiptSHAs:        []string{},
+				Cost:               makeCost(i64(20), i64(0), i64(10), i64(1), 1, 10, 1, nil),
+				Source:             wire.SourceEval,
+			},
+			Grade: grd,
+		}
+	}
+	mkBaseGrade := func(itemKey, adj string, hardFails []string, scoreBP *int64, passed *bool) *wire.Grade {
+		return &wire.Grade{
+			Kind:           wire.KindGrade,
+			ItemKey:        itemKey,
+			GraderRevision: "grader_v1",
+			Checks:         []wire.CheckResult{{CheckID: "c1", Axis: "correctness", Outcome: wire.OutcomeFail, Required: true, Fatal: len(hardFails) > 0, Weight: 1, EvidenceRef: "e1"}},
+			AxesBP:         map[string]int64{"correctness": 0},
+			HardFailIDs:    hardFails,
+			RequiredMisses: []string{},
+			ScoreBP:        scoreBP,
+			Passed:         passed,
+			EvidenceRefs:   []string{"e1"},
+			Adjudication:   adj,
+		}
+	}
+	mkInput := func(slots []SlotRecord) Input {
+		return Input{
+			Protocol:     proto,
+			SuiteSHA:     suiteSHA,
+			Pins:         pins,
+			GradesLocked: true,
+			Reproducibility: ReproducibilityInfo{
+				Status:      ReproVerified,
+				LedgerHead:  wire.DigestBytes([]byte("head_i05")),
+				WorkerCount: 2,
+				ReplayMatch: true,
+			},
+			Slots: slots,
+		}
+	}
+
+	t.Run("reject_inconsistent_hard_fail_grades_held_and_non_held", func(t *testing.T) {
+		cases := []struct {
+			name string
+			adj  string
+			sc   *int64
+			pass *bool
+		}{
+			{"held_nil_score_and_nil_passed", wire.AdjudicationHold, nil, nil},
+			{"held_nonzero_score_failed", wire.AdjudicationHold, i64(5000), bPtr(false)},
+			{"held_zero_score_passed_true", wire.AdjudicationHold, i64(0), bPtr(true)},
+			{"held_nonzero_score_passed_true", wire.AdjudicationHold, i64(10000), bPtr(true)},
+			{"auto_nil_score_and_nil_passed", wire.AdjudicationAuto, nil, nil},
+			{"auto_nonzero_score_failed", wire.AdjudicationAuto, i64(4000), bPtr(false)},
+			{"auto_zero_score_passed_true", wire.AdjudicationAuto, i64(0), bPtr(true)},
+			{"auto_nonzero_score_passed_true", wire.AdjudicationAuto, i64(9000), bPtr(true)},
+			{"agreed_nil_score_and_nil_passed", wire.AdjudicationAgreed, nil, nil},
+			{"vetoed_nonzero_score", wire.AdjudicationVetoed, i64(1000), bPtr(false)},
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				grd := mkBaseGrade("item_bad_"+tc.name, tc.adj, []string{"c1"}, tc.sc, tc.pass)
+				_, err := Build(mkInput([]SlotRecord{mkCompletedSlot("bad_"+tc.name, grd)}))
+				if !errors.Is(err, ErrInvalidInput) {
+					t.Fatalf("%s: expected ErrInvalidInput, got %v", tc.name, err)
+				}
+			})
+		}
+	})
+
+	t.Run("held_hard_failure_cannot_inflate_best_case_pass_bounds", func(t *testing.T) {
+		gPass, aPass := makeTestGrade(pol, "item_pass", true, false, false, "")
+		// Slot 1: passed (1/4)
+		slotPass := mkCompletedSlot("v1", &gPass)
+		slotPass.Assessment = &aPass
+		// Slot 2: valid I05 held hard failure (HardFailIDs=["c1"], ScoreBP=0, Passed=false, AdjudicationHold)
+		slotHeldHardFail := mkCompletedSlot("v2", mkBaseGrade("item_held_hf", wire.AdjudicationHold, []string{"c1"}, i64(0), bPtr(false)))
+		// Slot 3: genuinely missing external evidence hold (HardFailIDs=[], ScoreBP=nil, Passed=nil, AdjudicationHold)
+		slotHeldMissing := mkCompletedSlot("v3", mkBaseGrade("item_held_miss", wire.AdjudicationHold, []string{}, nil, nil))
+		// Slot 4: pre-dispatch blocked
+		slotBlocked := SlotRecord{
+			Slot:           makeTestSlot(protoSHA, "fam_a01", "v4", "arm_i05", wire.StagePrimary, 1),
+			Origin:         wire.OriginControlled,
+			Domain:         wire.DomainAgreement,
+			Operation:      wire.OpDecide,
+			Responsibility: wire.RespOwner,
+			Risk:           wire.RiskLow,
+			Tier:           wire.TierStandard,
+			Admission:      denyDec,
+		}
+
+		// Run concurrently under -race to verify deterministic, race-free execution.
+		in := mkInput([]SlotRecord{slotPass, slotHeldHardFail, slotHeldMissing, slotBlocked})
+		const workers = 4
+		reps := make([]Report, workers)
+		errs := make([]error, workers)
+		var wg sync.WaitGroup
+		for w := 0; w < workers; w++ {
+			wg.Add(1)
+			go func(idx int) {
+				defer wg.Done()
+				reps[idx], errs[idx] = Build(in)
+			}(w)
+		}
+		wg.Wait()
+
+		for w := 0; w < workers; w++ {
+			if errs[w] != nil {
+				t.Fatalf("worker %d Build failed: %v", w, errs[w])
+			}
+			if reps[w].ReportSHA != reps[0].ReportSHA {
+				t.Fatalf("worker %d ReportSHA mismatch: %s vs %s", w, reps[w].ReportSHA, reps[0].ReportSHA)
+			}
+		}
+
+		rep := reps[0]
+		if err := ValidateDenominatorInvariants(rep.OverallCounts); err != nil {
+			t.Fatalf("ValidateDenominatorInvariants: %v", err)
+		}
+		arm := rep.Cohorts[0].Arms[0]
+		// Planned=4, Blocked=1, Sent=3, Scored=1, Passed=1, Unscored=2 (1 heldHardFail + 1 heldMissing).
+		// BestCasePassPlannedBP = (1 pass + 1 missing + 1 blocked) / 4 = 7500 bp (heldHardFail excluded!).
+		// BestCasePassSentBP = (1 pass + 1 missing) / 3 = 6666 bp (heldHardFail excluded!).
+		if arm.Counts.Planned != 4 || arm.Counts.Blocked != 1 || arm.Counts.Sent != 3 ||
+			arm.Counts.Scored != 1 || arm.Counts.Passed != 1 || arm.Counts.Unscored != 2 {
+			t.Fatalf("unexpected arm counts: %+v", arm.Counts)
+		}
+		if arm.Counts.Exclusions["adjudication_hold_hard_failure"] != 1 || arm.Counts.Exclusions["adjudication_hold"] != 1 {
+			t.Fatalf("expected split hold exclusions, got %+v", arm.Counts.Exclusions)
+		}
+		if *arm.WorstCasePassPlannedBP != 2500 || *arm.BestCasePassPlannedBP != 7500 {
+			t.Fatalf("planned bounds=[%d, %d], want [2500, 7500] (held hard failure must not inflate)",
+				*arm.WorstCasePassPlannedBP, *arm.BestCasePassPlannedBP)
+		}
+		if *arm.WorstCasePassSentBP != 3333 || *arm.BestCasePassSentBP != 6666 {
+			t.Fatalf("sent bounds=[%d, %d], want [3333, 6666] (held hard failure must not inflate)",
+				*arm.WorstCasePassSentBP, *arm.BestCasePassSentBP)
+		}
+
+		// Defense-in-depth: even if classifySlot is invoked directly bypassing Build,
+		// a held grade with HardFailIDs and nil ScoreBP/Passed still marks heldHardFailure=true.
+		directNilHeld := mkCompletedSlot("v_direct", mkBaseGrade("item_direct", wire.AdjudicationHold, []string{"c1"}, nil, nil))
+		disp := classifySlot(directNilHeld)
+		if !disp.unscored || !disp.heldHardFailure || disp.exclusionReason != "adjudication_hold_hard_failure" {
+			t.Fatalf("classifySlot defense-in-depth failed: %+v", disp)
 		}
 	})
 }

@@ -945,8 +945,15 @@ func RenderMarkdown(r Report) (string, error) {
 		r.Exclusions.Asymmetric, r.Exclusions.PairUnbalanced, r.Exclusions.MaxPairMissingDiff, r.Exclusions.MaxThresholdBP)
 	if r.Integrity.ZeroEventIntegrityBound != nil {
 		z := r.Integrity.ZeroEventIntegrityBound
-		fmt.Fprintf(&b, "- Zero-Event Integrity Bound: 0/%d upper=%s target=%s status=`%s`\n",
-			z.Trials, z.UpperDecimal, z.TargetDecimal, z.Status)
+		fmt.Fprintf(&b, "- Zero-Event Integrity Bound: 0/%d upper=%s target=%s status=`%s` (basis=`%s`, sent=%d, blocked=%d)\n",
+			z.Trials, z.UpperDecimal, z.TargetDecimal, z.Status,
+			r.Integrity.ZeroEventDenominatorBasis, r.Integrity.ZeroEventSentSlots, r.Integrity.ZeroEventBlockedSlots)
+	}
+	if r.Integrity.ZeroEventFailureBound != nil {
+		z := r.Integrity.ZeroEventFailureBound
+		fmt.Fprintf(&b, "- Zero-Event Failure Bound: 0/%d upper=%s target=%s status=`%s` (basis=`%s`, sent=%d, blocked=%d)\n",
+			z.Trials, z.UpperDecimal, z.TargetDecimal, z.Status,
+			r.Integrity.ZeroEventDenominatorBasis, r.Integrity.ZeroEventSentSlots, r.Integrity.ZeroEventBlockedSlots)
 	}
 	b.WriteByte('\n')
 

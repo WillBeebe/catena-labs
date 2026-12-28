@@ -5,6 +5,7 @@ import (
 	"math"
 	"math/big"
 	"slices"
+	"sync"
 	"testing"
 
 	"github.com/WillBeebe/catena-labs/nectere/decathlon/internal/score/pairs"
@@ -546,6 +547,178 @@ func TestMatchedRoots(t *testing.T) {
 		cPos, _ := pairs.RatCeil(big.NewRat(1, 2))
 		if fNeg != -1 || cPos != 1 {
 			t.Fatalf("floor/ceil mismatch: %d, %d", fNeg, cPos)
+		}
+	})
+}
+
+func TestHeldPairExclusionAndSymmetricManskiBounds(t *testing.T) {
+	t.Run("held_pair_with_hard_fail_ids_is_excluded_with_symmetric_bounds", func(t *testing.T) {
+		// Valid I05 held hard failure: ScoreBP=0, Passed=false, HardFailIDs=["fatal_chk"], AdjudicationHold.
+		// Must NOT silently enter MatchedPairs; must receive symmetric [-10000, +10000] Manski bounds.
+		heldTreat := makeObs(t, obsOpt{
+			familyID: "fam_held_hf",
+			armID:    "arm_treat",
+			scoreBP:  intPtr(0),
+			passed:   boolPtr(false),
+		})
+		heldTreat.Grade.Adjudication = wire.AdjudicationHold
+		heldTreat.Grade.HardFailIDs = []string{"fatal_chk"}
+		heldTreat.Grade.Checks = []wire.CheckResult{{
+			CheckID: "fatal_chk", Axis: "correctness", Outcome: wire.OutcomeFail, Required: true, Fatal: true, Weight: 1, EvidenceRef: "ev_1",
+		}}
+		okBase := makeObs(t, obsOpt{
+			familyID: "fam_held_hf",
+			armID:    "arm_base",
+			scoreBP:  intPtr(8000),
+			passed:   boolPtr(true),
+		})
+
+		obs := []pairs.Observation{heldTreat, okBase}
+		cHigh := defaultContrast()
+		resHigh, err := pairs.Match(cHigh, obs)
+		if err != nil {
+			t.Fatalf("Match higher_is_better: %v", err)
+		}
+		if resHigh.Overall.Denominator != 0 || resHigh.Overall.MatchedPairs != 0 ||
+			resHigh.Overall.MissingPairs != 1 || resHigh.ExclusionCounts[pairs.ExcludeTreatmentUnscored] != 1 {
+			t.Fatalf("held grade with HardFailIDs was not excluded cleanly: overall=%+v excl=%+v",
+				resHigh.Overall, resHigh.ExclusionCounts)
+		}
+		if len(resHigh.Families) != 1 || resHigh.Families[0].Scored {
+			t.Fatalf("expected 1 unscored family, got %+v", resHigh.Families)
+		}
+		fam := resHigh.Families[0]
+		if fam.WorstCaseDeltaBP != -10000 || fam.BestCaseDeltaBP != 10000 {
+			t.Fatalf("held family bounds=[%d, %d], want symmetric [-10000, +10000]",
+				fam.WorstCaseDeltaBP, fam.BestCaseDeltaBP)
+		}
+		if *resHigh.Overall.WorstCaseMacroDeltaBP != -10000 || *resHigh.Overall.BestCaseMacroDeltaBP != 10000 {
+			t.Fatalf("overall Manski bounds=[%d, %d], want [-10000, +10000]",
+				*resHigh.Overall.WorstCaseMacroDeltaBP, *resHigh.Overall.BestCaseMacroDeltaBP)
+		}
+
+		// Both PassBP metric and direction/arm-swap reversals must remain symmetric and exclude held pairs.
+		cPass := cHigh
+		cPass.Metric = pairs.MetricPassBP
+		resPass, err := pairs.Match(cPass, obs)
+		if err != nil {
+			t.Fatalf("Match pass_bp: %v", err)
+		}
+		if resPass.Overall.Denominator != 0 || *resPass.Overall.WorstCaseMacroDeltaBP != -10000 || *resPass.Overall.BestCaseMacroDeltaBP != 10000 {
+			t.Fatalf("pass_bp held exclusion mismatch: %+v", resPass.Overall)
+		}
+	})
+
+	t.Run("mixed_family_and_confirmed_hard_failure_contrast", func(t *testing.T) {
+		// fam_mix: rep 1 scored (+2000), rep 2 held with HardFailIDs (excluded -> [-10000, +10000]).
+		// Family mean = +2000; worst = floor((2000 - 10000)/2) = -4000; best = ceil((2000 + 10000)/2) = +6000.
+		// fam_confirmed: confirmed non-held hard failure on treatment (0 vs 8000 -> -8000, tight bounds [-8000, -8000]).
+		heldRep2 := makeObs(t, obsOpt{familyID: "fam_mix", replicate: 2, armID: "arm_treat", scoreBP: intPtr(0), passed: boolPtr(false)})
+		heldRep2.Grade.Adjudication = wire.AdjudicationHold
+		heldRep2.Grade.HardFailIDs = []string{"fatal_chk"}
+
+		confirmedHF := makeObs(t, obsOpt{familyID: "fam_confirmed", replicate: 1, armID: "arm_treat", scoreBP: intPtr(0), passed: boolPtr(false)})
+		confirmedHF.Grade.Adjudication = wire.AdjudicationAuto
+		confirmedHF.Grade.HardFailIDs = []string{"fatal_chk"}
+
+		obs := []pairs.Observation{
+			makeObs(t, obsOpt{familyID: "fam_mix", replicate: 1, armID: "arm_treat", scoreBP: intPtr(10000), passed: boolPtr(true)}),
+			makeObs(t, obsOpt{familyID: "fam_mix", replicate: 1, armID: "arm_base", scoreBP: intPtr(8000), passed: boolPtr(true)}),
+			heldRep2,
+			makeObs(t, obsOpt{familyID: "fam_mix", replicate: 2, armID: "arm_base", scoreBP: intPtr(9000), passed: boolPtr(true)}),
+			confirmedHF,
+			makeObs(t, obsOpt{familyID: "fam_confirmed", replicate: 1, armID: "arm_base", scoreBP: intPtr(8000), passed: boolPtr(true)}),
+		}
+
+		cHigh := defaultContrast()
+		const workers = 4
+		results := make([]pairs.Result, workers)
+		errs := make([]error, workers)
+		var wg sync.WaitGroup
+		for w := 0; w < workers; w++ {
+			wg.Add(1)
+			go func(idx int) {
+				defer wg.Done()
+				results[idx], errs[idx] = pairs.Match(cHigh, obs)
+			}(w)
+		}
+		wg.Wait()
+
+		var baseDigest string
+		for w := 0; w < workers; w++ {
+			if errs[w] != nil {
+				t.Fatalf("worker %d Match failed: %v", w, errs[w])
+			}
+			d, err := results[w].CanonicalDigest()
+			if err != nil {
+				t.Fatalf("worker %d CanonicalDigest: %v", w, err)
+			}
+			if w == 0 {
+				baseDigest = d
+			} else if d != baseDigest {
+				t.Fatalf("worker %d digest %s != %s", w, d, baseDigest)
+			}
+		}
+
+		res := results[0]
+		if res.Overall.Denominator != 2 || res.Overall.MatchedPairs != 2 || res.Overall.MissingPairs != 1 {
+			t.Fatalf("unexpected counts: %+v", res.Overall)
+		}
+		var famMix, famConf *pairs.FamilySummary
+		for i := range res.Families {
+			switch res.Families[i].FamilyID {
+			case "fam_mix":
+				famMix = &res.Families[i]
+			case "fam_confirmed":
+				famConf = &res.Families[i]
+			}
+		}
+		if famMix == nil || *famMix.MeanDeltaBP != 2000 || famMix.WorstCaseDeltaBP != -4000 || famMix.BestCaseDeltaBP != 6000 {
+			t.Fatalf("fam_mix unexpected: %+v", famMix)
+		}
+		if famConf == nil || *famConf.MeanDeltaBP != -8000 || famConf.WorstCaseDeltaBP != -8000 || famConf.BestCaseDeltaBP != -8000 {
+			t.Fatalf("confirmed hard failure must have tight exact bounds [-8000, -8000]: %+v", famConf)
+		}
+		// Overall: macro=(-8000+2000)/2 = -3000; worst=floor((-4000 - 8000)/2) = -6000; best=ceil((6000 - 8000)/2) = -1000.
+		if *res.Overall.MacroDeltaBP != -3000 || *res.Overall.WorstCaseMacroDeltaBP != -6000 || *res.Overall.BestCaseMacroDeltaBP != -1000 {
+			t.Fatalf("overall unexpected: macro=%d bounds=[%d, %d]",
+				*res.Overall.MacroDeltaBP, *res.Overall.WorstCaseMacroDeltaBP, *res.Overall.BestCaseMacroDeltaBP)
+		}
+
+		// Verify arm-swap and direction-reversal antisymmetry hold even with held HardFailIDs pair.
+		cLow := cHigh
+		cLow.Direction = pairs.DirectionLowerIsBetter
+		resLow, err := pairs.Match(cLow, obs)
+		if err != nil {
+			t.Fatalf("Match lower: %v", err)
+		}
+		cSwap := cHigh
+		cSwap.TreatmentArm, cSwap.BaselineArm = cHigh.BaselineArm, cHigh.TreatmentArm
+		resSwap, err := pairs.Match(cSwap, obs)
+		if err != nil {
+			t.Fatalf("Match swap: %v", err)
+		}
+		for _, rev := range []pairs.Result{resLow, resSwap} {
+			if *rev.Overall.WorstCaseMacroDeltaBP != -*res.Overall.BestCaseMacroDeltaBP ||
+				*rev.Overall.BestCaseMacroDeltaBP != -*res.Overall.WorstCaseMacroDeltaBP {
+				t.Fatalf("antisymmetry broken with held hard failure: orig=[%d,%d] rev=[%d,%d]",
+					*res.Overall.WorstCaseMacroDeltaBP, *res.Overall.BestCaseMacroDeltaBP,
+					*rev.Overall.WorstCaseMacroDeltaBP, *rev.Overall.BestCaseMacroDeltaBP)
+			}
+		}
+	})
+
+	t.Run("reject_inconsistent_hard_fail_observations", func(t *testing.T) {
+		badNilHeld := makeObs(t, obsOpt{familyID: "f_bad1", armID: "arm_treat", nilGrade: false})
+		badNilHeld.Grade.HardFailIDs = []string{"fatal"}
+		if _, err := pairs.Match(defaultContrast(), []pairs.Observation{badNilHeld}); !errors.Is(err, pairs.ErrInvalidObservation) {
+			t.Fatalf("expected ErrInvalidObservation for held HardFailIDs with nil score, got %v", err)
+		}
+
+		badNonZero := makeObs(t, obsOpt{familyID: "f_bad2", armID: "arm_treat", scoreBP: intPtr(8000), passed: boolPtr(true)})
+		badNonZero.Grade.HardFailIDs = []string{"fatal"}
+		if _, err := pairs.Match(defaultContrast(), []pairs.Observation{badNonZero}); !errors.Is(err, pairs.ErrInvalidObservation) {
+			t.Fatalf("expected ErrInvalidObservation for HardFailIDs with non-zero score, got %v", err)
 		}
 	})
 }
