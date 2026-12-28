@@ -15,7 +15,7 @@ import (
 
 const (
 	// GraderRevision pins the agreement advanced shard grader version.
-	GraderRevision = "agreement_advanced_v1"
+	GraderRevision = "agreement_advanced_v2"
 
 	// AnswerKind is the frozen Submission.AnswerKind for A06–A10.
 	AnswerKind = "agreement_advanced"

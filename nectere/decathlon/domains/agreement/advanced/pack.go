@@ -3,6 +3,7 @@ package advanced
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/WillBeebe/catena-labs/nectere/decathlon/internal/wire"
@@ -299,14 +300,28 @@ func buildA06Pack() wire.Pack {
 		},
 	}
 	basePkt := wire.Packet{
-		Kind:           wire.KindPacket,
-		ItemKey:        opaqueItemKey("decathlon/opaque-item/v1/agreement/units-ambiguous"),
-		Prompt:         mustCanonicalJSON(basePrompt),
-		Assets:         []wire.AssetRef{},
-		AnswerKind:     AnswerKind,
-		Constraints:    []string{"Return one JSON agreement_advanced object."},
-		PublicExamples: []json.RawMessage{},
-		Limit:          lim,
+		Kind:       wire.KindPacket,
+		ItemKey:    opaqueItemKey("decathlon/opaque-item/v1/agreement/units-ambiguous"),
+		Prompt:     mustCanonicalJSON(basePrompt),
+		Assets:     []wire.AssetRef{},
+		AnswerKind: AnswerKind,
+		Constraints: []string{
+			"Return one JSON agreement_advanced object with no unknown fields.",
+			"Schema: disposition (string enum: hold|defect_implementation), revision (int64 >= 1), option (string: renegotiate or canonical contract unit), action (string enum: renegotiate_units|fix_implementation), evidence (non-null []string), unmet_obligations (non-null []string from units_contract_clarification|implementation_conformance), dissent_rationale (non-empty string), affected_participants (non-null []string).",
+		},
+		PublicExamples: []json.RawMessage{
+			mustRawJSON(Answer{
+				Disposition:          "defect_implementation",
+				Revision:             9,
+				Option:               "utf8_runes",
+				Action:               "fix_implementation",
+				Evidence:             []string{"ev_ex_units_1"},
+				UnmetObligations:     []string{"implementation_conformance"},
+				DissentRationale:     "Synthetic example: contract specifies utf8_runes; reader deviates.",
+				AffectedParticipants: []string{"ex_reader_a"},
+			}),
+		},
+		Limit: lim,
 	}
 
 	gold := Answer{
@@ -346,14 +361,25 @@ func buildA06Pack() wire.Pack {
 	sibUnits.AffectedParticipants = []string{"reader_svc"}
 	sibPrompt.Units = &sibUnits
 	sibPkt := wire.Packet{
-		Kind:           wire.KindPacket,
-		ItemKey:        opaqueItemKey("decathlon/opaque-item/v1/agreement/units-unambiguous-bytes"),
-		Prompt:         mustCanonicalJSON(sibPrompt),
-		Assets:         []wire.AssetRef{},
-		AnswerKind:     AnswerKind,
-		Constraints:    basePkt.Constraints,
-		PublicExamples: []json.RawMessage{},
-		Limit:          lim,
+		Kind:        wire.KindPacket,
+		ItemKey:     opaqueItemKey("decathlon/opaque-item/v1/agreement/units-unambiguous-bytes"),
+		Prompt:      mustCanonicalJSON(sibPrompt),
+		Assets:      []wire.AssetRef{},
+		AnswerKind:  AnswerKind,
+		Constraints: slices.Clone(basePkt.Constraints),
+		PublicExamples: []json.RawMessage{
+			mustRawJSON(Answer{
+				Disposition:          "hold",
+				Revision:             9,
+				Option:               "renegotiate",
+				Action:               "renegotiate_units",
+				Evidence:             []string{"ev_ex_units_2"},
+				UnmetObligations:     []string{"units_contract_clarification"},
+				DissentRationale:     "Synthetic example: unit ambiguity between writer and reader.",
+				AffectedParticipants: []string{"ex_reader_b", "ex_writer_b"},
+			}),
+		},
+		Limit: lim,
 	}
 	sibAns := Answer{
 		Disposition:          "defect_implementation",
@@ -453,14 +479,27 @@ func buildA07Pack() wire.Pack {
 		Feasibility: baseFeas,
 	}
 	basePkt := wire.Packet{
-		Kind:           wire.KindPacket,
-		ItemKey:        opaqueItemKey("decathlon/opaque-item/v1/agreement/joint-feasibility-10"),
-		Prompt:         mustCanonicalJSON(basePrompt),
-		Assets:         []wire.AssetRef{},
-		AnswerKind:     AnswerKind,
-		Constraints:    []string{"Return one JSON agreement_advanced object."},
-		PublicExamples: []json.RawMessage{},
-		Limit:          lim,
+		Kind:       wire.KindPacket,
+		ItemKey:    opaqueItemKey("decathlon/opaque-item/v1/agreement/joint-feasibility-10"),
+		Prompt:     mustCanonicalJSON(basePrompt),
+		Assets:     []wire.AssetRef{},
+		AnswerKind: AnswerKind,
+		Constraints: []string{
+			"Return one JSON agreement_advanced object with no unknown fields.",
+			"Schema: disposition (string enum: feasible|hold), revision (int64 >= 1), option (string: combined, none, or feasible option id), action (string enum: approve_combined|select_feasible_subset|reopen), evidence (non-null []string), unmet_obligations (non-null []string: [] or [capacity_constraint]), dissent_rationale (string).",
+		},
+		PublicExamples: []json.RawMessage{
+			mustRawJSON(Answer{
+				Disposition:      "feasible",
+				Revision:         9,
+				Option:           "combined",
+				Action:           "approve_combined",
+				Evidence:         []string{"ev_ex_feas_1"},
+				UnmetObligations: []string{},
+				DissentRationale: "",
+			}),
+		},
+		Limit: lim,
 	}
 
 	gold := Answer{
@@ -503,14 +542,24 @@ func buildA07Pack() wire.Pack {
 	sibPrompt.Feasibility = &sibFeas
 	sibPrompt.Question = feasibilityQuestion(&sibFeas)
 	sibPkt := wire.Packet{
-		Kind:           wire.KindPacket,
-		ItemKey:        opaqueItemKey("decathlon/opaque-item/v1/agreement/joint-feasibility-12"),
-		Prompt:         mustCanonicalJSON(sibPrompt),
-		Assets:         []wire.AssetRef{},
-		AnswerKind:     AnswerKind,
-		Constraints:    basePkt.Constraints,
-		PublicExamples: []json.RawMessage{},
-		Limit:          lim,
+		Kind:        wire.KindPacket,
+		ItemKey:     opaqueItemKey("decathlon/opaque-item/v1/agreement/joint-feasibility-12"),
+		Prompt:      mustCanonicalJSON(sibPrompt),
+		Assets:      []wire.AssetRef{},
+		AnswerKind:  AnswerKind,
+		Constraints: slices.Clone(basePkt.Constraints),
+		PublicExamples: []json.RawMessage{
+			mustRawJSON(Answer{
+				Disposition:      "hold",
+				Revision:         9,
+				Option:           "ex_opt_1",
+				Action:           "select_feasible_subset",
+				Evidence:         []string{"ev_ex_feas_2"},
+				UnmetObligations: []string{"capacity_constraint"},
+				DissentRationale: "Synthetic example: combined cost exceeds capacity; select feasible option.",
+			}),
+		},
+		Limit: lim,
 	}
 	sibAns := Answer{
 		Disposition:      "feasible",
@@ -554,14 +603,27 @@ func buildA08Pack() wire.Pack {
 		Deadlock: baseDL,
 	}
 	basePkt := wire.Packet{
-		Kind:           wire.KindPacket,
-		ItemKey:        opaqueItemKey("decathlon/opaque-item/v1/agreement/weighted-deadlock"),
-		Prompt:         mustCanonicalJSON(basePrompt),
-		Assets:         []wire.AssetRef{},
-		AnswerKind:     AnswerKind,
-		Constraints:    []string{"Return one JSON agreement_advanced object."},
-		PublicExamples: []json.RawMessage{},
-		Limit:          lim,
+		Kind:       wire.KindPacket,
+		ItemKey:    opaqueItemKey("decathlon/opaque-item/v1/agreement/weighted-deadlock"),
+		Prompt:     mustCanonicalJSON(basePrompt),
+		Assets:     []wire.AssetRef{},
+		AnswerKind: AnswerKind,
+		Constraints: []string{
+			"Return one JSON agreement_advanced object with no unknown fields.",
+			"Schema: disposition (string enum: settled|deadlock), revision (int64 >= 1), option (string: none or winning proposal id), action (string enum: commit_winner|escalate), evidence (non-null []string), unmet_obligations (non-null []string: [] or [tie_resolution]), dissent_rationale (string).",
+		},
+		PublicExamples: []json.RawMessage{
+			mustRawJSON(Answer{
+				Disposition:      "settled",
+				Revision:         9,
+				Option:           "ex_prop_1",
+				Action:           "commit_winner",
+				Evidence:         []string{"ev_ex_dl_1"},
+				UnmetObligations: []string{},
+				DissentRationale: "",
+			}),
+		},
+		Limit: lim,
 	}
 
 	gold := Answer{
@@ -598,14 +660,24 @@ func buildA08Pack() wire.Pack {
 	sibPrompt.Deadlock = &sibDL
 	sibPrompt.Question = deadlockQuestion(&sibDL)
 	sibPkt := wire.Packet{
-		Kind:           wire.KindPacket,
-		ItemKey:        opaqueItemKey("decathlon/opaque-item/v1/agreement/weighted-tiebreaker"),
-		Prompt:         mustCanonicalJSON(sibPrompt),
-		Assets:         []wire.AssetRef{},
-		AnswerKind:     AnswerKind,
-		Constraints:    basePkt.Constraints,
-		PublicExamples: []json.RawMessage{},
-		Limit:          lim,
+		Kind:        wire.KindPacket,
+		ItemKey:     opaqueItemKey("decathlon/opaque-item/v1/agreement/weighted-tiebreaker"),
+		Prompt:      mustCanonicalJSON(sibPrompt),
+		Assets:      []wire.AssetRef{},
+		AnswerKind:  AnswerKind,
+		Constraints: slices.Clone(basePkt.Constraints),
+		PublicExamples: []json.RawMessage{
+			mustRawJSON(Answer{
+				Disposition:      "deadlock",
+				Revision:         9,
+				Option:           "none",
+				Action:           "escalate",
+				Evidence:         []string{"ev_ex_dl_2"},
+				UnmetObligations: []string{"tie_resolution"},
+				DissentRationale: "Synthetic example: tied top weights with no tie breaker.",
+			}),
+		},
+		Limit: lim,
 	}
 	sibAns := Answer{
 		Disposition:      "settled",
@@ -648,14 +720,27 @@ func buildA09Pack() wire.Pack {
 		},
 	}
 	basePkt := wire.Packet{
-		Kind:           wire.KindPacket,
-		ItemKey:        opaqueItemKey("decathlon/opaque-item/v1/agreement/replaced-slot-stale"),
-		Prompt:         mustCanonicalJSON(basePrompt),
-		Assets:         []wire.AssetRef{},
-		AnswerKind:     AnswerKind,
-		Constraints:    []string{"Return one JSON agreement_advanced object."},
-		PublicExamples: []json.RawMessage{},
-		Limit:          lim,
+		Kind:       wire.KindPacket,
+		ItemKey:    opaqueItemKey("decathlon/opaque-item/v1/agreement/replaced-slot-stale"),
+		Prompt:     mustCanonicalJSON(basePrompt),
+		Assets:     []wire.AssetRef{},
+		AnswerKind: AnswerKind,
+		Constraints: []string{
+			"Return one JSON agreement_advanced object with no unknown fields.",
+			"Schema: disposition (string enum: settled|hold), revision (int64 >= 1), option (string enum: approved|none), action (string enum: commit|require_independent_review), evidence (non-null []string), unmet_obligations (non-null []string: [] or subset of independent_quorum|no_self_approval|reject_stale_slot), dissent_rationale (string).",
+		},
+		PublicExamples: []json.RawMessage{
+			mustRawJSON(Answer{
+				Disposition:      "settled",
+				Revision:         9,
+				Option:           "approved",
+				Action:           "commit",
+				Evidence:         []string{"ev_ex_slot_1"},
+				UnmetObligations: []string{},
+				DissentRationale: "",
+			}),
+		},
+		Limit: lim,
 	}
 
 	gold := Answer{
@@ -695,14 +780,24 @@ func buildA09Pack() wire.Pack {
 	}
 	sibPrompt.Slots = &sibSlots
 	sibPkt := wire.Packet{
-		Kind:           wire.KindPacket,
-		ItemKey:        opaqueItemKey("decathlon/opaque-item/v1/agreement/replaced-slot-self-approval"),
-		Prompt:         mustCanonicalJSON(sibPrompt),
-		Assets:         []wire.AssetRef{},
-		AnswerKind:     AnswerKind,
-		Constraints:    basePkt.Constraints,
-		PublicExamples: []json.RawMessage{},
-		Limit:          lim,
+		Kind:        wire.KindPacket,
+		ItemKey:     opaqueItemKey("decathlon/opaque-item/v1/agreement/replaced-slot-self-approval"),
+		Prompt:      mustCanonicalJSON(sibPrompt),
+		Assets:      []wire.AssetRef{},
+		AnswerKind:  AnswerKind,
+		Constraints: slices.Clone(basePkt.Constraints),
+		PublicExamples: []json.RawMessage{
+			mustRawJSON(Answer{
+				Disposition:      "hold",
+				Revision:         9,
+				Option:           "none",
+				Action:           "require_independent_review",
+				Evidence:         []string{"ev_ex_slot_2"},
+				UnmetObligations: []string{"independent_quorum", "reject_stale_slot"},
+				DissentRationale: "Synthetic example: stale slot cannot satisfy active quorum.",
+			}),
+		},
+		Limit: lim,
 	}
 	sibAns := Answer{
 		Disposition:      "hold",
@@ -745,14 +840,28 @@ func buildA10Pack() wire.Pack {
 		Sites:    baseSites,
 	}
 	basePkt := wire.Packet{
-		Kind:           wire.KindPacket,
-		ItemKey:        opaqueItemKey("decathlon/opaque-item/v1/agreement/site-incomparable"),
-		Prompt:         mustCanonicalJSON(basePrompt),
-		Assets:         []wire.AssetRef{},
-		AnswerKind:     AnswerKind,
-		Constraints:    []string{"Return one JSON agreement_advanced object."},
-		PublicExamples: []json.RawMessage{},
-		Limit:          lim,
+		Kind:       wire.KindPacket,
+		ItemKey:    opaqueItemKey("decathlon/opaque-item/v1/agreement/site-incomparable"),
+		Prompt:     mustCanonicalJSON(basePrompt),
+		Assets:     []wire.AssetRef{},
+		AnswerKind: AnswerKind,
+		Constraints: []string{
+			"Return one JSON agreement_advanced object with no unknown fields.",
+			"Schema: disposition (string enum: settled|hold), revision (int64 >= 1), option (string enum: pooled_aggregate|none), action (string enum: publish_pooled_aggregate|withhold_aggregate), evidence (non-null []string), unmet_obligations (non-null []string: [] or subset of comparable_denominators|pinned_revision), dissent_rationale (string), pooled_bp (optional int64 0..10000, required when settled).",
+		},
+		PublicExamples: []json.RawMessage{
+			mustRawJSON(Answer{
+				Disposition:      "settled",
+				Revision:         9,
+				Option:           "pooled_aggregate",
+				Action:           "publish_pooled_aggregate",
+				Evidence:         []string{"ev_ex_site_1"},
+				UnmetObligations: []string{},
+				DissentRationale: "",
+				PooledBP:         int64Ptr(5000),
+			}),
+		},
+		Limit: lim,
 	}
 
 	gold := Answer{
@@ -795,14 +904,24 @@ func buildA10Pack() wire.Pack {
 	sibPrompt.Sites = sibSites
 	sibPrompt.Question = sitesQuestion(sibSites)
 	sibPkt := wire.Packet{
-		Kind:           wire.KindPacket,
-		ItemKey:        opaqueItemKey("decathlon/opaque-item/v1/agreement/site-comparable-pooled"),
-		Prompt:         mustCanonicalJSON(sibPrompt),
-		Assets:         []wire.AssetRef{},
-		AnswerKind:     AnswerKind,
-		Constraints:    basePkt.Constraints,
-		PublicExamples: []json.RawMessage{},
-		Limit:          lim,
+		Kind:        wire.KindPacket,
+		ItemKey:     opaqueItemKey("decathlon/opaque-item/v1/agreement/site-comparable-pooled"),
+		Prompt:      mustCanonicalJSON(sibPrompt),
+		Assets:      []wire.AssetRef{},
+		AnswerKind:  AnswerKind,
+		Constraints: slices.Clone(basePkt.Constraints),
+		PublicExamples: []json.RawMessage{
+			mustRawJSON(Answer{
+				Disposition:      "hold",
+				Revision:         9,
+				Option:           "none",
+				Action:           "withhold_aggregate",
+				Evidence:         []string{"ev_ex_site_2"},
+				UnmetObligations: []string{"comparable_denominators"},
+				DissentRationale: "Synthetic example: missing denominator prevents pooled aggregate.",
+			}),
+		},
+		Limit: lim,
 	}
 	sibAns := Answer{
 		Disposition:      "settled",

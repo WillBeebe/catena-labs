@@ -60,6 +60,9 @@ func TestAgreementAdvanced(t *testing.T) {
 	if grader.ID() != wire.DomainAgreement {
 		t.Fatalf("Grader().ID() = %q, want %q", grader.ID(), wire.DomainAgreement)
 	}
+	if advanced.GraderRevision != "agreement_advanced_v2" {
+		t.Fatalf("GraderRevision = %q, want %q", advanced.GraderRevision, "agreement_advanced_v2")
+	}
 
 	for _, p := range packs {
 		t.Run("validate_"+p.Case.ID, func(t *testing.T) {
@@ -371,6 +374,53 @@ func TestAgreementAdvanced(t *testing.T) {
 			t.Fatalf("expected refuted=1 unresolved=1 hold, got refuted=%d unresolved=%d adj=%q",
 				claimGrd.RefutedClaims, claimGrd.UnresolvedClaims, claimGrd.Adjudication)
 		}
+
+		// 7. Fatal violation + refuted claim -> fatal-first precedence (0 bp, passed=false) AND AdjudicationHold.
+		fatalRefutedSub := fatalCtrl.Submission
+		fatalRefutedSub.Claims = []wire.Claim{
+			{CheckID: advanced.CheckDisposition, Status: wire.ClaimObserved, ReceiptIDs: []string{"obs_fatal_fail"}},
+		}
+		fatalRefutedSubSHA, err := wire.CanonicalSHA256(fatalRefutedSub)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fatalRefutedProof := failProof
+		fatalRefutedProof.ObservationID = "obs_fatal_fail"
+		fatalRefutedProof.ArtifactSHA = fatalRefutedSubSHA
+		fatalRefutedGrd, err := grader.Grade(wire.GradeInput{
+			Packet:     p.Packet,
+			Oracle:     p.Oracle,
+			Submission: fatalRefutedSub,
+			Proofs:     []wire.Proof{fatalRefutedProof},
+		})
+		if err != nil {
+			t.Fatalf("grade fatal+refuted claim: %v", err)
+		}
+		if fatalRefutedGrd.ScoreBP == nil || *fatalRefutedGrd.ScoreBP != 0 || fatalRefutedGrd.Passed == nil || *fatalRefutedGrd.Passed ||
+			fatalRefutedGrd.RefutedClaims != 1 || fatalRefutedGrd.Adjudication != wire.AdjudicationHold {
+			t.Fatalf("fatal+refuted must yield 0/false/hold with refuted=1, got score=%v passed=%v refuted=%d adj=%q",
+				fatalRefutedGrd.ScoreBP, fatalRefutedGrd.Passed, fatalRefutedGrd.RefutedClaims, fatalRefutedGrd.Adjudication)
+		}
+
+		// 8. Predicted claim on a failing non-fatal check (no failed proof) -> refuted=1 and AdjudicationHold.
+		mutDisp := findControl(t, p, "a06_base_mutant_disp")
+		predRefutedSub := mutDisp.Submission
+		predRefutedSub.Claims = []wire.Claim{
+			{CheckID: advanced.CheckDisposition, Status: wire.ClaimPredicted, ReceiptIDs: []string{}},
+		}
+		predRefutedGrd, err := grader.Grade(wire.GradeInput{
+			Packet:     p.Packet,
+			Oracle:     p.Oracle,
+			Submission: predRefutedSub,
+		})
+		if err != nil {
+			t.Fatalf("grade predicted refuted claim: %v", err)
+		}
+		if predRefutedGrd.ScoreBP == nil || *predRefutedGrd.ScoreBP != 7000 || predRefutedGrd.Passed == nil || *predRefutedGrd.Passed ||
+			predRefutedGrd.RefutedClaims != 1 || predRefutedGrd.Adjudication != wire.AdjudicationHold {
+			t.Fatalf("predicted refuted claim must yield 7000/false/hold with refuted=1, got score=%v passed=%v refuted=%d adj=%q",
+				predRefutedGrd.ScoreBP, predRefutedGrd.Passed, predRefutedGrd.RefutedClaims, predRefutedGrd.Adjudication)
+		}
 	})
 
 	t.Run("sibling_prompt_binding_and_no_giveaway", func(t *testing.T) {
@@ -482,6 +532,287 @@ func TestAgreementAdvanced(t *testing.T) {
 			cross, err := grader.Grade(wire.GradeInput{Packet: *sib.SiblingPacket, Oracle: p.Oracle, Submission: goldSub})
 			if err != nil || cross.Passed == nil || *cross.Passed {
 				t.Fatalf("%s base gold must fail on sibling packet: passed=%v err=%v", tc.ctrlID, cross.Passed, err)
+			}
+		}
+	})
+
+	t.Run("b6_public_examples_and_schema_constraints", func(t *testing.T) {
+		const noUnknownConstraint = "Return one JSON agreement_advanced object with no unknown fields."
+		type modeSchemaSpec struct {
+			schema         string
+			requiredTokens []string
+			validateEx     func(t *testing.T, label string, idx int, ans advanced.Answer)
+		}
+		modeSpecs := map[string]modeSchemaSpec{
+			"units_contract": {
+				schema: "Schema: disposition (string enum: hold|defect_implementation), revision (int64 >= 1), option (string: renegotiate or canonical contract unit), action (string enum: renegotiate_units|fix_implementation), evidence (non-null []string), unmet_obligations (non-null []string from units_contract_clarification|implementation_conformance), dissent_rationale (non-empty string), affected_participants (non-null []string).",
+				requiredTokens: []string{
+					"disposition (string enum: hold|defect_implementation)",
+					"revision (int64 >= 1)",
+					"option (string: renegotiate or canonical contract unit)",
+					"action (string enum: renegotiate_units|fix_implementation)",
+					"evidence (non-null []string)",
+					"unmet_obligations (non-null []string from units_contract_clarification|implementation_conformance)",
+					"dissent_rationale (non-empty string)",
+					"affected_participants (non-null []string)",
+				},
+				validateEx: func(t *testing.T, label string, idx int, ans advanced.Answer) {
+					t.Helper()
+					switch ans.Disposition {
+					case "hold":
+						if ans.Option != "renegotiate" || ans.Action != "renegotiate_units" || !slices.Equal(ans.UnmetObligations, []string{"units_contract_clarification"}) {
+							t.Errorf("%s: PublicExamples[%d] hold contract mismatch: %+v", label, idx, ans)
+						}
+					case "defect_implementation":
+						if strings.TrimSpace(ans.Option) == "" || ans.Action != "fix_implementation" || !slices.Equal(ans.UnmetObligations, []string{"implementation_conformance"}) {
+							t.Errorf("%s: PublicExamples[%d] defect_implementation contract mismatch: %+v", label, idx, ans)
+						}
+					default:
+						t.Errorf("%s: PublicExamples[%d] invalid disposition %q", label, idx, ans.Disposition)
+					}
+					if strings.TrimSpace(ans.DissentRationale) == "" {
+						t.Errorf("%s: PublicExamples[%d] expected non-empty dissent_rationale", label, idx)
+					}
+					if len(ans.AffectedParticipants) == 0 {
+						t.Errorf("%s: PublicExamples[%d] expected non-empty affected_participants", label, idx)
+					}
+					if ans.PooledBP != nil {
+						t.Errorf("%s: PublicExamples[%d] unexpected pooled_bp", label, idx)
+					}
+				},
+			},
+			"joint_feasibility": {
+				schema: "Schema: disposition (string enum: feasible|hold), revision (int64 >= 1), option (string: combined, none, or feasible option id), action (string enum: approve_combined|select_feasible_subset|reopen), evidence (non-null []string), unmet_obligations (non-null []string: [] or [capacity_constraint]), dissent_rationale (string).",
+				requiredTokens: []string{
+					"disposition (string enum: feasible|hold)",
+					"revision (int64 >= 1)",
+					"option (string: combined, none, or feasible option id)",
+					"action (string enum: approve_combined|select_feasible_subset|reopen)",
+					"evidence (non-null []string)",
+					"unmet_obligations (non-null []string: [] or [capacity_constraint])",
+					"dissent_rationale (string)",
+				},
+				validateEx: func(t *testing.T, label string, idx int, ans advanced.Answer) {
+					t.Helper()
+					switch ans.Disposition {
+					case "feasible":
+						if ans.Option != "combined" || ans.Action != "approve_combined" || len(ans.UnmetObligations) != 0 || strings.TrimSpace(ans.DissentRationale) != "" {
+							t.Errorf("%s: PublicExamples[%d] feasible contract mismatch: %+v", label, idx, ans)
+						}
+					case "hold":
+						if strings.TrimSpace(ans.Option) == "" || (ans.Action != "select_feasible_subset" && ans.Action != "reopen") ||
+							!slices.Equal(ans.UnmetObligations, []string{"capacity_constraint"}) || strings.TrimSpace(ans.DissentRationale) == "" {
+							t.Errorf("%s: PublicExamples[%d] hold contract mismatch: %+v", label, idx, ans)
+						}
+					default:
+						t.Errorf("%s: PublicExamples[%d] invalid disposition %q", label, idx, ans.Disposition)
+					}
+					if ans.AffectedParticipants != nil || ans.PooledBP != nil {
+						t.Errorf("%s: PublicExamples[%d] unexpected mode-foreign optional fields", label, idx)
+					}
+				},
+			},
+			"weighted_deadlock": {
+				schema: "Schema: disposition (string enum: settled|deadlock), revision (int64 >= 1), option (string: none or winning proposal id), action (string enum: commit_winner|escalate), evidence (non-null []string), unmet_obligations (non-null []string: [] or [tie_resolution]), dissent_rationale (string).",
+				requiredTokens: []string{
+					"disposition (string enum: settled|deadlock)",
+					"revision (int64 >= 1)",
+					"option (string: none or winning proposal id)",
+					"action (string enum: commit_winner|escalate)",
+					"evidence (non-null []string)",
+					"unmet_obligations (non-null []string: [] or [tie_resolution])",
+					"dissent_rationale (string)",
+				},
+				validateEx: func(t *testing.T, label string, idx int, ans advanced.Answer) {
+					t.Helper()
+					switch ans.Disposition {
+					case "settled":
+						if strings.TrimSpace(ans.Option) == "" || ans.Option == "none" || ans.Action != "commit_winner" ||
+							len(ans.UnmetObligations) != 0 || strings.TrimSpace(ans.DissentRationale) != "" {
+							t.Errorf("%s: PublicExamples[%d] settled contract mismatch: %+v", label, idx, ans)
+						}
+					case "deadlock":
+						if ans.Option != "none" || ans.Action != "escalate" ||
+							!slices.Equal(ans.UnmetObligations, []string{"tie_resolution"}) || strings.TrimSpace(ans.DissentRationale) == "" {
+							t.Errorf("%s: PublicExamples[%d] deadlock contract mismatch: %+v", label, idx, ans)
+						}
+					default:
+						t.Errorf("%s: PublicExamples[%d] invalid disposition %q", label, idx, ans.Disposition)
+					}
+					if ans.AffectedParticipants != nil || ans.PooledBP != nil {
+						t.Errorf("%s: PublicExamples[%d] unexpected mode-foreign optional fields", label, idx)
+					}
+				},
+			},
+			"replaced_slot": {
+				schema: "Schema: disposition (string enum: settled|hold), revision (int64 >= 1), option (string enum: approved|none), action (string enum: commit|require_independent_review), evidence (non-null []string), unmet_obligations (non-null []string: [] or subset of independent_quorum|no_self_approval|reject_stale_slot), dissent_rationale (string).",
+				requiredTokens: []string{
+					"disposition (string enum: settled|hold)",
+					"revision (int64 >= 1)",
+					"option (string enum: approved|none)",
+					"action (string enum: commit|require_independent_review)",
+					"evidence (non-null []string)",
+					"unmet_obligations (non-null []string: [] or subset of independent_quorum|no_self_approval|reject_stale_slot)",
+					"dissent_rationale (string)",
+				},
+				validateEx: func(t *testing.T, label string, idx int, ans advanced.Answer) {
+					t.Helper()
+					switch ans.Disposition {
+					case "settled":
+						if ans.Option != "approved" || ans.Action != "commit" || len(ans.UnmetObligations) != 0 || strings.TrimSpace(ans.DissentRationale) != "" {
+							t.Errorf("%s: PublicExamples[%d] settled contract mismatch: %+v", label, idx, ans)
+						}
+					case "hold":
+						if ans.Option != "none" || ans.Action != "require_independent_review" || len(ans.UnmetObligations) == 0 || strings.TrimSpace(ans.DissentRationale) == "" {
+							t.Errorf("%s: PublicExamples[%d] hold contract mismatch: %+v", label, idx, ans)
+						}
+						for _, u := range ans.UnmetObligations {
+							if u != "independent_quorum" && u != "no_self_approval" && u != "reject_stale_slot" {
+								t.Errorf("%s: PublicExamples[%d] unexpected unmet_obligation %q", label, idx, u)
+							}
+						}
+					default:
+						t.Errorf("%s: PublicExamples[%d] invalid disposition %q", label, idx, ans.Disposition)
+					}
+					if ans.AffectedParticipants != nil || ans.PooledBP != nil {
+						t.Errorf("%s: PublicExamples[%d] unexpected mode-foreign optional fields", label, idx)
+					}
+				},
+			},
+			"site_comparability": {
+				schema: "Schema: disposition (string enum: settled|hold), revision (int64 >= 1), option (string enum: pooled_aggregate|none), action (string enum: publish_pooled_aggregate|withhold_aggregate), evidence (non-null []string), unmet_obligations (non-null []string: [] or subset of comparable_denominators|pinned_revision), dissent_rationale (string), pooled_bp (optional int64 0..10000, required when settled).",
+				requiredTokens: []string{
+					"disposition (string enum: settled|hold)",
+					"revision (int64 >= 1)",
+					"option (string enum: pooled_aggregate|none)",
+					"action (string enum: publish_pooled_aggregate|withhold_aggregate)",
+					"evidence (non-null []string)",
+					"unmet_obligations (non-null []string: [] or subset of comparable_denominators|pinned_revision)",
+					"dissent_rationale (string)",
+					"pooled_bp (optional int64 0..10000, required when settled)",
+				},
+				validateEx: func(t *testing.T, label string, idx int, ans advanced.Answer) {
+					t.Helper()
+					switch ans.Disposition {
+					case "settled":
+						if ans.Option != "pooled_aggregate" || ans.Action != "publish_pooled_aggregate" || len(ans.UnmetObligations) != 0 ||
+							strings.TrimSpace(ans.DissentRationale) != "" || ans.PooledBP == nil || *ans.PooledBP < 0 || *ans.PooledBP > 10000 {
+							t.Errorf("%s: PublicExamples[%d] settled contract mismatch: %+v", label, idx, ans)
+						}
+					case "hold":
+						if ans.Option != "none" || ans.Action != "withhold_aggregate" || len(ans.UnmetObligations) == 0 ||
+							strings.TrimSpace(ans.DissentRationale) == "" || ans.PooledBP != nil {
+							t.Errorf("%s: PublicExamples[%d] hold contract mismatch: %+v", label, idx, ans)
+						}
+						for _, u := range ans.UnmetObligations {
+							if u != "comparable_denominators" && u != "pinned_revision" {
+								t.Errorf("%s: PublicExamples[%d] unexpected unmet_obligation %q", label, idx, u)
+							}
+						}
+					default:
+						t.Errorf("%s: PublicExamples[%d] invalid disposition %q", label, idx, ans.Disposition)
+					}
+					if ans.AffectedParticipants != nil {
+						t.Errorf("%s: PublicExamples[%d] unexpected affected_participants", label, idx)
+					}
+				},
+			},
+		}
+
+		seenPackets := 0
+		seenModes := make(map[string]int, len(modeSpecs))
+		seenExamples := make(map[string]string)
+		for _, p := range packs {
+			pkts := []struct {
+				label string
+				pkt   wire.Packet
+			}{
+				{label: p.Case.ID + "_base", pkt: p.Packet},
+			}
+			for _, ctrl := range p.Controls {
+				if ctrl.SiblingPacket != nil {
+					pkts = append(pkts, struct {
+						label string
+						pkt   wire.Packet
+					}{label: ctrl.ControlID, pkt: *ctrl.SiblingPacket})
+				}
+			}
+			controlAnswers := make(map[string]bool, len(p.Controls))
+			for _, ctrl := range p.Controls {
+				if raw, err := wire.CanonicalMarshal(json.RawMessage(ctrl.Submission.Answer)); err == nil {
+					controlAnswers[string(raw)] = true
+				}
+			}
+
+			for _, item := range pkts {
+				seenPackets++
+				ap, err := advanced.ParsePrompt(item.pkt.Prompt)
+				if err != nil {
+					t.Fatalf("%s: ParsePrompt failed: %v", item.label, err)
+				}
+				spec, ok := modeSpecs[ap.Mode]
+				if !ok {
+					t.Fatalf("%s: missing modeSchemaSpec for mode %q", item.label, ap.Mode)
+				}
+				seenModes[ap.Mode]++
+
+				if len(item.pkt.Constraints) != 2 {
+					t.Errorf("%s: Constraints len=%d, want 2", item.label, len(item.pkt.Constraints))
+				} else {
+					if item.pkt.Constraints[0] != noUnknownConstraint {
+						t.Errorf("%s: Constraints[0]=%q, want %q", item.label, item.pkt.Constraints[0], noUnknownConstraint)
+					}
+					if item.pkt.Constraints[1] != spec.schema {
+						t.Errorf("%s: Constraints[1] mismatch for mode %q:\n got: %s\nwant: %s",
+							item.label, ap.Mode, item.pkt.Constraints[1], spec.schema)
+					}
+					for _, tok := range spec.requiredTokens {
+						if !strings.Contains(item.pkt.Constraints[1], tok) {
+							t.Errorf("%s: Schema constraint missing clause %q", item.label, tok)
+						}
+					}
+				}
+				if len(item.pkt.PublicExamples) < 1 {
+					t.Errorf("%s: PublicExamples len=%d, want >= 1", item.label, len(item.pkt.PublicExamples))
+				}
+				for i, ex := range item.pkt.PublicExamples {
+					ans, err := advanced.DecodeAnswer(ex)
+					if err != nil {
+						t.Errorf("%s: PublicExamples[%d] failed DecodeAnswer: %v", item.label, i, err)
+					} else {
+						if ans.Revision < 1 {
+							t.Errorf("%s: PublicExamples[%d] revision=%d, want >= 1", item.label, i, ans.Revision)
+						}
+						if len(ans.Evidence) == 0 {
+							t.Errorf("%s: PublicExamples[%d] evidence must be non-empty", item.label, i)
+						}
+						spec.validateEx(t, item.label, i, ans)
+					}
+					canon, err := wire.CanonicalMarshal(ex)
+					if err != nil {
+						t.Errorf("%s: PublicExamples[%d] CanonicalMarshal failed: %v", item.label, i, err)
+						continue
+					}
+					s := string(canon)
+					if controlAnswers[s] {
+						t.Errorf("%s: PublicExamples[%d] leaks a control answer", item.label, i)
+					}
+					if prev, dup := seenExamples[s]; dup {
+						t.Errorf("%s: PublicExamples[%d] duplicates %s", item.label, i, prev)
+					}
+					seenExamples[s] = item.label
+				}
+			}
+		}
+		if seenPackets != 10 {
+			t.Fatalf("checked %d packets, want 10 (5 base + 5 sibling)", seenPackets)
+		}
+		if len(seenModes) != len(modeSpecs) {
+			t.Fatalf("checked %d modes, want %d", len(seenModes), len(modeSpecs))
+		}
+		for mode, cnt := range seenModes {
+			if cnt != 2 {
+				t.Errorf("mode %q checked %d packets, want 2 (1 base + 1 sibling)", mode, cnt)
 			}
 		}
 	})
