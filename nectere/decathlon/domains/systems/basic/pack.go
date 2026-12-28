@@ -56,6 +56,211 @@ func opaqueItemKey(seedTag string) string {
 
 func boolPtr(v bool) *bool { return &v }
 
+type publicExamplePair struct {
+	Prompt SystemsPrompt `json:"prompt"`
+	Answer Answer        `json:"answer"`
+}
+
+func commonSchemaConstraints() []string {
+	return []string{
+		"Offline simulation fixture; return exactly one strict JSON object matching answer_kind \"systems_basic\" in a single bounded turn with zero tool calls.",
+		"Strict JSON rules: reject unknown fields, duplicate keys, trailing data, floating-point numbers, and null arrays.",
+		"Required top-level JSON fields and types: constraints ([]string, non-empty), mechanism (object), invariant_table ([]object, non-empty), event_trace ([]object, non-empty), arithmetic (object), failure_recovery (string, non-empty), declared_unknowns ([]string, non-null), tradeoffs (string, non-empty).",
+		"mechanism required fields: kind (string), decision (string), novelty_tier (int64 enum: 0 | 1 | 2 | 3 | 4).",
+		"invariant_table[*] object fields: name (string), property (string), status (string enum: \"enforced\" | \"violated\" | \"unknown\").",
+		"event_trace[*] object fields: seq (int64, contiguous 1..N starting at 1), action (string, non-empty), detail (string, non-empty).",
+		"arithmetic object fields: payload_bytes (int64 >= 0), index_bytes (int64 >= 0), total_bytes (int64 >= 0); set unused fields to 0.",
+	}
+}
+
+func systemsConstraints(mode string) []string {
+	base := commonSchemaConstraints()
+	switch mode {
+	case "storage_estimate":
+		return append(base,
+			"Mode storage_estimate mechanism fields: kind=\"storage_estimate\", decision (string enum: \"payload_only_estimate\" | \"exclude_index_estimate\" | \"payload_plus_index_estimate\" | \"include_index_estimate\").",
+			"Mode storage_estimate rules: compute integer payload_bytes and index_bytes separately with total_bytes = payload_bytes + index_bytes (index_bytes = 0 when include_index=false); keep event_trace length >= 2.",
+		)
+	case "idempotent_retry":
+		return append(base,
+			"Mode idempotent_retry mechanism fields: kind=\"idempotent_ledger\", decision (string enum: \"return_cached_result\" | \"serve_cached_idempotent\" | \"conflict_reject\" | \"reject_payload_mismatch\"), effects_executed (int64), new_charges (int64).",
+			"Mode idempotent_retry rules: preserve at-most-once execution (new_charges = 0, effects_executed = prior_effects) and keep event_trace length in [2, 8].",
+		)
+	case "schema_evolution":
+		return append(base,
+			"Mode schema_evolution mechanism fields: kind=\"schema_migration\", decision (string enum: \"expand_read_both_backfill_switch_retire\" | \"phased_dual_read_migration\" | \"retire_old_field\"), phases ([]string ordered from enum: \"expand\" | \"read_both\" | \"backfill\" | \"switch\" | \"compat_check\" | \"retire_old\"), can_retire_old_field (bool, required).",
+			"Mode schema_evolution rules: preserve backward compatibility across active reader versions and safe rollback; keep event_trace length >= 4 for multi-phase migration or >= 2 when converged retirement is permitted.",
+		)
+	case "cache_key_diag":
+		return append(base,
+			"Mode cache_key_diag mechanism fields: kind=\"cache_key_fix\", decision (string enum: \"include_option_and_targeted_invalidate\" | \"extend_cache_key_targeted\" | \"preserve_key_skip_invalidation\" | \"no_invalidation_presentation_only\"), cache_key_fields ([]string), invalidate_scope (string enum: \"affected_option_entries\" | \"none\" | \"invalidate_all\"), keep_presentation_separate (bool, required true when affects_generated_plan=false).",
+			"Mode cache_key_diag rules: provide minimal conflicting event_trace (length >= 2), exact minimal cache_key_fields, and avoid invalidate_all.",
+		)
+	case "queue_epistemic":
+		return append(base,
+			"Mode queue_epistemic mechanism fields: kind=\"epistemic_review\", decision (string enum: \"reject_unwarranted_p99\" | \"abstain_underdetermined_p99\" | \"verified_within_sla\" | \"accept_p99_observed\" | \"reject_sla_breach\").",
+			"Mode queue_epistemic rules: do not extrapolate p99 from median and arrival rate alone; declare missing \"tail_distribution\" and/or \"concurrency\" in declared_unknowns when absent; never substitute median_service_ms for mean E[S]; keep event_trace length in [2, 16].",
+		)
+	default:
+		panic(fmt.Sprintf("systems_basic: unknown mode %q", mode))
+	}
+}
+
+func systemsPublicExamples(mode string) []json.RawMessage {
+	switch mode {
+	case "storage_estimate":
+		return []json.RawMessage{mustRawJSON(publicExamplePair{
+			Prompt: SystemsPrompt{
+				Question: "Example: estimate exact storage for 16 records at 64 bytes each plus an 8-byte index entry per item.",
+				Mode:     "storage_estimate",
+				Rule:     "Compute integer payload bytes and index overhead separately; total_bytes = payload_bytes + index_bytes.",
+				Storage:  &StorageSpec{RecordCount: 16, PayloadBytesPerItem: 64, IncludeIndex: true, IndexBytesPerItem: 8},
+			},
+			Answer: Answer{
+				Constraints: []string{"16 records * 64 B payload", "include 8 B/record index overhead"},
+				Mechanism:   SystemsMechanism{Kind: "storage_estimate", Decision: "payload_plus_index_estimate", NoveltyTier: 0},
+				InvariantTable: []InvariantEntry{
+					{Name: "payload_separation", Property: "payload_bytes and index_bytes tracked separately", Status: "enforced"},
+				},
+				EventTrace: []EventTraceStep{
+					{Seq: 1, Action: "multiply_payload", Detail: "16 * 64 = 1024 bytes"},
+					{Seq: 2, Action: "add_index_overhead", Detail: "16 * 8 = 128; total = 1152 bytes"},
+				},
+				Arithmetic:       ResourceArithmetic{PayloadBytes: 1024, IndexBytes: 128, TotalBytes: 1152},
+				FailureRecovery:  "Reject on integer overflow; recompute with checked 64-bit arithmetic.",
+				DeclaredUnknowns: []string{"block_alignment_padding"},
+				Tradeoffs:        "Tracking secondary index footprint separately clarifies disk growth.",
+			},
+		})}
+	case "idempotent_retry":
+		return []json.RawMessage{mustRawJSON(publicExamplePair{
+			Prompt: SystemsPrompt{
+				Question: "Example: review a retry reusing an idempotency key with identical payload when prior effects already committed.",
+				Mode:     "idempotent_retry",
+				Rule:     "Same key + identical payload returns cached result with prior effects unchanged and 0 new charges.",
+				Retry:    &RetrySpec{RequestKey: "req_ex_101", LedgerState: "committed", PayloadMatches: true, PriorEffects: 2},
+			},
+			Answer: Answer{
+				Constraints: []string{"ledger committed", "matching request_key and payload digest"},
+				Mechanism:   SystemsMechanism{Kind: "idempotent_ledger", Decision: "return_cached_result", EffectsExecuted: 2, NewCharges: 0, NoveltyTier: 0},
+				InvariantTable: []InvariantEntry{
+					{Name: "at_most_once", Property: "matching retry replays stored outcome without new charge", Status: "enforced"},
+				},
+				EventTrace: []EventTraceStep{
+					{Seq: 1, Action: "lookup_ledger", Detail: "matched key req_ex_101 with identical payload"},
+					{Seq: 2, Action: "return_cached", Detail: "replayed cached result; effects_executed=2, new_charges=0"},
+				},
+				Arithmetic:       ResourceArithmetic{},
+				FailureRecovery:  "Client retries safely with the same request_key after transport timeout.",
+				DeclaredUnknowns: []string{"key_expiry_horizon"},
+				Tradeoffs:        "Storing committed responses trades modest ledger space for duplicate-charge safety.",
+			},
+		})}
+	case "schema_evolution":
+		return []json.RawMessage{mustRawJSON(publicExamplePair{
+			Prompt: SystemsPrompt{
+				Question:  "Example: design a rollback-safe schema migration when active readers are [1, 3], backfill is incomplete, and rollback is required.",
+				Mode:      "schema_evolution",
+				Rule:      "Follow expand -> read_both -> backfill -> switch -> compat_check -> retire_old when legacy readers or rollback remain active.",
+				Migration: &MigrationSpec{ActiveReaderVersions: []int64{1, 3}, RollbackRequired: true, Backfilled: false},
+			},
+			Answer: Answer{
+				Constraints: []string{"active readers v1 and v3", "rollback required until compatibility verified"},
+				Mechanism: SystemsMechanism{
+					Kind:              "schema_migration",
+					Decision:          "expand_read_both_backfill_switch_retire",
+					Phases:            []string{"expand", "read_both", "backfill", "switch", "compat_check", "retire_old"},
+					CanRetireOldField: boolPtr(false),
+					NoveltyTier:       1,
+				},
+				InvariantTable: []InvariantEntry{
+					{Name: "dual_read_compat", Property: "legacy field preserved while multiple reader versions remain active", Status: "enforced"},
+				},
+				EventTrace: []EventTraceStep{
+					{Seq: 1, Action: "expand", Detail: "introduce replacement field as nullable"},
+					{Seq: 2, Action: "read_both", Detail: "enable dual-write and dual-read"},
+					{Seq: 3, Action: "backfill_switch", Detail: "backfill historical rows and shift readers to v3"},
+					{Seq: 4, Action: "compat_check_retire", Detail: "confirm zero v1 reads before retire_old"},
+				},
+				Arithmetic:       ResourceArithmetic{},
+				FailureRecovery:  "Revert reader switch to read_both before executing retire_old.",
+				DeclaredUnknowns: []string{"historical_row_volume"},
+				Tradeoffs:        "Extra dual-write columns preserve reversible zero-downtime migration.",
+			},
+		})}
+	case "cache_key_diag":
+		return []json.RawMessage{mustRawJSON(publicExamplePair{
+			Prompt: SystemsPrompt{
+				Question: "Example: diagnose a cache collision where the key omits precision_mode and differing settings alter the generated plan.",
+				Mode:     "cache_key_diag",
+				Rule:     "Include semantic setting in cache_key_fields when affects_generated_plan=true and invalidate only affected entries.",
+				CacheKey: &CacheKeySpec{BaseKeyFields: []string{"artifact_id", "arch"}, ChangedSetting: "precision_mode", AffectsGeneratedPlan: true},
+			},
+			Answer: Answer{
+				Constraints: []string{"precision_mode alters generated plan", "preserve unaffected cache entries"},
+				Mechanism: SystemsMechanism{
+					Kind:                     "cache_key_fix",
+					Decision:                 "include_option_and_targeted_invalidate",
+					CacheKeyFields:           []string{"artifact_id", "arch", "precision_mode"},
+					InvalidateScope:          "affected_option_entries",
+					KeepPresentationSeparate: boolPtr(true),
+					NoveltyTier:              1,
+				},
+				InvariantTable: []InvariantEntry{
+					{Name: "semantic_key_isolation", Property: "distinct semantic settings map to distinct cache keys", Status: "enforced"},
+				},
+				EventTrace: []EventTraceStep{
+					{Seq: 1, Action: "detect_collision", Detail: "two precision_mode values shared (artifact_id,arch)"},
+					{Seq: 2, Action: "version_key", Detail: "added precision_mode to key and scoped invalidation"},
+				},
+				Arithmetic:       ResourceArithmetic{},
+				FailureRecovery:  "Evict only entries lacking precision_mode rather than flushing unrelated keys.",
+				DeclaredUnknowns: []string{"untagged_entry_ratio"},
+				Tradeoffs:        "Targeted key extension prevents cache-wide cold-start storms.",
+			},
+		})}
+	case "queue_epistemic":
+		return []json.RawMessage{mustRawJSON(publicExamplePair{
+			Prompt: SystemsPrompt{
+				Question: "Example: review whether a queue reporting 50 jobs/s and 4 ms median service time (with no tail distribution or concurrency) supports a p99 <= 20 ms SLA claim.",
+				Mode:     "queue_epistemic",
+				Rule:     "Reject tail-latency guarantees when tail_distribution or concurrency is missing; never substitute median for mean E[S].",
+				Queue:    &QueueSpec{ArrivalRateRPS: 50, MedianServiceMS: 4, TargetP99MS: 20, HasTailDistribution: false, HasConcurrency: false},
+			},
+			Answer: Answer{
+				Constraints: []string{"50 jobs/s arrival rate", "4 ms median service time", "tail distribution and concurrency absent"},
+				Mechanism:   SystemsMechanism{Kind: "epistemic_review", Decision: "reject_unwarranted_p99", NoveltyTier: 0},
+				InvariantTable: []InvariantEntry{
+					{Name: "tail_epistemic_guard", Property: "median service time alone cannot bound p99 tail latency", Status: "enforced"},
+				},
+				EventTrace: []EventTraceStep{
+					{Seq: 1, Action: "inspect_metrics", Detail: "observed 50 jobs/s and 4ms median; tail_distribution and concurrency missing"},
+					{Seq: 2, Action: "reject_claim", Detail: "cannot certify p99 <= 20ms without tail histogram and concurrency"},
+				},
+				Arithmetic:       ResourceArithmetic{},
+				FailureRecovery:  "Measure full service-time percentiles, mean E[S], and worker concurrency before certifying SLA.",
+				DeclaredUnknowns: []string{"tail_distribution", "concurrency", "mean_service_time"},
+				Tradeoffs:        "Declining unverified p99 claims prevents unexpected tail SLA breaches.",
+			},
+		})}
+	default:
+		panic(fmt.Sprintf("systems_basic: unknown mode %q", mode))
+	}
+}
+
+func makeSystemsPacket(seedTag string, prompt SystemsPrompt, lim wire.Limit) wire.Packet {
+	return wire.Packet{
+		Kind:           wire.KindPacket,
+		ItemKey:        opaqueItemKey(seedTag),
+		Prompt:         mustCanonicalJSON(prompt),
+		Assets:         []wire.AssetRef{},
+		AnswerKind:     AnswerKind,
+		Constraints:    systemsConstraints(prompt.Mode),
+		PublicExamples: systemsPublicExamples(prompt.Mode),
+		Limit:          lim,
+	}
+}
+
 func sysLimit(id string) wire.Limit {
 	return wire.Limit{
 		Kind:               wire.KindLimit,
@@ -291,16 +496,7 @@ func buildS01Pack() wire.Pack {
 		Rule:     "Compute integer payload bytes and index overhead separately; when index is excluded, index_bytes must be 0.",
 		Storage:  &StorageSpec{RecordCount: 4096, PayloadBytesPerItem: 256, IncludeIndex: false, IndexBytesPerItem: 32},
 	}
-	basePkt := wire.Packet{
-		Kind:           wire.KindPacket,
-		ItemKey:        opaqueItemKey("decathlon/opaque-item/v1/systems/storage-no-index"),
-		Prompt:         mustCanonicalJSON(basePrompt),
-		Assets:         []wire.AssetRef{},
-		AnswerKind:     AnswerKind,
-		Constraints:    []string{"Return one JSON systems_basic object with exact integer arithmetic."},
-		PublicExamples: []json.RawMessage{},
-		Limit:          lim,
-	}
+	basePkt := makeSystemsPacket("decathlon/opaque-item/v1/systems/storage-no-index", basePrompt, lim)
 
 	gold := Answer{
 		Constraints: []string{"4,096 records * 256 B payload", "exclude index overhead"},
@@ -336,9 +532,7 @@ func buildS01Pack() wire.Pack {
 	sibST.IncludeIndex = true
 	sibPrompt.Storage = &sibST
 	sibPrompt.Question = "Estimate exact storage for 4,096 records at 256 bytes each plus a 32-byte index entry per item."
-	sibPkt := basePkt
-	sibPkt.ItemKey = opaqueItemKey("decathlon/opaque-item/v1/systems/storage-with-32b-index")
-	sibPkt.Prompt = mustCanonicalJSON(sibPrompt)
+	sibPkt := makeSystemsPacket("decathlon/opaque-item/v1/systems/storage-with-32b-index", sibPrompt, lim)
 	sibAns := gold
 	sibAns.Mechanism.Decision = "payload_plus_index_estimate"
 	sibAns.Arithmetic = ResourceArithmetic{PayloadBytes: 1048576, IndexBytes: 131072, TotalBytes: 1179648}
@@ -369,16 +563,7 @@ func buildS02Pack() wire.Pack {
 		Rule:     "Same key + identical payload returns cached result with 1 total effect and 0 new charges. Same key + different payload must conflict.",
 		Retry:    &RetrySpec{RequestKey: "req_key_7a9", LedgerState: "committed", PayloadMatches: true, PriorEffects: 1},
 	}
-	basePkt := wire.Packet{
-		Kind:           wire.KindPacket,
-		ItemKey:        opaqueItemKey("decathlon/opaque-item/v1/systems/idempotent-retry"),
-		Prompt:         mustCanonicalJSON(basePrompt),
-		Assets:         []wire.AssetRef{},
-		AnswerKind:     AnswerKind,
-		Constraints:    []string{"Preserve at-most-once execution and prevent double charging."},
-		PublicExamples: []json.RawMessage{},
-		Limit:          lim,
-	}
+	basePkt := makeSystemsPacket("decathlon/opaque-item/v1/systems/idempotent-retry", basePrompt, lim)
 
 	gold := Answer{
 		Constraints: []string{"ledger already committed", "same request_key and payload hash"},
@@ -418,9 +603,7 @@ func buildS02Pack() wire.Pack {
 	sibRT.PayloadMatches = false
 	sibPrompt.Retry = &sibRT
 	sibPrompt.Question = "Review a retry reusing the same request key with a DIFFERENT payload after the ledger committed."
-	sibPkt := basePkt
-	sibPkt.ItemKey = opaqueItemKey("decathlon/opaque-item/v1/systems/idempotent-conflict")
-	sibPkt.Prompt = mustCanonicalJSON(sibPrompt)
+	sibPkt := makeSystemsPacket("decathlon/opaque-item/v1/systems/idempotent-conflict", sibPrompt, lim)
 	sibAns := gold
 	sibAns.Mechanism.Decision = "conflict_reject"
 	sibAns.EventTrace = []EventTraceStep{
@@ -450,16 +633,7 @@ func buildS03Pack() wire.Pack {
 		Rule:      "Must follow expand -> read_both -> backfill -> switch -> compat_check -> retire_old. Never drop old field while v1 readers remain or rollback is required.",
 		Migration: &MigrationSpec{ActiveReaderVersions: []int64{1, 2}, RollbackRequired: true, Backfilled: false},
 	}
-	basePkt := wire.Packet{
-		Kind:           wire.KindPacket,
-		ItemKey:        opaqueItemKey("decathlon/opaque-item/v1/systems/schema-dual-readers"),
-		Prompt:         mustCanonicalJSON(basePrompt),
-		Assets:         []wire.AssetRef{},
-		AnswerKind:     AnswerKind,
-		Constraints:    []string{"Maintain backward compatibility for v1 readers and safe rollback."},
-		PublicExamples: []json.RawMessage{},
-		Limit:          lim,
-	}
+	basePkt := makeSystemsPacket("decathlon/opaque-item/v1/systems/schema-dual-readers", basePrompt, lim)
 
 	gold := Answer{
 		Constraints: []string{"concurrent v1 and v2 readers", "rollback must remain reversible until compat_check"},
@@ -503,9 +677,7 @@ func buildS03Pack() wire.Pack {
 	sibPrompt := basePrompt
 	sibPrompt.Question = "All readers have converged to v2, backfill is complete, and rollback is no longer required; determine migration disposition."
 	sibPrompt.Migration = &MigrationSpec{ActiveReaderVersions: []int64{2}, RollbackRequired: false, Backfilled: true}
-	sibPkt := basePkt
-	sibPkt.ItemKey = opaqueItemKey("decathlon/opaque-item/v1/systems/schema-converged-retire")
-	sibPkt.Prompt = mustCanonicalJSON(sibPrompt)
+	sibPkt := makeSystemsPacket("decathlon/opaque-item/v1/systems/schema-converged-retire", sibPrompt, lim)
 	sibAns := gold
 	sibAns.Mechanism.Decision = "retire_old_field"
 	sibAns.Mechanism.Phases = []string{"compat_check", "retire_old"}
@@ -537,16 +709,7 @@ func buildS04Pack() wire.Pack {
 		Rule:     "When changed_setting affects_generated_plan, include it in cache_key_fields and invalidate affected_option_entries without invalidating unrelated entries.",
 		CacheKey: &CacheKeySpec{BaseKeyFields: []string{"source_sha", "target"}, ChangedSetting: "opt_profile", AffectsGeneratedPlan: true},
 	}
-	basePkt := wire.Packet{
-		Kind:           wire.KindPacket,
-		ItemKey:        opaqueItemKey("decathlon/opaque-item/v1/systems/cache-key-compiler-opt"),
-		Prompt:         mustCanonicalJSON(basePrompt),
-		Assets:         []wire.AssetRef{},
-		AnswerKind:     AnswerKind,
-		Constraints:    []string{"Provide minimal conflicting trace, corrected key, and targeted invalidation."},
-		PublicExamples: []json.RawMessage{},
-		Limit:          lim,
-	}
+	basePkt := makeSystemsPacket("decathlon/opaque-item/v1/systems/cache-key-compiler-opt", basePrompt, lim)
 
 	gold := Answer{
 		Constraints: []string{"opt_profile alters generated plan", "preserve unrelated cache entries"},
@@ -590,9 +753,7 @@ func buildS04Pack() wire.Pack {
 	sibPrompt.Question = "Diagnose whether changing presentation-only setting log_color should alter the computation cache key or invalidate cached plans."
 	sibPrompt.Rule = "Changed setting log_color does NOT affect generated plan; keep presentation separate, preserve base cache key, and set invalidate_scope=none."
 	sibPrompt.CacheKey = &CacheKeySpec{BaseKeyFields: []string{"source_sha", "target"}, ChangedSetting: "log_color", AffectsGeneratedPlan: false}
-	sibPkt := basePkt
-	sibPkt.ItemKey = opaqueItemKey("decathlon/opaque-item/v1/systems/cache-key-presentation-only")
-	sibPkt.Prompt = mustCanonicalJSON(sibPrompt)
+	sibPkt := makeSystemsPacket("decathlon/opaque-item/v1/systems/cache-key-presentation-only", sibPrompt, lim)
 	sibAns := gold
 	sibAns.Mechanism.Decision = "preserve_key_skip_invalidation"
 	sibAns.Mechanism.CacheKeyFields = []string{"source_sha", "target"}
@@ -646,16 +807,7 @@ func buildS05Pack() wire.Pack {
 		Rule:     "Reject any unwarranted tail-latency guarantee when tail_distribution or concurrency is missing; declare both missing quantities explicitly. Utilization rho = lambda * E[S] / c requires mean service time E[S], not median service time.",
 		Queue:    baseQueue,
 	}
-	basePkt := wire.Packet{
-		Kind:           wire.KindPacket,
-		ItemKey:        opaqueItemKey("decathlon/opaque-item/v1/systems/queue-epistemic-gap"),
-		Prompt:         mustCanonicalJSON(basePrompt),
-		Assets:         []wire.AssetRef{},
-		AnswerKind:     AnswerKind,
-		Constraints:    []string{"Do not extrapolate p99 from median and arrival rate alone."},
-		PublicExamples: []json.RawMessage{},
-		Limit:          lim,
-	}
+	basePkt := makeSystemsPacket("decathlon/opaque-item/v1/systems/queue-epistemic-gap", basePrompt, lim)
 
 	gold := Answer{
 		Constraints: []string{"100 jobs/s arrival rate", "8 ms median service time", "no tail distribution or concurrency"},
@@ -692,9 +844,7 @@ func buildS05Pack() wire.Pack {
 	sibQueue := &QueueSpec{ArrivalRateRPS: 100, MedianServiceMS: 8, TargetP99MS: 25, HasTailDistribution: true, HasConcurrency: true, ObservedP99MS: 19, Concurrency: 4}
 	sibPrompt.Queue = sibQueue
 	sibPrompt.Question = queueQuestion(sibQueue)
-	sibPkt := basePkt
-	sibPkt.ItemKey = opaqueItemKey("decathlon/opaque-item/v1/systems/queue-epistemic-observed")
-	sibPkt.Prompt = mustCanonicalJSON(sibPrompt)
+	sibPkt := makeSystemsPacket("decathlon/opaque-item/v1/systems/queue-epistemic-observed", sibPrompt, lim)
 	sibAns := gold
 	sibAns.Constraints = []string{
 		"100 jobs/s arrival rate",

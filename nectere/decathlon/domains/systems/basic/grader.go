@@ -2,6 +2,7 @@ package basic
 
 import (
 	"cmp"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math/big"
@@ -13,7 +14,7 @@ import (
 
 const (
 	// GraderRevision pins the systems basic shard grader version.
-	GraderRevision = "systems_basic_v1"
+	GraderRevision = "systems_basic_v2"
 
 	// AnswerKind is the frozen Submission.AnswerKind for S01–S05.
 	AnswerKind = "systems_basic"
@@ -119,6 +120,9 @@ func (g systemsBasicGrader) Validate(pack wire.Pack) error {
 	if pack.Packet.AnswerKind != AnswerKind || pack.Oracle.AnswerKind != AnswerKind {
 		return fmt.Errorf("systems_basic validate: answer_kind must be %q", AnswerKind)
 	}
+	if err := checkPacketSchemaAndExamples(pack.Packet); err != nil {
+		return fmt.Errorf("systems_basic validate: base packet %w", err)
+	}
 	if err := checkPacketIsolation(pack.Packet, pack); err != nil {
 		return fmt.Errorf("systems_basic validate: base packet isolation: %w", err)
 	}
@@ -208,6 +212,9 @@ func (g systemsBasicGrader) Validate(pack wire.Pack) error {
 			}
 			if ctrl.SiblingPacket.AnswerKind != AnswerKind {
 				return fmt.Errorf("systems_basic validate: sibling %q answer_kind %q != %q", ctrl.ControlID, ctrl.SiblingPacket.AnswerKind, AnswerKind)
+			}
+			if err := checkPacketSchemaAndExamples(*ctrl.SiblingPacket); err != nil {
+				return fmt.Errorf("systems_basic validate: sibling %q %w", ctrl.ControlID, err)
 			}
 			sibSHA, err := wire.CanonicalSHA256(*ctrl.SiblingPacket)
 			if err != nil || sibSHA != ctrl.PacketSHA {
@@ -489,12 +496,14 @@ func (g systemsBasicGrader) Grade(in wire.GradeInput) (wire.Grade, error) {
 	var scorePtr *int64
 	var passedPtr *bool
 	adjudication := wire.AdjudicationAuto
-	if unknownExternal {
+	if unknownExternal || refuted > 0 {
 		adjudication = wire.AdjudicationHold
 	}
 
 	switch {
 	case len(hardFailIDs) > 0:
+		// Fatal-first precedence: confirmed fatal miss yields 0 / false even
+		// when unknownExternal or refuted claims place adjudication on hold.
 		zero := int64(0)
 		f := false
 		scorePtr = &zero
@@ -893,6 +902,27 @@ func validateSystemsOracle(orc wire.Oracle) error {
 	for _, chk := range orc.Checks {
 		if chk.Fatal && !fatalSet[chk.ID] {
 			return fmt.Errorf("oracle fatal check %q absent from fatal_ids", chk.ID)
+		}
+	}
+	return nil
+}
+
+func checkPacketSchemaAndExamples(pkt wire.Packet) error {
+	if len(pkt.Constraints) == 0 {
+		return errors.New("constraints must be non-empty")
+	}
+	for i, c := range pkt.Constraints {
+		if strings.TrimSpace(c) == "" {
+			return fmt.Errorf("constraints[%d] must be non-empty", i)
+		}
+	}
+	if len(pkt.PublicExamples) == 0 {
+		return errors.New("public_examples must be non-empty")
+	}
+	for i, ex := range pkt.PublicExamples {
+		var obj map[string]any
+		if err := json.Unmarshal(ex, &obj); err != nil || len(obj) == 0 {
+			return fmt.Errorf("public_examples[%d] must be a non-empty JSON object", i)
 		}
 	}
 	return nil

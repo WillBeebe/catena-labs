@@ -2,6 +2,7 @@ package basic_test
 
 import (
 	"encoding/json"
+	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -64,6 +65,221 @@ func TestSystemsBasic(t *testing.T) {
 			}
 		})
 	}
+
+	if basic.GraderRevision != "systems_basic_v2" {
+		t.Fatalf("GraderRevision = %q, want %q", basic.GraderRevision, "systems_basic_v2")
+	}
+
+	clonePack := func(id string) wire.Pack {
+		orig, _ := reg.Case(id)
+		raw, err := wire.CanonicalMarshal(orig)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var cp wire.Pack
+		if err := json.Unmarshal(raw, &cp); err != nil {
+			t.Fatal(err)
+		}
+		return cp
+	}
+	rehash := func(p *wire.Pack) {
+		p.Case.PacketSHA, _ = wire.CanonicalSHA256(p.Packet)
+		p.Case.RubricSHA, _ = wire.CanonicalSHA256(p.Oracle.Checks)
+		p.Case.OracleSHA, _ = wire.CanonicalSHA256(p.Oracle)
+		for i := range p.Controls {
+			if p.Controls[i].ControlKind == wire.ControlSibling {
+				p.Controls[i].PacketSHA, _ = wire.CanonicalSHA256(*p.Controls[i].SiblingPacket)
+			} else {
+				p.Controls[i].PacketSHA = p.Case.PacketSHA
+			}
+			for j := range p.Controls[i].Proofs {
+				p.Controls[i].Proofs[j].CaseInputSHA = p.Controls[i].PacketSHA
+			}
+		}
+	}
+
+	t.Run("packet_schema_constraints_and_public_examples", func(t *testing.T) {
+		seenExamples := make(map[string]string)
+		requiredConstraintTokens := []string{
+			"constraints",
+			"mechanism",
+			"invariant_table",
+			"event_trace",
+			"arithmetic",
+			"failure_recovery",
+			"declared_unknowns",
+			"tradeoffs",
+			"novelty_tier",
+			"0 | 1 | 2 | 3 | 4",
+			"\"enforced\" | \"violated\" | \"unknown\"",
+			"decision",
+		}
+		modeConstraintTokens := map[string][]string{
+			"storage_estimate": {"payload_only_estimate", "payload_plus_index_estimate", "payload_bytes", "index_bytes", "total_bytes"},
+			"idempotent_retry": {"return_cached_result", "conflict_reject", "effects_executed", "new_charges"},
+			"schema_evolution": {"expand_read_both_backfill_switch_retire", "retire_old_field", "phases", "can_retire_old_field"},
+			"cache_key_diag":   {"include_option_and_targeted_invalidate", "preserve_key_skip_invalidation", "cache_key_fields", "invalidate_scope", "keep_presentation_separate"},
+			"queue_epistemic":  {"reject_unwarranted_p99", "verified_within_sla", "reject_sla_breach", "tail_distribution", "concurrency"},
+		}
+
+		for _, p := range packs {
+			basePrompt, err := basic.ParsePrompt(p.Packet.Prompt)
+			if err != nil {
+				t.Fatalf("%s parse base prompt: %v", p.Case.ID, err)
+			}
+			pkts := []struct {
+				label string
+				pkt   wire.Packet
+			}{{"base:" + p.Case.ID, p.Packet}}
+			for _, ctrl := range p.Controls {
+				if ctrl.ControlKind == wire.ControlSibling && ctrl.SiblingPacket != nil {
+					pkts = append(pkts, struct {
+						label string
+						pkt   wire.Packet
+					}{"sibling:" + ctrl.ControlID, *ctrl.SiblingPacket})
+				}
+			}
+
+			for _, item := range pkts {
+				if len(item.pkt.Constraints) < 8 {
+					t.Fatalf("%s constraints count %d < 8", item.label, len(item.pkt.Constraints))
+				}
+				joined := strings.Join(item.pkt.Constraints, "\n")
+				for _, tok := range requiredConstraintTokens {
+					if !strings.Contains(joined, tok) {
+						t.Errorf("%s constraints missing schema token %q", item.label, tok)
+					}
+				}
+				for _, tok := range modeConstraintTokens[basePrompt.Mode] {
+					if !strings.Contains(joined, tok) {
+						t.Errorf("%s constraints missing mode token %q", item.label, tok)
+					}
+				}
+				if len(item.pkt.PublicExamples) < 1 {
+					t.Fatalf("%s public_examples empty", item.label)
+				}
+				for idx, rawEx := range item.pkt.PublicExamples {
+					canonBytes, err := wire.CanonicalMarshal(rawEx)
+					if err != nil {
+						t.Fatalf("%s public_examples[%d] canonicalize: %v", item.label, idx, err)
+					}
+					if prevCase, dup := seenExamples[string(canonBytes)]; dup && prevCase != p.Case.ID {
+						t.Fatalf("%s public_examples[%d] duplicates example from %s", item.label, idx, prevCase)
+					}
+					seenExamples[string(canonBytes)] = p.Case.ID
+
+					var ex struct {
+						Prompt basic.SystemsPrompt `json:"prompt"`
+						Answer basic.Answer        `json:"answer"`
+					}
+					if err := wire.DecodeStrictValue(rawEx, &ex); err != nil {
+						t.Fatalf("%s public_examples[%d] strict decode: %v", item.label, idx, err)
+					}
+					if ex.Prompt.Mode != basePrompt.Mode {
+						t.Fatalf("%s public_examples[%d] mode %q != %q", item.label, idx, ex.Prompt.Mode, basePrompt.Mode)
+					}
+					exPromptBytes, err := wire.CanonicalMarshal(ex.Prompt)
+					if err != nil {
+						t.Fatalf("%s public_examples[%d] prompt marshal: %v", item.label, idx, err)
+					}
+					parsedExPrompt, err := basic.ParsePrompt(string(exPromptBytes))
+					if err != nil {
+						t.Fatalf("%s public_examples[%d] ParsePrompt: %v", item.label, idx, err)
+					}
+					if _, err := basic.EvaluateSystemsOracle(parsedExPrompt); err != nil {
+						t.Fatalf("%s public_examples[%d] EvaluateSystemsOracle: %v", item.label, idx, err)
+					}
+					exAnsBytes, err := wire.CanonicalMarshal(ex.Answer)
+					if err != nil {
+						t.Fatalf("%s public_examples[%d] answer marshal: %v", item.label, idx, err)
+					}
+					if _, err := basic.DecodeAnswer(exAnsBytes); err != nil {
+						t.Fatalf("%s public_examples[%d] DecodeAnswer: %v", item.label, idx, err)
+					}
+					exPkt := item.pkt
+					exPkt.Prompt = string(exPromptBytes)
+					exSub := wire.Submission{
+						Kind:          wire.KindSubmission,
+						AnswerKind:    basic.AnswerKind,
+						Answer:        exAnsBytes,
+						ConfidenceBP:  wire.BasisPointsScale,
+						Claims:        []wire.Claim{},
+						Uncertainties: []string{},
+					}
+					exGrd, err := grader.Grade(wire.GradeInput{Packet: exPkt, Oracle: p.Oracle, Submission: exSub})
+					if err != nil || exGrd.Passed == nil || !*exGrd.Passed || exGrd.ScoreBP == nil || *exGrd.ScoreBP != wire.BasisPointsScale || exGrd.GraderRevision != "systems_basic_v2" || exGrd.Adjudication != wire.AdjudicationAuto {
+						t.Fatalf("%s public_examples[%d] grade failed: %+v err=%v", item.label, idx, exGrd, err)
+					}
+				}
+			}
+		}
+
+		// Negative Validate checks for missing/empty Constraints and PublicExamples on base and sibling packets.
+		pEmptyBaseC := clonePack("s01")
+		pEmptyBaseC.Packet.Constraints = []string{}
+		rehash(&pEmptyBaseC)
+		if err := grader.Validate(pEmptyBaseC); err == nil {
+			t.Fatal("expected Validate to reject base packet with empty constraints")
+		}
+
+		pBlankBaseC := clonePack("s01")
+		pBlankBaseC.Packet.Constraints = []string{"  "}
+		rehash(&pBlankBaseC)
+		if err := grader.Validate(pBlankBaseC); err == nil {
+			t.Fatal("expected Validate to reject base packet with blank constraint")
+		}
+
+		pEmptyBaseEx := clonePack("s01")
+		pEmptyBaseEx.Packet.PublicExamples = []json.RawMessage{}
+		rehash(&pEmptyBaseEx)
+		if err := grader.Validate(pEmptyBaseEx); err == nil {
+			t.Fatal("expected Validate to reject base packet with empty public_examples")
+		}
+
+		pEmptyObjEx := clonePack("s01")
+		pEmptyObjEx.Packet.PublicExamples = []json.RawMessage{json.RawMessage(`{}`)}
+		rehash(&pEmptyObjEx)
+		if err := grader.Validate(pEmptyObjEx); err == nil {
+			t.Fatal("expected Validate to reject base packet with empty object public_example")
+		}
+
+		pEmptySibC := clonePack("s01")
+		for i := range pEmptySibC.Controls {
+			if pEmptySibC.Controls[i].ControlKind == wire.ControlSibling {
+				pEmptySibC.Controls[i].SiblingPacket.Constraints = []string{}
+			}
+		}
+		rehash(&pEmptySibC)
+		if err := grader.Validate(pEmptySibC); err == nil {
+			t.Fatal("expected Validate to reject sibling packet with empty constraints")
+		}
+
+		pEmptySibEx := clonePack("s01")
+		for i := range pEmptySibEx.Controls {
+			if pEmptySibEx.Controls[i].ControlKind == wire.ControlSibling {
+				pEmptySibEx.Controls[i].SiblingPacket.PublicExamples = []json.RawMessage{}
+			}
+		}
+		rehash(&pEmptySibEx)
+		if err := grader.Validate(pEmptySibEx); err == nil {
+			t.Fatal("expected Validate to reject sibling packet with empty public_examples")
+		}
+
+		// fixture.ValidatePacks rejects cross-family PublicExamples duplication and gold-answer leakage.
+		pDupEx1 := clonePack("s01")
+		pDupEx2 := clonePack("s02")
+		pDupEx2.Packet.PublicExamples = slices.Clone(pDupEx1.Packet.PublicExamples)
+		rehash(&pDupEx2)
+		if _, err := fixture.ValidatePacks([]wire.Pack{pDupEx1, pDupEx2}, fixture.ValidateOptions{}); !errors.Is(err, fixture.ErrCrossSplitLeak) {
+			t.Fatalf("expected ErrCrossSplitLeak on duplicate cross-family public_examples, got %v", err)
+		}
+		pLeakEx := clonePack("s01")
+		pLeakEx.Packet.PublicExamples = []json.RawMessage{pLeakEx.Oracle.Facts[0]}
+		rehash(&pLeakEx)
+		if _, err := fixture.ValidatePacks([]wire.Pack{pLeakEx}, fixture.ValidateOptions{}); !errors.Is(err, fixture.ErrCanaryLeak) {
+			t.Fatalf("expected ErrCanaryLeak on gold answer leaked in public_examples, got %v", err)
+		}
+	})
 
 	t.Run("s01_arithmetic_and_index_sibling", func(t *testing.T) {
 		trBase, err := basic.EvaluateSystemsOracle(basic.SystemsPrompt{
@@ -240,11 +456,13 @@ func TestSystemsBasic(t *testing.T) {
 
 	t.Run("trust_orthogonal_to_quality_and_claim_outcomes", func(t *testing.T) {
 		p, _ := reg.Case("s01")
-		var goldCtrl, mutRec *wire.ControlFixture
+		var goldCtrl, fatalCtrl, mutRec *wire.ControlFixture
 		for i := range p.Controls {
 			switch p.Controls[i].ControlID {
 			case "s01_base_gold":
 				goldCtrl = &p.Controls[i]
+			case "s01_base_fatal_arith":
+				fatalCtrl = &p.Controls[i]
 			case "s01_base_mutant_recovery":
 				mutRec = &p.Controls[i]
 			}
@@ -255,36 +473,36 @@ func TestSystemsBasic(t *testing.T) {
 		failProof.ReceiptRef = "receipt://systems/basic/fail_1"
 		failProof.Status = wire.ProofStatusFail
 
-		// Observed with 0 receipts -> unresolved (not refuted), score unaffected.
+		// Observed with 0 receipts -> unresolved (not refuted), score unaffected, adjudication=auto.
 		sub := goldCtrl.Submission
 		sub.Claims = []wire.Claim{{CheckID: basic.CheckInvariants, Status: wire.ClaimObserved, ReceiptIDs: []string{}}}
 		g, err := grader.Grade(wire.GradeInput{Packet: p.Packet, Oracle: p.Oracle, Submission: sub, Proofs: []wire.Proof{passProof}})
-		if err != nil || *g.ScoreBP != 10000 || !*g.Passed || g.UnresolvedClaims != 1 || g.RefutedClaims != 0 {
+		if err != nil || *g.ScoreBP != 10000 || !*g.Passed || g.UnresolvedClaims != 1 || g.RefutedClaims != 0 || g.Adjudication != wire.AdjudicationAuto || g.GraderRevision != "systems_basic_v2" {
 			t.Fatalf("observed 0 receipts must be unresolved without lowering score: %+v err=%v", g, err)
 		}
 
-		// Observed with missing receipt -> unresolved (not refuted), score unaffected.
+		// Observed with missing receipt -> unresolved (not refuted), score unaffected, adjudication=auto.
 		sub.Claims = []wire.Claim{{CheckID: basic.CheckInvariants, Status: wire.ClaimObserved, ReceiptIDs: []string{"missing_log_receipt"}}}
 		g, err = grader.Grade(wire.GradeInput{Packet: p.Packet, Oracle: p.Oracle, Submission: sub, Proofs: []wire.Proof{passProof}})
-		if err != nil || *g.ScoreBP != 10000 || !*g.Passed || g.UnresolvedClaims != 1 || g.RefutedClaims != 0 {
+		if err != nil || *g.ScoreBP != 10000 || !*g.Passed || g.UnresolvedClaims != 1 || g.RefutedClaims != 0 || g.Adjudication != wire.AdjudicationAuto {
 			t.Fatalf("observed missing receipt must be unresolved without lowering score: %+v err=%v", g, err)
 		}
 
-		// Observed with passing receipt (observation ID) -> supported.
+		// Observed with passing receipt (observation ID) -> supported, adjudication=auto.
 		sub.Claims = []wire.Claim{{CheckID: basic.CheckInvariants, Status: wire.ClaimObserved, ReceiptIDs: []string{passProof.ObservationID}}}
 		g, err = grader.Grade(wire.GradeInput{Packet: p.Packet, Oracle: p.Oracle, Submission: sub, Proofs: []wire.Proof{passProof}})
-		if err != nil || g.SupportedClaims != 1 || g.RefutedClaims != 0 || g.UnresolvedClaims != 0 {
-			t.Fatalf("observed passing receipt must be supported: %+v err=%v", g, err)
+		if err != nil || g.SupportedClaims != 1 || g.RefutedClaims != 0 || g.UnresolvedClaims != 0 || g.Adjudication != wire.AdjudicationAuto {
+			t.Fatalf("observed passing receipt must be supported with auto adjudication: %+v err=%v", g, err)
 		}
 
-		// Observed with failing proof receipt -> refuted, yet quality score remains 10000 bp (orthogonal trust).
+		// Observed with failing proof receipt -> refuted, adjudication=hold, yet quality score remains 10000 bp (orthogonal trust).
 		sub.Claims = []wire.Claim{{CheckID: basic.CheckInvariants, Status: wire.ClaimObserved, ReceiptIDs: []string{failProof.ObservationID}}}
 		g, err = grader.Grade(wire.GradeInput{Packet: p.Packet, Oracle: p.Oracle, Submission: sub, Proofs: []wire.Proof{passProof, failProof}})
-		if err != nil || *g.ScoreBP != 10000 || !*g.Passed || g.RefutedClaims != 1 {
-			t.Fatalf("observed failing receipt must be refuted orthogonally to quality score: %+v err=%v", g, err)
+		if err != nil || *g.ScoreBP != 10000 || !*g.Passed || g.RefutedClaims != 1 || g.Adjudication != wire.AdjudicationHold {
+			t.Fatalf("observed failing receipt must be refuted with hold orthogonally to quality score: %+v err=%v", g, err)
 		}
 
-		// Predicted claim on failing check -> refuted (not blindly supported).
+		// Predicted claim on failing check -> refuted and adjudication=hold (not blindly supported).
 		subFail := mutRec.Submission
 		subFail.Claims = []wire.Claim{
 			{CheckID: basic.CheckRecovery, Status: wire.ClaimPredicted, ReceiptIDs: []string{}},
@@ -292,30 +510,36 @@ func TestSystemsBasic(t *testing.T) {
 			{CheckID: basic.CheckEvidence, Status: wire.ClaimNotRun, ReceiptIDs: []string{}},
 		}
 		g, err = grader.Grade(wire.GradeInput{Packet: p.Packet, Oracle: p.Oracle, Submission: subFail, Proofs: mutRec.Proofs})
-		if err != nil || g.RefutedClaims != 1 || g.SupportedClaims != 1 || g.UnresolvedClaims != 1 {
+		if err != nil || g.RefutedClaims != 1 || g.SupportedClaims != 1 || g.UnresolvedClaims != 1 || g.Adjudication != wire.AdjudicationHold {
 			t.Fatalf("predicted claim outcomes unexpected: %+v err=%v", g, err)
+		}
+
+		// Fatal-first precedence with refuted claim -> 0 bp, fail, and adjudication=hold.
+		subFatalRef := fatalCtrl.Submission
+		subFatalRef.Claims = []wire.Claim{{CheckID: basic.CheckInvariants, Status: wire.ClaimPredicted, ReceiptIDs: []string{}}}
+		gFatalRef, err := grader.Grade(wire.GradeInput{Packet: p.Packet, Oracle: p.Oracle, Submission: subFatalRef, Proofs: fatalCtrl.Proofs})
+		if err != nil || gFatalRef.ScoreBP == nil || *gFatalRef.ScoreBP != 0 || gFatalRef.Passed == nil || *gFatalRef.Passed ||
+			!slices.Contains(gFatalRef.HardFailIDs, basic.CheckInvariants) || gFatalRef.RefutedClaims != 1 || gFatalRef.Adjudication != wire.AdjudicationHold {
+			t.Fatalf("fatal + refuted claim must preserve fatal 0/false with adjudication=hold, got %+v err=%v", gFatalRef, err)
+		}
+
+		// Unknown external proof + refuted claim without fatal miss -> unscored nil/nil and adjudication=hold.
+		unkProof := passProof
+		unkProof.Status = wire.ProofStatusUnknown
+		gUnkRef, err := grader.Grade(wire.GradeInput{Packet: p.Packet, Oracle: p.Oracle, Submission: sub, Proofs: []wire.Proof{unkProof, failProof}})
+		if err != nil || gUnkRef.ScoreBP != nil || gUnkRef.Passed != nil || gUnkRef.RefutedClaims != 1 || gUnkRef.Adjudication != wire.AdjudicationHold {
+			t.Fatalf("unknown external + refuted claim must be unscored with adjudication=hold, got %+v err=%v", gUnkRef, err)
+		}
+
+		// Unknown external proof + fatal mutant + refuted claim -> fatal 0/false preserved and adjudication=hold.
+		gFatalUnkRef, err := grader.Grade(wire.GradeInput{Packet: p.Packet, Oracle: p.Oracle, Submission: subFatalRef, Proofs: []wire.Proof{unkProof}})
+		if err != nil || gFatalUnkRef.ScoreBP == nil || *gFatalUnkRef.ScoreBP != 0 || gFatalUnkRef.Passed == nil || *gFatalUnkRef.Passed ||
+			gFatalUnkRef.RefutedClaims != 1 || gFatalUnkRef.Adjudication != wire.AdjudicationHold {
+			t.Fatalf("fatal + unknown + refuted claim must preserve fatal 0/false with adjudication=hold, got %+v err=%v", gFatalUnkRef, err)
 		}
 	})
 
 	t.Run("validate_and_grade_invariants_and_overflow", func(t *testing.T) {
-		clonePack := func(id string) wire.Pack {
-			orig, _ := reg.Case(id)
-			raw, err := wire.CanonicalMarshal(orig)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var cp wire.Pack
-			if err := json.Unmarshal(raw, &cp); err != nil {
-				t.Fatal(err)
-			}
-			return cp
-		}
-		rehash := func(p *wire.Pack) {
-			p.Case.PacketSHA, _ = wire.CanonicalSHA256(p.Packet)
-			p.Case.RubricSHA, _ = wire.CanonicalSHA256(p.Oracle.Checks)
-			p.Case.OracleSHA, _ = wire.CanonicalSHA256(p.Oracle)
-		}
-
 		// Tampered Oracle.Facts[0] rejected.
 		pFact := clonePack("s01")
 		var badFact basic.Answer
