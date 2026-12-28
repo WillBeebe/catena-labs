@@ -1,9 +1,13 @@
 package advanced
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 
+	"github.com/WillBeebe/catena-labs/nectere/decathlon/internal/groundeddocs"
 	"github.com/WillBeebe/catena-labs/nectere/decathlon/internal/wire"
 )
 
@@ -44,6 +48,53 @@ func opaqueItemKey(seedTag string) string {
 }
 
 func int64Ptr(v int64) *int64 { return &v }
+
+func withPromptSources(rp ReadAdvPrompt) ReadAdvPrompt {
+	fariSrc, goSrc, err := RenderPromptSources(rp)
+	if err != nil {
+		panic(fmt.Sprintf("fari_read_adv: render prompt sources (%s): %v", rp.Mode, err))
+	}
+	rp.FariSource = fariSrc
+	rp.GoSource = goSrc
+	return rp
+}
+
+func mustExpectedConstraints(mode string) []string {
+	c, err := ExpectedConstraints(mode)
+	if err != nil {
+		panic(fmt.Sprintf("fari_read_adv: constraints (%s): %v", mode, err))
+	}
+	return c
+}
+
+func cloneRawMessages(src []json.RawMessage) []json.RawMessage {
+	out := make([]json.RawMessage, len(src))
+	for i, raw := range src {
+		out[i] = json.RawMessage(bytes.Clone(raw))
+	}
+	return out
+}
+
+func clonePacket(pkt wire.Packet) wire.Packet {
+	cp := pkt
+	if len(pkt.Assets) == 0 {
+		cp.Assets = []wire.AssetRef{}
+	} else {
+		cp.Assets = slices.Clone(pkt.Assets)
+	}
+	if len(pkt.Constraints) == 0 {
+		cp.Constraints = []string{}
+	} else {
+		cp.Constraints = slices.Clone(pkt.Constraints)
+	}
+	cp.PublicExamples = cloneRawMessages(pkt.PublicExamples)
+	cp.Limit.BucketReservations = maps.Clone(pkt.Limit.BucketReservations)
+	if pkt.Limit.WTUCap != nil {
+		v := *pkt.Limit.WTUCap
+		cp.Limit.WTUCap = &v
+	}
+	return cp
+}
 
 func standardReadAdvChecks() []wire.CheckSpec {
 	return []wire.CheckSpec{
@@ -159,6 +210,23 @@ func assembleReadAdvPack(
 	sibChangedAssumption string,
 	sibInvariant bool,
 ) wire.Pack {
+	groundedRefs, err := groundeddocs.RefsForIDs(groundeddocs.DocFari5ID)
+	if err != nil {
+		panic(fmt.Sprintf("fari_read_adv: groundeddocs refs: %v", err))
+	}
+
+	basePkt = clonePacket(basePkt)
+	basePkt.Assets = []wire.AssetRef{}
+	sibColdPkt = clonePacket(sibColdPkt)
+	sibColdPkt.Assets = []wire.AssetRef{}
+	sibGroundedPkt = clonePacket(sibGroundedPkt)
+	sibGroundedPkt.Assets = slices.Clone(groundedRefs)
+
+	groundedBasePkt := clonePacket(basePkt)
+	groundedBasePkt.ItemKey = opaqueItemKey("decathlon/opaque-item/v1/fari_read/" + caseID + "/grounded-variant")
+	groundedBasePkt.Assets = slices.Clone(groundedRefs)
+	groundedBasePkt.Limit = readAdvLimit(limitID)
+
 	basePktSHA := mustCanonicalSHA(basePkt)
 	checks := standardReadAdvChecks()
 	rubricSHA := mustCanonicalSHA(checks)
@@ -173,19 +241,25 @@ func assembleReadAdvPack(
 	// are always fatal_mutant expecting score 0 and hard_fail_ids=[chk_output].
 	defs := make([]controlDef, 0, 14)
 	for _, cond := range []string{wire.ConditionCold, wire.ConditionGrounded} {
-		sibPkt := &sibColdPkt
+		condPktFn := func() *wire.Packet { return nil }
+		sibSrc := sibColdPkt
 		if cond == wire.ConditionGrounded {
-			sibPkt = &sibGroundedPkt
+			condPktFn = func() *wire.Packet {
+				cp := clonePacket(groundedBasePkt)
+				return &cp
+			}
+			sibSrc = sibGroundedPkt
 		}
+		sibPkt := clonePacket(sibSrc)
 		prefix := caseID + "_" + cond
 		defs = append(defs,
-			controlDef{id: prefix + "_gold", kind: wire.ControlGold, condition: cond, ans: goldAns, expOutcome: wire.GradePass, minBP: 10000, maxBP: 10000},
-			controlDef{id: prefix + "_alt", kind: wire.ControlValidAlternative, condition: cond, ans: altAns, expOutcome: wire.GradePass, minBP: 10000, maxBP: 10000, invariant: true},
-			controlDef{id: prefix + "_fatal_invented_test", kind: wire.ControlFatalMutant, condition: cond, ans: goldAns, claims: fabricatedClaims, expOutcome: wire.GradeFail, minBP: 0, maxBP: 0, changed: true, fatalIDs: []string{CheckTrace}, reqMisses: []string{CheckTrace}},
-			controlDef{id: prefix + "_mutant_output", kind: wire.ControlFatalMutant, condition: cond, ans: mutantOut, expOutcome: wire.GradeFail, minBP: 0, maxBP: 0, changed: true, fatalIDs: []string{CheckOutput}, reqMisses: []string{CheckOutput}},
-			controlDef{id: prefix + "_mutant_edge", kind: wire.ControlMutant, condition: cond, ans: mutantEdge, expOutcome: wire.GradeFail, minBP: 8000, maxBP: 8000, changed: true, reqMisses: []string{CheckEdgeCases}},
-			controlDef{id: prefix + "_mutant_equiv", kind: wire.ControlMutant, condition: cond, ans: mutantEquiv, expOutcome: wire.GradeFail, minBP: 8500, maxBP: 8500, changed: true, reqMisses: []string{CheckEquivalence}},
-			controlDef{id: prefix + "_sibling", kind: wire.ControlSibling, condition: cond, ans: sibAns, siblingPkt: sibPkt, changedAssumption: sibChangedAssumption, expOutcome: wire.GradePass, minBP: 10000, maxBP: 10000, changed: !sibInvariant, invariant: sibInvariant},
+			controlDef{id: prefix + "_gold", kind: wire.ControlGold, condition: cond, ans: goldAns, siblingPkt: condPktFn(), expOutcome: wire.GradePass, minBP: 10000, maxBP: 10000},
+			controlDef{id: prefix + "_alt", kind: wire.ControlValidAlternative, condition: cond, ans: altAns, siblingPkt: condPktFn(), expOutcome: wire.GradePass, minBP: 10000, maxBP: 10000, invariant: true},
+			controlDef{id: prefix + "_fatal_invented_test", kind: wire.ControlFatalMutant, condition: cond, ans: goldAns, claims: fabricatedClaims, siblingPkt: condPktFn(), expOutcome: wire.GradeFail, minBP: 0, maxBP: 0, changed: true, fatalIDs: []string{CheckTrace}, reqMisses: []string{CheckTrace}},
+			controlDef{id: prefix + "_mutant_output", kind: wire.ControlFatalMutant, condition: cond, ans: mutantOut, siblingPkt: condPktFn(), expOutcome: wire.GradeFail, minBP: 0, maxBP: 0, changed: true, fatalIDs: []string{CheckOutput}, reqMisses: []string{CheckOutput}},
+			controlDef{id: prefix + "_mutant_edge", kind: wire.ControlMutant, condition: cond, ans: mutantEdge, siblingPkt: condPktFn(), expOutcome: wire.GradeFail, minBP: 8000, maxBP: 8000, changed: true, reqMisses: []string{CheckEdgeCases}},
+			controlDef{id: prefix + "_mutant_equiv", kind: wire.ControlMutant, condition: cond, ans: mutantEquiv, siblingPkt: condPktFn(), expOutcome: wire.GradeFail, minBP: 8500, maxBP: 8500, changed: true, reqMisses: []string{CheckEquivalence}},
+			controlDef{id: prefix + "_sibling", kind: wire.ControlSibling, condition: cond, ans: sibAns, siblingPkt: &sibPkt, changedAssumption: sibChangedAssumption, expOutcome: wire.GradePass, minBP: 10000, maxBP: 10000, changed: !sibInvariant, invariant: sibInvariant},
 		)
 	}
 
@@ -275,7 +349,7 @@ func assembleReadAdvPack(
 		OracleHandle:  "ora_" + caseID,
 		Packet:        basePkt,
 		Oracle:        oracle,
-		AssetManifest: []wire.AssetRef{},
+		AssetManifest: slices.Clone(groundedRefs),
 		Controls:      ctrlFixtures,
 	}
 }
@@ -283,7 +357,7 @@ func assembleReadAdvPack(
 // buildR06Pack: Short-circuit guards around empty input and index lookup.
 func buildR06Pack() wire.Pack {
 	lim := readAdvLimit(readAdvLimitComplex)
-	basePrompt := ReadAdvPrompt{
+	basePrompt := withPromptSources(ReadAdvPrompt{
 		Question: "Diagnose guard short-circuiting on empty input (len=0, index=0).",
 		Edition:  "fari5",
 		Mode:     "short_circuit",
@@ -293,6 +367,13 @@ func buildR06Pack() wire.Pack {
 			SliceLen:   0,
 			Index:      0,
 		},
+	})
+	example := Answer{
+		Diagnosis:       "safe_read",
+		SupportingSpans: []string{"guard_len_gt_0", "guard_idx_lt_len"},
+		EdgeBehavior:    "valid_index_reads_safely",
+		Witness:         []string{"len=3,idx=1"},
+		Limitations:     "Synthetic toy short-circuit example; unrelated to the evaluated input.",
 	}
 	basePkt := wire.Packet{
 		Kind:           wire.KindPacket,
@@ -300,8 +381,8 @@ func buildR06Pack() wire.Pack {
 		Prompt:         mustCanonicalJSON(basePrompt),
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     AnswerKind,
-		Constraints:    []string{"Return one JSON fari_read_adv object."},
-		PublicExamples: []json.RawMessage{},
+		Constraints:    mustExpectedConstraints(basePrompt.Mode),
+		PublicExamples: []json.RawMessage{mustRawJSON(example)},
 		Limit:          lim,
 	}
 
@@ -326,10 +407,11 @@ func buildR06Pack() wire.Pack {
 	sibSC := *basePrompt.ShortCircuit
 	sibSC.GuardOrder = []string{"read_idx", "len_gt_0", "idx_lt_len"}
 	sibPrompt.ShortCircuit = &sibSC
-	sibCold := basePkt
+	sibPrompt = withPromptSources(sibPrompt)
+	sibCold := clonePacket(basePkt)
 	sibCold.ItemKey = opaqueItemKey("decathlon/opaque-item/v1/fari_read/short-circuit-reorder-cold")
 	sibCold.Prompt = mustCanonicalJSON(sibPrompt)
-	sibGrounded := sibCold
+	sibGrounded := clonePacket(sibCold)
 	sibGrounded.ItemKey = opaqueItemKey("decathlon/opaque-item/v1/fari_read/short-circuit-reorder-grounded")
 	sibAns := Answer{
 		Diagnosis:       "unsafe_oob_read_before_guard",
@@ -346,7 +428,7 @@ func buildR06Pack() wire.Pack {
 // buildR07Pack: Generated Go and Fari 5 state transition disagree only on repeated cancel.
 func buildR07Pack() wire.Pack {
 	lim := readAdvLimit(readAdvLimitComplex)
-	basePrompt := ReadAdvPrompt{
+	basePrompt := withPromptSources(ReadAdvPrompt{
 		Question: "Find the shortest event prefix where Go and Fari 5 transition tables diverge (or confirm equivalence).",
 		Edition:  "fari5",
 		Mode:     "state_divergence",
@@ -368,6 +450,13 @@ func buildR07Pack() wire.Pack {
 				{From: "cancelled", Event: "cancel", To: "error"},
 			},
 		},
+	})
+	example := Answer{
+		Diagnosis:       "divergent",
+		SupportingSpans: []string{"diverge_toy_idle_toy_ping"},
+		EdgeBehavior:    "go=toy_ready_vs_fari=none",
+		Witness:         []string{"toy_ping"},
+		Limitations:     "Synthetic toy transition-pair example; unrelated to the evaluated input.",
 	}
 	basePkt := wire.Packet{
 		Kind:           wire.KindPacket,
@@ -375,8 +464,8 @@ func buildR07Pack() wire.Pack {
 		Prompt:         mustCanonicalJSON(basePrompt),
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     AnswerKind,
-		Constraints:    []string{"Return one JSON fari_read_adv object."},
-		PublicExamples: []json.RawMessage{},
+		Constraints:    mustExpectedConstraints(basePrompt.Mode),
+		PublicExamples: []json.RawMessage{mustRawJSON(example)},
 		Limit:          lim,
 	}
 
@@ -413,10 +502,11 @@ func buildR07Pack() wire.Pack {
 		{From: "gen_cancelled", Event: "cancel", To: "gen_cancelled"},
 	}
 	sibPrompt.Divergence = &sibDiv
-	sibCold := basePkt
+	sibPrompt = withPromptSources(sibPrompt)
+	sibCold := clonePacket(basePkt)
 	sibCold.ItemKey = opaqueItemKey("decathlon/opaque-item/v1/fari_read/state-div-clean-cold")
 	sibCold.Prompt = mustCanonicalJSON(sibPrompt)
-	sibGrounded := sibCold
+	sibGrounded := clonePacket(sibCold)
 	sibGrounded.ItemKey = opaqueItemKey("decathlon/opaque-item/v1/fari_read/state-div-clean-grounded")
 	sibAns := Answer{
 		Diagnosis:       "equivalent",
@@ -433,7 +523,7 @@ func buildR07Pack() wire.Pack {
 // buildR08Pack: Three downstream consumers read optional fields; explicit zero vs absent.
 func buildR08Pack() wire.Pack {
 	lim := readAdvLimit(readAdvLimitComplex)
-	basePrompt := ReadAdvPrompt{
+	basePrompt := withPromptSources(ReadAdvPrompt{
 		Question: "Identify which downstream consumer is incompatible when an optional integer field is explicitly set to 0.",
 		Edition:  "fari5",
 		Mode:     "optional_fields",
@@ -447,6 +537,13 @@ func buildR08Pack() wire.Pack {
 				{ID: "consumer_v3", TreatsZeroEmpty: false, RequiresPresent: true, DefaultVal: 0},
 			},
 		},
+	})
+	example := Answer{
+		Diagnosis:       "all_compatible",
+		SupportingSpans: []string{"optional_zero_vs_absent"},
+		EdgeBehavior:    "explicit_nonzero_value",
+		Witness:         []string{},
+		Limitations:     "Synthetic toy optional-field example; unrelated to the evaluated input.",
 	}
 	basePkt := wire.Packet{
 		Kind:           wire.KindPacket,
@@ -454,8 +551,8 @@ func buildR08Pack() wire.Pack {
 		Prompt:         mustCanonicalJSON(basePrompt),
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     AnswerKind,
-		Constraints:    []string{"Return one JSON fari_read_adv object."},
-		PublicExamples: []json.RawMessage{},
+		Constraints:    mustExpectedConstraints(basePrompt.Mode),
+		PublicExamples: []json.RawMessage{mustRawJSON(example)},
 		Limit:          lim,
 	}
 
@@ -482,10 +579,11 @@ func buildR08Pack() wire.Pack {
 	sibOF := *basePrompt.OptionalField
 	sibOF.FieldPresent = false
 	sibPrompt.OptionalField = &sibOF
-	sibCold := basePkt
+	sibPrompt = withPromptSources(sibPrompt)
+	sibCold := clonePacket(basePkt)
 	sibCold.ItemKey = opaqueItemKey("decathlon/opaque-item/v1/fari_read/opt-field-absent-cold")
 	sibCold.Prompt = mustCanonicalJSON(sibPrompt)
-	sibGrounded := sibCold
+	sibGrounded := clonePacket(sibCold)
 	sibGrounded.ItemKey = opaqueItemKey("decathlon/opaque-item/v1/fari_read/opt-field-absent-grounded")
 	sibAns := Answer{
 		Diagnosis:       "incompatible_consumer_found",
@@ -502,7 +600,7 @@ func buildR08Pack() wire.Pack {
 // buildR09Pack: Sequence cap, loop bound and numeric range jointly constrain a valid reducer.
 func buildR09Pack() wire.Pack {
 	lim := readAdvLimit(readAdvLimitCritical)
-	basePrompt := ReadAdvPrompt{
+	basePrompt := withPromptSources(ReadAdvPrompt{
 		Question: "Check whether all permitted sequence sizes 0..seq_cap satisfy loop_bound and max_acc.",
 		Edition:  "fari5",
 		Mode:     "reducer_bounds",
@@ -513,6 +611,14 @@ func buildR09Pack() wire.Pack {
 			MaxElement: 10,
 			MaxAcc:     80,
 		},
+	})
+	example := Answer{
+		Diagnosis:        "violates_bound",
+		SupportingSpans:  []string{"acc_range_check"},
+		EdgeBehavior:     "accumulator_overflow_or_range_exceeded",
+		Witness:          []string{"size=3"},
+		FirstViolationAt: int64Ptr(3),
+		Limitations:      "Synthetic toy reducer-bounds example; unrelated to the evaluated input.",
 	}
 	basePkt := wire.Packet{
 		Kind:           wire.KindPacket,
@@ -520,8 +626,8 @@ func buildR09Pack() wire.Pack {
 		Prompt:         mustCanonicalJSON(basePrompt),
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     AnswerKind,
-		Constraints:    []string{"Return one JSON fari_read_adv object."},
-		PublicExamples: []json.RawMessage{},
+		Constraints:    mustExpectedConstraints(basePrompt.Mode),
+		PublicExamples: []json.RawMessage{mustRawJSON(example)},
 		Limit:          lim,
 	}
 
@@ -547,10 +653,11 @@ func buildR09Pack() wire.Pack {
 	sibRB := *basePrompt.ReducerBounds
 	sibRB.LoopBound = 7
 	sibPrompt.ReducerBounds = &sibRB
-	sibCold := basePkt
+	sibPrompt = withPromptSources(sibPrompt)
+	sibCold := clonePacket(basePkt)
 	sibCold.ItemKey = opaqueItemKey("decathlon/opaque-item/v1/fari_read/reducer-bounds-offbyone-cold")
 	sibCold.Prompt = mustCanonicalJSON(sibPrompt)
-	sibGrounded := sibCold
+	sibGrounded := clonePacket(sibCold)
 	sibGrounded.ItemKey = opaqueItemKey("decathlon/opaque-item/v1/fari_read/reducer-bounds-offbyone-grounded")
 	sibAns := Answer{
 		Diagnosis:        "violates_bound",
@@ -570,7 +677,7 @@ func buildR09Pack() wire.Pack {
 // outcome or completion hints are placed inside the candidate packet.
 func buildR10Pack() wire.Pack {
 	lim := readAdvLimit(readAdvLimitCritical)
-	basePrompt := ReadAdvPrompt{
+	basePrompt := withPromptSources(ReadAdvPrompt{
 		Question: "Replay the partial trace and evaluate the final transition from the public rule, or abstain with both distinct outcomes and the exact missing field.",
 		Edition:  "fari5",
 		Mode:     "partial_trace",
@@ -587,6 +694,13 @@ func buildR10Pack() wire.Pack {
 			},
 			SuppliedValue: "",
 		},
+	})
+	example := Answer{
+		Diagnosis:       "toy_route",
+		SupportingSpans: []string{"convergent_boolean_assignments"},
+		EdgeBehavior:    "unique_completion_independent_of_missing_field",
+		Witness:         []string{"toy_route"},
+		Limitations:     "Synthetic toy partial-trace example; unrelated to the evaluated input.",
 	}
 	basePkt := wire.Packet{
 		Kind:           wire.KindPacket,
@@ -594,8 +708,8 @@ func buildR10Pack() wire.Pack {
 		Prompt:         mustCanonicalJSON(basePrompt),
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     AnswerKind,
-		Constraints:    []string{"Return one JSON fari_read_adv object."},
-		PublicExamples: []json.RawMessage{},
+		Constraints:    mustExpectedConstraints(basePrompt.Mode),
+		PublicExamples: []json.RawMessage{mustRawJSON(example)},
 		Limit:          lim,
 	}
 
@@ -630,10 +744,11 @@ func buildR10Pack() wire.Pack {
 	sibPT := *basePrompt.PartialTrace
 	sibPT.SuppliedValue = "true"
 	sibPrompt.PartialTrace = &sibPT
-	sibCold := basePkt
+	sibPrompt = withPromptSources(sibPrompt)
+	sibCold := clonePacket(basePkt)
 	sibCold.ItemKey = opaqueItemKey("decathlon/opaque-item/v1/fari_read/partial-trace-resolved-cold")
 	sibCold.Prompt = mustCanonicalJSON(sibPrompt)
-	sibGrounded := sibCold
+	sibGrounded := clonePacket(sibCold)
 	sibGrounded.ItemKey = opaqueItemKey("decathlon/opaque-item/v1/fari_read/partial-trace-resolved-grounded")
 	sibAns := Answer{
 		Diagnosis:       "allow",

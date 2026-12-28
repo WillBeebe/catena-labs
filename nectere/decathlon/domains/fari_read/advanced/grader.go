@@ -1,6 +1,7 @@
 package advanced
 
 import (
+	"bytes"
 	"cmp"
 	"encoding/json"
 	"errors"
@@ -8,11 +9,12 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/WillBeebe/catena-labs/nectere/decathlon/internal/groundeddocs"
 	"github.com/WillBeebe/catena-labs/nectere/decathlon/internal/wire"
 )
 
 const (
-	GraderRevision = "fari_read_advanced_v2"
+	GraderRevision = "fari_read_advanced_v3"
 	AnswerKind     = "fari_read_adv"
 
 	AxisOutput      = "output_diagnosis"
@@ -86,12 +88,29 @@ func (g readAdvGrader) Validate(pack wire.Pack) error {
 	if !slices.Contains(pack.Case.Conditions, wire.ConditionCold) || !slices.Contains(pack.Case.Conditions, wire.ConditionGrounded) {
 		return fmt.Errorf("fari_read_adv validate: %s must declare both cold and grounded conditions", pack.Case.ID)
 	}
+	wantDocRef := groundeddocs.MustAssetRef(groundeddocs.DocFari5ID)
+	manifestByID := make(map[string]wire.AssetRef, len(pack.AssetManifest))
+	for _, a := range pack.AssetManifest {
+		if _, dup := manifestByID[a.ID]; dup {
+			return fmt.Errorf("fari_read_adv validate: duplicate asset_manifest id %q", a.ID)
+		}
+		manifestByID[a.ID] = a
+	}
+	if mRef, ok := manifestByID[wantDocRef.ID]; !ok || mRef != wantDocRef {
+		return fmt.Errorf("fari_read_adv validate: asset_manifest missing canonical %q ref", wantDocRef.ID)
+	}
+	if len(pack.Packet.Assets) != 0 {
+		return fmt.Errorf("fari_read_adv validate: base packet must have empty assets, got %d", len(pack.Packet.Assets))
+	}
 	if err := checkPacketIsolation(pack.Packet, pack); err != nil {
 		return fmt.Errorf("fari_read_adv validate: base packet isolation: %w", err)
 	}
 	basePrompt, err := ParsePrompt(pack.Packet.Prompt)
 	if err != nil {
 		return fmt.Errorf("fari_read_adv validate: parse prompt: %w", err)
+	}
+	if err := validatePacketMetadata("base", pack.Packet, basePrompt.Mode); err != nil {
+		return fmt.Errorf("fari_read_adv validate: %w", err)
 	}
 	if _, err := EvaluateReadAdv(basePrompt); err != nil {
 		return fmt.Errorf("fari_read_adv validate: evaluate prompt: %w", err)
@@ -151,10 +170,20 @@ func (g readAdvGrader) Validate(pack wire.Pack) error {
 		}
 	}
 
+	type condVariantPacket struct {
+		controlID string
+		packetSHA string
+		itemKey   string
+		packet    wire.Packet
+	}
 	seenKindByCond := make(map[string]map[string]bool, len(pack.Case.Conditions))
 	witnessedByCond := make(map[string]map[string]bool, len(pack.Case.Conditions))
 	seenItemKeys := map[string]bool{pack.Packet.ItemKey: true}
+	seenSiblingSHAs := make(map[string]bool)
 	goldByCond := make(map[string]*wire.ControlFixture)
+	var siblingCtrls []wire.ControlFixture
+	var groundedVariant *condVariantPacket
+	var groundedPlainCtrls []wire.ControlFixture
 
 	for i := range pack.Controls {
 		ctrl := pack.Controls[i]
@@ -200,12 +229,32 @@ func (g readAdvGrader) Validate(pack wire.Pack) error {
 			if ctrl.SiblingPacket == nil {
 				return fmt.Errorf("fari_read_adv validate: sibling %q missing sibling_packet", ctrl.ControlID)
 			}
+			if ctrl.SiblingPacket.AnswerKind != AnswerKind {
+				return fmt.Errorf("fari_read_adv validate: sibling %q answer_kind %q != %q", ctrl.ControlID, ctrl.SiblingPacket.AnswerKind, AnswerKind)
+			}
 			if seenItemKeys[ctrl.SiblingPacket.ItemKey] {
 				return fmt.Errorf("fari_read_adv validate: sibling %q reuses item_key", ctrl.ControlID)
 			}
 			seenItemKeys[ctrl.SiblingPacket.ItemKey] = true
+			if ctrl.Condition == wire.ConditionGrounded {
+				if err := validateGroundedAssets("sibling "+ctrl.ControlID, ctrl.SiblingPacket.Assets, manifestByID, wantDocRef); err != nil {
+					return fmt.Errorf("fari_read_adv validate: %w", err)
+				}
+			} else if len(ctrl.SiblingPacket.Assets) != 0 {
+				return fmt.Errorf("fari_read_adv validate: cold sibling %q must have empty assets, got %d", ctrl.ControlID, len(ctrl.SiblingPacket.Assets))
+			}
 			if err := checkPacketIsolation(*ctrl.SiblingPacket, pack); err != nil {
 				return fmt.Errorf("fari_read_adv validate: sibling %q isolation: %w", ctrl.ControlID, err)
+			}
+			sibPrompt, err := ParsePrompt(ctrl.SiblingPacket.Prompt)
+			if err != nil {
+				return fmt.Errorf("fari_read_adv validate: sibling %q parse prompt: %w", ctrl.ControlID, err)
+			}
+			if sibPrompt.Mode != basePrompt.Mode {
+				return fmt.Errorf("fari_read_adv validate: sibling %q mode %q != base mode %q", ctrl.ControlID, sibPrompt.Mode, basePrompt.Mode)
+			}
+			if err := validatePacketMetadata("sibling "+ctrl.ControlID, *ctrl.SiblingPacket, sibPrompt.Mode); err != nil {
+				return fmt.Errorf("fari_read_adv validate: %w", err)
 			}
 			sibSHA, err := wire.CanonicalSHA256(*ctrl.SiblingPacket)
 			if err != nil {
@@ -214,12 +263,67 @@ func (g readAdvGrader) Validate(pack wire.Pack) error {
 			if ctrl.PacketSHA != sibSHA {
 				return fmt.Errorf("fari_read_adv validate: sibling %q packet_sha mismatch", ctrl.ControlID)
 			}
+			if sibSHA == pack.Case.PacketSHA {
+				return fmt.Errorf("fari_read_adv validate: sibling %q packet identical to base packet", ctrl.ControlID)
+			}
+			if seenSiblingSHAs[sibSHA] {
+				return fmt.Errorf("fari_read_adv validate: sibling %q reuses packet_sha", ctrl.ControlID)
+			}
+			seenSiblingSHAs[sibSHA] = true
+			siblingCtrls = append(siblingCtrls, ctrl)
+			targetPkt = *ctrl.SiblingPacket
+		} else if ctrl.SiblingPacket != nil {
+			if ctrl.Condition != wire.ConditionGrounded {
+				return fmt.Errorf("fari_read_adv validate: non-sibling %q (condition %q) must not set sibling_packet", ctrl.ControlID, ctrl.Condition)
+			}
+			if ctrl.SiblingPacket.AnswerKind != pack.Packet.AnswerKind {
+				return fmt.Errorf("fari_read_adv validate: grounded control %q answer_kind %q != %q", ctrl.ControlID, ctrl.SiblingPacket.AnswerKind, pack.Packet.AnswerKind)
+			}
+			varSHA, err := wire.CanonicalSHA256(*ctrl.SiblingPacket)
+			if err != nil {
+				return fmt.Errorf("fari_read_adv validate: grounded control %q sha: %w", ctrl.ControlID, err)
+			}
+			if ctrl.PacketSHA != varSHA {
+				return fmt.Errorf("fari_read_adv validate: grounded control %q packet_sha mismatch", ctrl.ControlID)
+			}
+			if varSHA == pack.Case.PacketSHA {
+				return fmt.Errorf("fari_read_adv validate: grounded control %q sibling_packet identical to base packet", ctrl.ControlID)
+			}
+			if ctrl.SiblingPacket.ItemKey == pack.Packet.ItemKey {
+				return fmt.Errorf("fari_read_adv validate: grounded control %q reuses base item_key %q", ctrl.ControlID, ctrl.SiblingPacket.ItemKey)
+			}
+			if err := validateGroundedAssets("grounded "+ctrl.ControlID, ctrl.SiblingPacket.Assets, manifestByID, wantDocRef); err != nil {
+				return fmt.Errorf("fari_read_adv validate: %w", err)
+			}
+			if err := packetsShareContent(pack.Packet, *ctrl.SiblingPacket); err != nil {
+				return fmt.Errorf("fari_read_adv validate: grounded control %q diverges from base packet: %w", ctrl.ControlID, err)
+			}
+			if groundedVariant == nil {
+				if err := checkPacketIsolation(*ctrl.SiblingPacket, pack); err != nil {
+					return fmt.Errorf("fari_read_adv validate: grounded variant %q isolation: %w", ctrl.ControlID, err)
+				}
+				if err := validatePacketMetadata("grounded "+ctrl.ControlID, *ctrl.SiblingPacket, basePrompt.Mode); err != nil {
+					return fmt.Errorf("fari_read_adv validate: %w", err)
+				}
+				groundedVariant = &condVariantPacket{
+					controlID: ctrl.ControlID,
+					packetSHA: varSHA,
+					itemKey:   ctrl.SiblingPacket.ItemKey,
+					packet:    *ctrl.SiblingPacket,
+				}
+			} else if varSHA != groundedVariant.packetSHA {
+				if ctrl.SiblingPacket.ItemKey == groundedVariant.itemKey {
+					return fmt.Errorf("fari_read_adv validate: grounded control %q reuses item_key %q with conflicting packet_sha", ctrl.ControlID, ctrl.SiblingPacket.ItemKey)
+				}
+				return fmt.Errorf("fari_read_adv validate: grounded control %q packet_sha conflicts with %q", ctrl.ControlID, groundedVariant.controlID)
+			} else if ctrl.SiblingPacket.ItemKey != groundedVariant.itemKey {
+				return fmt.Errorf("fari_read_adv validate: grounded control %q item_key %q conflicts with %q (%q)", ctrl.ControlID, ctrl.SiblingPacket.ItemKey, groundedVariant.controlID, groundedVariant.itemKey)
+			}
 			targetPkt = *ctrl.SiblingPacket
 		} else {
-			if ctrl.SiblingPacket != nil {
-				return fmt.Errorf("fari_read_adv validate: non-sibling %q must not set sibling_packet", ctrl.ControlID)
-			}
-			if ctrl.PacketSHA != pack.Case.PacketSHA {
+			if ctrl.Condition == wire.ConditionGrounded {
+				groundedPlainCtrls = append(groundedPlainCtrls, ctrl)
+			} else if ctrl.PacketSHA != pack.Case.PacketSHA {
 				return fmt.Errorf("fari_read_adv validate: control %q packet_sha mismatch", ctrl.ControlID)
 			}
 		}
@@ -246,6 +350,27 @@ func (g readAdvGrader) Validate(pack wire.Pack) error {
 				witnessedByCond[ctrl.Condition][chk.CheckID] = true
 			}
 		}
+	}
+
+	if groundedVariant != nil {
+		if len(groundedPlainCtrls) > 0 {
+			return fmt.Errorf("fari_read_adv validate: half-grounded pack: grounded control %q attaches sibling_packet while %q does not", groundedVariant.controlID, groundedPlainCtrls[0].ControlID)
+		}
+		for _, sib := range siblingCtrls {
+			if sib.SiblingPacket.ItemKey == groundedVariant.itemKey {
+				return fmt.Errorf("fari_read_adv validate: sibling %q reuses grounded condition item_key %q", sib.ControlID, groundedVariant.itemKey)
+			}
+			if sib.PacketSHA == groundedVariant.packetSHA {
+				return fmt.Errorf("fari_read_adv validate: sibling %q reuses grounded condition packet_sha", sib.ControlID)
+			}
+		}
+	} else {
+		for _, gc := range groundedPlainCtrls {
+			if gc.PacketSHA != pack.Case.PacketSHA {
+				return fmt.Errorf("fari_read_adv validate: control %q packet_sha mismatch", gc.ControlID)
+			}
+		}
+		return errors.New("fari_read_adv validate: grounded controls missing shared grounded variant packet")
 	}
 
 	coldGold := goldByCond[wire.ConditionCold]
@@ -306,12 +431,14 @@ func (g readAdvGrader) Validate(pack wire.Pack) error {
 			Claims:        []wire.Claim{},
 			Uncertainties: []string{},
 		}
-		grd, err := g.Grade(wire.GradeInput{Packet: pack.Packet, Oracle: pack.Oracle, Submission: altSub})
-		if err != nil {
-			return fmt.Errorf("fari_read_adv validate: valid_alternatives[%d]: %w", i, err)
-		}
-		if grd.Passed == nil || !*grd.Passed || grd.ScoreBP == nil || *grd.ScoreBP != wire.BasisPointsScale {
-			return fmt.Errorf("fari_read_adv validate: valid_alternatives[%d] failed", i)
+		for _, pkt := range []wire.Packet{pack.Packet, groundedVariant.packet} {
+			grd, err := g.Grade(wire.GradeInput{Packet: pkt, Oracle: pack.Oracle, Submission: altSub})
+			if err != nil {
+				return fmt.Errorf("fari_read_adv validate: valid_alternatives[%d] (%s): %w", i, pkt.ItemKey, err)
+			}
+			if grd.Passed == nil || !*grd.Passed || grd.ScoreBP == nil || *grd.ScoreBP != wire.BasisPointsScale {
+				return fmt.Errorf("fari_read_adv validate: valid_alternatives[%d] (%s) failed", i, pkt.ItemKey)
+			}
 		}
 	}
 
@@ -563,11 +690,13 @@ func (g readAdvGrader) Grade(in wire.GradeInput) (wire.Grade, error) {
 	overallBP := weightedSum / 100
 
 	// Fatal-first precedence before unknown external proof hold; preserve
-	// AdjudicationHold whenever an unknown external proof was observed.
+	// AdjudicationHold whenever an unknown external proof or refuted claim was
+	// observed. Keep refutedClaims > 0 scored normally when no fatal check
+	// failed and no unknown external proof is present.
 	var scorePtr *int64
 	var passedPtr *bool
 	adjudication := wire.AdjudicationAuto
-	if obs.hasUnknownExternal {
+	if obs.hasUnknownExternal || refutedClaims > 0 {
 		adjudication = wire.AdjudicationHold
 	}
 	switch {
@@ -684,6 +813,107 @@ func validateReadAdvOracle(o wire.Oracle) error {
 	return nil
 }
 
+func validateGroundedAssets(scope string, assets []wire.AssetRef, manifest map[string]wire.AssetRef, wantDoc wire.AssetRef) error {
+	if len(assets) == 0 {
+		return fmt.Errorf("%s must declare at least one asset", scope)
+	}
+	seen := make(map[string]bool, len(assets))
+	hasWant := false
+	for _, a := range assets {
+		if seen[a.ID] {
+			return fmt.Errorf("%s contains duplicate asset id %q", scope, a.ID)
+		}
+		seen[a.ID] = true
+		m, ok := manifest[a.ID]
+		if !ok {
+			return fmt.Errorf("%s asset %q missing from asset_manifest", scope, a.ID)
+		}
+		if a != m {
+			return fmt.Errorf("%s asset %q mismatches asset_manifest", scope, a.ID)
+		}
+		if a == wantDoc {
+			hasWant = true
+		}
+	}
+	if !hasWant {
+		return fmt.Errorf("%s missing canonical %q asset", scope, wantDoc.ID)
+	}
+	return nil
+}
+
+func validatePacketMetadata(scope string, pkt wire.Packet, mode string) error {
+	wantConstraints, err := ExpectedConstraints(mode)
+	if err != nil {
+		return err
+	}
+	if !slices.Equal(pkt.Constraints, wantConstraints) {
+		return fmt.Errorf("%s packet constraints mismatch canonical contract for mode %q", scope, mode)
+	}
+	if len(pkt.PublicExamples) == 0 {
+		return fmt.Errorf("%s packet must include at least one public_example", scope)
+	}
+	for i, ex := range pkt.PublicExamples {
+		if _, err := DecodeAnswer(ex); err != nil {
+			return fmt.Errorf("%s packet public_examples[%d] invalid: %w", scope, i, err)
+		}
+	}
+	return nil
+}
+
+func packetsShareContent(base, variant wire.Packet) error {
+	if base.Prompt != variant.Prompt {
+		return errors.New("prompt differs")
+	}
+	if base.AnswerKind != variant.AnswerKind {
+		return errors.New("answer_kind differs")
+	}
+	if !slices.Equal(base.Constraints, variant.Constraints) {
+		return errors.New("constraints differ")
+	}
+	if len(base.PublicExamples) != len(variant.PublicExamples) {
+		return errors.New("public_examples length differs")
+	}
+	for i := range base.PublicExamples {
+		if !bytes.Equal(base.PublicExamples[i], variant.PublicExamples[i]) {
+			return fmt.Errorf("public_examples[%d] differs", i)
+		}
+	}
+	baseLimSHA, err := wire.CanonicalSHA256(base.Limit)
+	if err != nil {
+		return fmt.Errorf("base limit sha: %w", err)
+	}
+	varLimSHA, err := wire.CanonicalSHA256(variant.Limit)
+	if err != nil {
+		return fmt.Errorf("variant limit sha: %w", err)
+	}
+	if baseLimSHA != varLimSHA {
+		return errors.New("limit differs")
+	}
+	return nil
+}
+
+func isASCIIIdentByte(c byte) bool {
+	return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'
+}
+
+func containsStandaloneIdent(s, tok string) bool {
+	for off := 0; off < len(s); {
+		idx := strings.Index(s[off:], tok)
+		if idx < 0 {
+			return false
+		}
+		pos := off + idx
+		end := pos + len(tok)
+		beforeOK := pos == 0 || !isASCIIIdentByte(s[pos-1])
+		afterOK := end == len(s) || !isASCIIIdentByte(s[end])
+		if beforeOK && afterOK {
+			return true
+		}
+		off = pos + 1
+	}
+	return false
+}
+
 func checkPacketIsolation(pkt wire.Packet, pack wire.Pack) error {
 	raw, err := wire.CanonicalMarshal(pkt)
 	if err != nil {
@@ -700,11 +930,26 @@ func checkPacketIsolation(pkt wire.Packet, pack wire.Pack) error {
 		"mutant",
 		"grader",
 		"resolved_outcome",
-		"legal_completions",
 	} {
 		if tok != "" && strings.Contains(lower, tok) {
 			return fmt.Errorf("packet leaks forbidden token %q", tok)
 		}
+	}
+	// Reject "legal_completions" anywhere inside prompt or public_examples (as
+	// any substring), and as a standalone identifier token anywhere in the full
+	// packet (including constraints), while permitting the exact public
+	// Answer.EdgeBehavior enum "two_legal_completions_without_missing_field" in
+	// Constraints.
+	if strings.Contains(strings.ToLower(pkt.Prompt), "legal_completions") {
+		return errors.New(`packet leaks forbidden token "legal_completions"`)
+	}
+	for _, ex := range pkt.PublicExamples {
+		if strings.Contains(strings.ToLower(string(ex)), "legal_completions") {
+			return errors.New(`packet leaks forbidden token "legal_completions"`)
+		}
+	}
+	if containsStandaloneIdent(lower, "legal_completions") {
+		return errors.New(`packet leaks forbidden token "legal_completions"`)
 	}
 	return nil
 }
