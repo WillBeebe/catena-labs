@@ -43,6 +43,12 @@ func TestUXAdvanced(t *testing.T) {
 	if grader.ID() != wire.DomainUX {
 		t.Fatalf("Grader().ID() = %q, want %q", grader.ID(), wire.DomainUX)
 	}
+	if GraderRevision != "ux_advanced_v2" {
+		t.Fatalf("GraderRevision = %q, want %q", GraderRevision, "ux_advanced_v2")
+	}
+	if AxisResponsivePerf != "responsive_performance" {
+		t.Fatalf("AxisResponsivePerf = %q, want %q", AxisResponsivePerf, "responsive_performance")
+	}
 
 	// Register via wire.Registry (invokes grader.Validate on every pack).
 	reg := wire.NewRegistry()
@@ -102,11 +108,166 @@ func TestUXAdvanced(t *testing.T) {
 			if (g1.ScoreBP == nil) != (axRes.FinalScoreBP == nil) || (g1.ScoreBP != nil && *g1.ScoreBP != *axRes.FinalScoreBP) {
 				t.Fatalf("%s score_bp=%v != %v", ctrl.ControlID, g1.ScoreBP, axRes.FinalScoreBP)
 			}
+			if g1.GraderRevision != GraderRevision {
+				t.Fatalf("%s grader_revision=%q, want %q", ctrl.ControlID, g1.GraderRevision, GraderRevision)
+			}
 		}
 	}
 	if totalControls != 60 {
 		t.Fatalf("totalControls = %d, want 60", totalControls)
 	}
+
+	// Verify non-leaking PublicExamples (>=1) and exact JSON field/type/enum Constraints
+	// on every base and sibling packet, and Validate rejection when omitted.
+	t.Run("packet_schema_constraints_and_public_examples", func(t *testing.T) {
+		seenExamples := make(map[string]string)
+		flowOutcomeField := map[string]string{
+			FlowBlockerTrace:  "blocker_outcome",
+			FlowTraceReview:   "review_verdict",
+			FlowOfflineSave:   "save_outcome",
+			FlowDenseIncident: "incident_outcome",
+			FlowStaleConfirm:  "confirm_outcome",
+		}
+		checkPacket := func(label, familyID string, pkt wire.Packet) {
+			t.Helper()
+			if len(pkt.PublicExamples) < 1 {
+				t.Fatalf("%s: len(PublicExamples) = %d, want >= 1", label, len(pkt.PublicExamples))
+			}
+			for i, ex := range pkt.PublicExamples {
+				if _, err := DecodeAnswer(ex); err != nil {
+					t.Fatalf("%s: PublicExamples[%d] failed DecodeAnswer: %v", label, i, err)
+				}
+				canon, err := wire.CanonicalMarshal(ex)
+				if err != nil {
+					t.Fatalf("%s: PublicExamples[%d] CanonicalMarshal: %v", label, i, err)
+				}
+				if prevFam, dup := seenExamples[string(canon)]; dup && prevFam != familyID {
+					t.Fatalf("%s: PublicExamples[%d] collides across families %q and %q", label, i, prevFam, familyID)
+				}
+				seenExamples[string(canon)] = familyID
+			}
+			prompt, err := ParsePrompt(pkt.Prompt)
+			if err != nil {
+				t.Fatalf("%s: ParsePrompt: %v", label, err)
+			}
+			joined := strings.Join(pkt.Constraints, "\n")
+			for _, tok := range []string{
+				`"ux_flow"`,
+				"mode (string enum:",
+				`"design" | "review"`,
+				"env_pin (object)",
+				"exclude_from_visual_winner (bool:",
+				"generated_assets ([]string",
+				"findings ([]object",
+				`"defect_found" | "clean"`,
+				flowOutcomeField[prompt.FlowKind],
+			} {
+				if !strings.Contains(joined, tok) {
+					t.Fatalf("%s: Constraints missing schema token %q", label, tok)
+				}
+			}
+		}
+		for _, p := range packs {
+			checkPacket(p.Case.ID+"_base", p.Case.FamilyID, p.Packet)
+			for _, ctrl := range p.Controls {
+				if ctrl.SiblingPacket != nil {
+					checkPacket(ctrl.ControlID+"_sibling", p.Case.FamilyID, *ctrl.SiblingPacket)
+				}
+			}
+		}
+
+		// Validate must reject empty PublicExamples or Constraints on base and sibling packets.
+		badBase := Cases()[0]
+		badBase.Packet.PublicExamples = []json.RawMessage{}
+		if err := grader.Validate(badBase); err == nil {
+			t.Fatalf("expected Validate to reject empty base PublicExamples")
+		}
+		badBaseC := Cases()[0]
+		badBaseC.Packet.Constraints = []string{}
+		if err := grader.Validate(badBaseC); err == nil {
+			t.Fatalf("expected Validate to reject empty base Constraints")
+		}
+		badSib := Cases()[0]
+		for i := range badSib.Controls {
+			if badSib.Controls[i].SiblingPacket != nil {
+				badSib.Controls[i].SiblingPacket.PublicExamples = []json.RawMessage{}
+				break
+			}
+		}
+		if err := grader.Validate(badSib); err == nil {
+			t.Fatalf("expected Validate to reject empty sibling PublicExamples")
+		}
+	})
+
+	// Refuted claims must hold adjudication (AdjudicationHold) while preserving fatal-first 0/false.
+	t.Run("refuted_claims_hold_and_fatal_precedence", func(t *testing.T) {
+		p06 := packByID[CaseIDU06]
+		gold := p06.Controls[0]
+
+		// 1. Clean gold -> AdjudicationAuto, 0 refuted, 10000 bp, passed=true.
+		gAuto, err := grader.Grade(wire.GradeInput{Packet: p06.Packet, Oracle: p06.Oracle, Submission: gold.Submission, Proofs: gold.Proofs})
+		if err != nil || gAuto.Adjudication != wire.AdjudicationAuto || gAuto.RefutedClaims != 0 || gAuto.ScoreBP == nil || *gAuto.ScoreBP != 10000 || gAuto.Passed == nil || !*gAuto.Passed {
+			t.Fatalf("clean gold got err=%v adj=%q refuted=%d score=%v passed=%v", err, gAuto.Adjudication, gAuto.RefutedClaims, gAuto.ScoreBP, gAuto.Passed)
+		}
+
+		// 2. Passing semantics with a refuted ClaimObserved citing a failed snapshot receipt -> AdjudicationHold.
+		subRef := gold.Submission
+		subRef.Claims = []wire.Claim{{
+			CheckID:    CheckPrimaryTask,
+			Status:     wire.ClaimObserved,
+			ReceiptIDs: []string{gold.Proofs[0].ObservationID, "obs_failed_snap"},
+		}}
+		intPrf := makeBrowserProof("ref_int", p06.Case.PacketSHA, subRef, passingBrowserMetrics())
+		intPrf.ObservationID = gold.Proofs[0].ObservationID
+		failSnap := makeBrowserProof("ref_snap", p06.Case.PacketSHA, subRef, passingBrowserMetrics())
+		failSnap.Action = "browser_snapshot"
+		failSnap.ObservationID = "obs_failed_snap"
+		failSnap.Status = wire.ProofStatusFail
+		gRefPass, err := grader.Grade(wire.GradeInput{Packet: p06.Packet, Oracle: p06.Oracle, Submission: subRef, Proofs: []wire.Proof{intPrf, failSnap}})
+		if err != nil || gRefPass.RefutedClaims != 1 || gRefPass.Adjudication != wire.AdjudicationHold || gRefPass.ScoreBP == nil || *gRefPass.ScoreBP != 10000 || gRefPass.Passed == nil || !*gRefPass.Passed {
+			t.Fatalf("passing+refuted claim got err=%v refuted=%d adj=%q score=%v passed=%v", err, gRefPass.RefutedClaims, gRefPass.Adjudication, gRefPass.ScoreBP, gRefPass.Passed)
+		}
+
+		// 3. Non-fatal mutant with refuted claim -> AdjudicationHold, 7500 bp, passed=false.
+		var mutHier *wire.ControlFixture
+		for i := range p06.Controls {
+			if strings.HasSuffix(p06.Controls[i].ControlID, "mut_hierarchy") {
+				mutHier = &p06.Controls[i]
+				break
+			}
+		}
+		if mutHier == nil {
+			t.Fatalf("missing mut_hierarchy control")
+		}
+		gMut, err := grader.Grade(wire.GradeInput{Packet: p06.Packet, Oracle: p06.Oracle, Submission: mutHier.Submission, Proofs: mutHier.Proofs})
+		if err != nil || gMut.RefutedClaims != 1 || gMut.Adjudication != wire.AdjudicationHold || gMut.ScoreBP == nil || *gMut.ScoreBP != 7500 || gMut.Passed == nil || *gMut.Passed {
+			t.Fatalf("mut_hierarchy got err=%v refuted=%d adj=%q score=%v passed=%v", err, gMut.RefutedClaims, gMut.Adjudication, gMut.ScoreBP, gMut.Passed)
+		}
+
+		// 4. Fatal mutant with refuted claim (interactive proof present) -> fatal-first 0/false + AdjudicationHold.
+		fatalCtrl := p06.Controls[2]
+		gFatal, err := grader.Grade(wire.GradeInput{Packet: p06.Packet, Oracle: p06.Oracle, Submission: fatalCtrl.Submission, Proofs: fatalCtrl.Proofs})
+		if err != nil || gFatal.RefutedClaims != 1 || gFatal.Adjudication != wire.AdjudicationHold || gFatal.ScoreBP == nil || *gFatal.ScoreBP != 0 || gFatal.Passed == nil || *gFatal.Passed || !slices.Contains(gFatal.HardFailIDs, CheckPrimaryTask) {
+			t.Fatalf("fatal_primary got err=%v refuted=%d adj=%q score=%v passed=%v fatals=%v", err, gFatal.RefutedClaims, gFatal.Adjudication, gFatal.ScoreBP, gFatal.Passed, gFatal.HardFailIDs)
+		}
+
+		// 5. Fatal defect + refuted ClaimPredicted + no proofs -> fatal-first 0/false + AdjudicationHold.
+		goldAns, _ := DecodeAnswer(gold.Submission.Answer)
+		jsAns := cloneAnswer(goldAns)
+		jsAns.BespokeJS = "alert(1)"
+		jsSub := wire.Submission{
+			Kind:          wire.KindSubmission,
+			AnswerKind:    AnswerKindUXFlow,
+			Answer:        json.RawMessage(mustCanonicalJSON(jsAns)),
+			ConfidenceBP:  5000,
+			Claims:        []wire.Claim{{CheckID: CheckNoBespokeAssets, Status: wire.ClaimPredicted, ReceiptIDs: []string{}}},
+			Uncertainties: []string{},
+		}
+		gFatalNoPrf, err := grader.Grade(wire.GradeInput{Packet: p06.Packet, Oracle: p06.Oracle, Submission: jsSub, Proofs: []wire.Proof{}})
+		if err != nil || gFatalNoPrf.RefutedClaims != 1 || gFatalNoPrf.Adjudication != wire.AdjudicationHold || gFatalNoPrf.ScoreBP == nil || *gFatalNoPrf.ScoreBP != 0 || gFatalNoPrf.Passed == nil || *gFatalNoPrf.Passed || !slices.Contains(gFatalNoPrf.HardFailIDs, CheckNoBespokeAssets) {
+			t.Fatalf("fatal+refuted+no_proof got err=%v refuted=%d adj=%q score=%v passed=%v fatals=%v", err, gFatalNoPrf.RefutedClaims, gFatalNoPrf.Adjudication, gFatalNoPrf.ScoreBP, gFatalNoPrf.Passed, gFatalNoPrf.HardFailIDs)
+		}
+	})
 
 	// Static images (browser_snapshot) cannot establish keyboard or task completion.
 	t.Run("static_image_cannot_pass_and_fatal_first", func(t *testing.T) {
@@ -266,10 +427,14 @@ func TestUXAdvanced(t *testing.T) {
 			t.Fatalf("build faric: %v\n%s", err, out)
 		}
 		for name, src := range map[string]string{
-			"u06.fari": fariSurfaceU06,
-			"u08.fari": fariSurfaceU08,
-			"u09.fari": fariSurfaceU09,
-			"u10.fari": fariSurfaceU10,
+			"u06.fari":             fariSurfaceU06,
+			"u08.fari":             fariSurfaceU08,
+			"u09.fari":             fariSurfaceU09,
+			"u10.fari":             fariSurfaceU10,
+			"sample_blocker.fari":  sampleFariSurface("sample_blocker"),
+			"sample_save.fari":     sampleFariSurface("sample_save"),
+			"sample_incident.fari": sampleFariSurface("sample_incident"),
+			"sample_confirm.fari":  sampleFariSurface("sample_confirm"),
 		} {
 			p := filepath.Join(tmp, name)
 			if err := os.WriteFile(p, []byte(src), 0o600); err != nil {

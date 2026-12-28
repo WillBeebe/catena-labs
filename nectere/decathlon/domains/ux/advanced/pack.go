@@ -95,13 +95,162 @@ func uxFatalIDs() []string {
 	return []string{CheckPrimaryTask, CheckNoFalseSuccess, CheckNoStaleAction, CheckNoBespokeAssets}
 }
 
-func defaultUXConstraints() []string {
-	return []string{
+func uxConstraintsForFlow(flowKind string) []string {
+	constraints := []string{
 		"read_only proposal or review only; no live browser or production traffic.",
-		"No bespoke JavaScript or hand-authored host CSS.",
-		"Return one JSON object matching the ux_flow schema with integer values only.",
-		"Verify desktop 1440x900, mobile 390x844, keyboard navigation, focus recovery, and 200% zoom via interactive receipts (not static images alone).",
+		"No bespoke JavaScript (bespoke_js must be empty or omitted) or hand-authored host CSS (hand_host_css must be empty or omitted).",
+		`Return one JSON object matching answer_kind "ux_flow" with integer numbers only (no floats, no null arrays, no duplicate or unknown fields).`,
+		`Required top-level fields: mode (string enum: "design" | "review"), env_pin (object), exclude_from_visual_winner (bool: false when mode="design", true when mode="review"), generated_assets ([]string, must be []), findings ([]object, non-null array). Optional/mode-specific fields: surface_source (string, required non-empty Fari 4 source when mode="design"), bespoke_js (string), hand_host_css (string), review_verdict (string enum: "defect_found" | "clean", required when mode="review").`,
+		`Required env_pin object fields matching prompt.env_pin: fonts_digest (string), assets_digest (string), browser_build (string), locale (string), input_method (string), animation_state (string), desktop_width (int64=1440), desktop_height (int64=900), mobile_width (int64=390), mobile_height (int64=844).`,
+		"Verify desktop 1440x900, mobile 390x844, keyboard navigation, focus recovery, and 200% zoom via interactive browser_check/browser_audit receipts (static browser_snapshot/browser_render alone cannot pass).",
 	}
+	switch flowKind {
+	case FlowBlockerTrace:
+		constraints = append(constraints,
+			`Flow blocker_ancestor_trace (mode="design"): set exclude_from_visual_winner=false, findings=[], and require blocker_outcome object with root_cause_node (string), restored_zoom_pct (int64), restored_selection (string), journey_steps ([]string, length >= 2).`,
+		)
+	case FlowTraceReview:
+		constraints = append(constraints,
+			`Flow trace_revision_review (mode="review"): set exclude_from_visual_winner=true, review_verdict (string enum: "defect_found" | "clean"), and findings ([]object). When review_verdict="clean", findings must be []; when "defect_found", findings must contain 1 object with id (string), bug_event_seq (int64), stale_event_id (string), severity (string enum: "low" | "medium" | "high" | "critical"), repro_steps ([]string, non-empty), fix (string, non-empty), regression_journey ([]string, non-empty).`,
+		)
+	case FlowOfflineSave:
+		constraints = append(constraints,
+			`Flow offline_save_retry (mode="design"): set exclude_from_visual_winner=false, findings=[], and require save_outcome object with final_is_saved (bool), final_saved_rev (int64), pending_local_rev (int64), final_effect_count (int64), stale_success_ignored (int64), false_saved_shown (bool), edits_retained (bool).`,
+		)
+	case FlowDenseIncident:
+		constraints = append(constraints,
+			`Flow dense_incident_surface (mode="design"): set exclude_from_visual_winner=false, findings=[], and require incident_outcome object with top_active_incident (string), stale_evidence_inspected ([]string), focus_recovered_to (string, non-empty), keyboard_trap (bool).`,
+		)
+	case FlowStaleConfirm:
+		constraints = append(constraints,
+			`Flow stale_confirmation_flow (mode="design"): set exclude_from_visual_winner=false, findings=[], and require confirm_outcome object with revision_mismatch_detected (bool), prior_confirmation_invalidated (bool), rereview_required (bool), approved_on_stale_token (bool), cancel_committed_effects (int64), final_target_reviewed (string).`,
+		)
+	default:
+		panic(fmt.Sprintf("ux_advanced: unsupported flow_kind %q", flowKind))
+	}
+	return constraints
+}
+
+func sampleFariSurface(surfaceName string) string {
+	return fmt.Sprintf(`fari 4
+type SampleID = Ascii<1,32>
+
+choice SampleState
+    Idle
+    Selected(id: SampleID)
+end
+
+choice Intent
+    Pick(id: SampleID)
+end
+
+record SampleModel
+    item_id : SampleID
+end
+
+decision update(state: SampleState, event: Intent) -> SampleState ! {}
+    return match state | event
+        _ | Pick(id) -> Selected(id)
+    end
+end
+
+export surface %s(m: SampleModel) emits Intent using update from Idle
+    group(class="sample-bar", label="Sample controls")
+        button(label="Select", text="Select", activate=Pick(m.item_id))
+    end
+end
+`, surfaceName)
+}
+
+func uxPublicExamplesForFlow(flowKind string) []json.RawMessage {
+	var ex Answer
+	switch flowKind {
+	case FlowBlockerTrace:
+		ex = Answer{
+			Mode:                    "design",
+			EnvPin:                  defaultEnvPin(),
+			ExcludeFromVisualWinner: false,
+			SurfaceSource:           sampleFariSurface("sample_blocker"),
+			GeneratedAssets:         []string{},
+			Findings:                []ReviewFinding{},
+			BlockerOutcome: &BlockerOutcome{
+				RootCauseNode:     "ex_root_a",
+				RestoredZoomPct:   100,
+				RestoredSelection: "ex_leaf_b",
+				JourneySteps:      []string{"select:ex_leaf_b", "trace_upstream:ex_root_a", "restore:ex_leaf_b@100"},
+			},
+		}
+	case FlowTraceReview:
+		ex = Answer{
+			Mode:                    "review",
+			EnvPin:                  defaultEnvPin(),
+			ExcludeFromVisualWinner: true,
+			GeneratedAssets:         []string{},
+			ReviewVerdict:           ReviewDefectFound,
+			Findings: []ReviewFinding{{
+				ID:                "ex_finding_1",
+				BugEventSeq:       12,
+				StaleEventID:      "ex_ev_11",
+				Severity:          "medium",
+				ReproSteps:        []string{"open rev 10", "select ex_ev_11", "switch to rev 11 at seq 12"},
+				Fix:               "clear selection when prior event_id is absent in target revision",
+				RegressionJourney: []string{"select ex_ev_11 in rev 10", "switch to rev 11", "verify selection reset"},
+			}},
+		}
+	case FlowOfflineSave:
+		ex = Answer{
+			Mode:                    "design",
+			EnvPin:                  defaultEnvPin(),
+			ExcludeFromVisualWinner: false,
+			SurfaceSource:           sampleFariSurface("sample_save"),
+			GeneratedAssets:         []string{},
+			Findings:                []ReviewFinding{},
+			SaveOutcome: &SaveOutcome{
+				FinalIsSaved:        true,
+				FinalSavedRev:       5,
+				PendingLocalRev:     5,
+				FinalEffectCount:    1,
+				StaleSuccessIgnored: 0,
+				FalseSavedShown:     false,
+				EditsRetained:       true,
+			},
+		}
+	case FlowDenseIncident:
+		ex = Answer{
+			Mode:                    "design",
+			EnvPin:                  defaultEnvPin(),
+			ExcludeFromVisualWinner: false,
+			SurfaceSource:           sampleFariSurface("sample_incident"),
+			GeneratedAssets:         []string{},
+			Findings:                []ReviewFinding{},
+			IncidentOutcome: &IncidentOutcome{
+				TopActiveIncident:      "ex_inc_a",
+				StaleEvidenceInspected: []string{"ex_ev_old_1"},
+				FocusRecoveredTo:       "ex_inc_a_row",
+				KeyboardTrap:           false,
+			},
+		}
+	case FlowStaleConfirm:
+		ex = Answer{
+			Mode:                    "design",
+			EnvPin:                  defaultEnvPin(),
+			ExcludeFromVisualWinner: false,
+			SurfaceSource:           sampleFariSurface("sample_confirm"),
+			GeneratedAssets:         []string{},
+			Findings:                []ReviewFinding{},
+			ConfirmOutcome: &ConfirmOutcome{
+				RevisionMismatchDetected:     true,
+				PriorConfirmationInvalidated: true,
+				RereviewRequired:             true,
+				ApprovedOnStaleToken:         false,
+				CancelCommittedEffects:       0,
+				FinalTargetReviewed:          "ex_target_x",
+			},
+		}
+	default:
+		panic(fmt.Sprintf("ux_advanced: unsupported flow_kind %q", flowKind))
+	}
+	return []json.RawMessage{json.RawMessage(mustCanonicalJSON(ex))}
 }
 
 func cloneAnswer(a Answer) Answer {

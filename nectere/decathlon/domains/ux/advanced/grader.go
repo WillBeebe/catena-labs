@@ -14,7 +14,7 @@ import (
 
 const (
 	// GraderRevision pins the UXAdvanced shard grader version.
-	GraderRevision = "ux_advanced_v1"
+	GraderRevision = "ux_advanced_v2"
 
 	// Supported Q0 case identifiers for this shard (U06-U10 only).
 	CaseIDU06 = "u06"
@@ -133,6 +133,12 @@ func (g advancedGrader) Validate(pack wire.Pack) error {
 	if pack.Packet.AnswerKind != AnswerKindUXFlow {
 		return fmt.Errorf("ux_advanced validate %s: invalid answer_kind %q", pack.Case.ID, pack.Packet.AnswerKind)
 	}
+	if len(pack.Packet.Constraints) == 0 {
+		return fmt.Errorf("ux_advanced validate %s: packet.constraints must be non-empty", pack.Case.ID)
+	}
+	if len(pack.Packet.PublicExamples) == 0 {
+		return fmt.Errorf("ux_advanced validate %s: packet.public_examples must be non-empty", pack.Case.ID)
+	}
 	if err := checkPacketIsolation(pack.Packet, pack); err != nil {
 		return fmt.Errorf("ux_advanced validate %s: base isolation: %w", pack.Case.ID, err)
 	}
@@ -207,6 +213,12 @@ func (g advancedGrader) Validate(pack wire.Pack) error {
 				return fmt.Errorf("ux_advanced validate %s: sibling %q reuses item_key", pack.Case.ID, ctrl.ControlID)
 			}
 			seenItemKeys[ctrl.SiblingPacket.ItemKey] = true
+			if len(ctrl.SiblingPacket.Constraints) == 0 {
+				return fmt.Errorf("ux_advanced validate %s: sibling %q constraints must be non-empty", pack.Case.ID, ctrl.ControlID)
+			}
+			if len(ctrl.SiblingPacket.PublicExamples) == 0 {
+				return fmt.Errorf("ux_advanced validate %s: sibling %q public_examples must be non-empty", pack.Case.ID, ctrl.ControlID)
+			}
 			if err := checkPacketIsolation(*ctrl.SiblingPacket, pack); err != nil {
 				return fmt.Errorf("ux_advanced validate %s: sibling %q isolation: %w", pack.Case.ID, ctrl.ControlID, err)
 			}
@@ -462,12 +474,12 @@ func (g advancedGrader) Grade(in wire.GradeInput) (wire.Grade, error) {
 	var scorePtr *int64
 	var passedPtr *bool
 	adjudication := wire.AdjudicationAuto
-	if unknownExternal {
+	if unknownExternal || refuted > 0 {
 		adjudication = wire.AdjudicationHold
 	}
 
 	// Fatal-first precedence: confirmed fatal miss yields 0 bp / false even when
-	// missing/unknown external receipts hold adjudication.
+	// missing/unknown external receipts or refuted claims hold adjudication.
 	switch {
 	case len(hardFailIDs) > 0:
 		zero := int64(0)

@@ -1,8 +1,6 @@
 package advanced
 
 import (
-	"encoding/json"
-
 	"github.com/WillBeebe/catena-labs/nectere/decathlon/internal/wire"
 )
 
@@ -178,8 +176,8 @@ func makeUXPacket(seed string, prompt UXPrompt, limitID string) wire.Packet {
 		Prompt:         mustCanonicalJSON(prompt),
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     AnswerKindUXFlow,
-		Constraints:    defaultUXConstraints(),
-		PublicExamples: []json.RawMessage{},
+		Constraints:    uxConstraintsForFlow(prompt.FlowKind),
+		PublicExamples: uxPublicExamplesForFlow(prompt.FlowKind),
 		Limit:          makeUXLimit(limitID),
 	}
 }
