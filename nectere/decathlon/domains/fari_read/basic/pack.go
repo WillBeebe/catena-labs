@@ -3,7 +3,10 @@ package basic
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 
+	"github.com/WillBeebe/catena-labs/nectere/decathlon/internal/groundeddocs"
 	"github.com/WillBeebe/catena-labs/nectere/decathlon/internal/wire"
 )
 
@@ -44,6 +47,105 @@ func opaqueItemKey(seedTag string) string {
 }
 
 func boolPtr(v bool) *bool { return &v }
+
+func mustPopulatePrompt(rp ReadPrompt) ReadPrompt {
+	fariSrc, goSrc, err := RenderPromptSources(rp)
+	if err != nil {
+		panic(fmt.Sprintf("fari_read_basic: invalid static prompt sources: %v", err))
+	}
+	rp.FariSource = fariSrc
+	rp.GoSource = goSrc
+	return rp
+}
+
+func mustGroundedRefs(edition string) []wire.AssetRef {
+	docIDs, err := editionGroundedDocIDs(edition)
+	if err != nil {
+		panic(fmt.Sprintf("fari_read_basic: %v", err))
+	}
+	refs, err := groundeddocs.RefsForIDs(docIDs...)
+	if err != nil {
+		panic(fmt.Sprintf("fari_read_basic: grounded refs for %q: %v", edition, err))
+	}
+	return refs
+}
+
+func clonePacket(p wire.Packet) wire.Packet {
+	cp := p
+	if p.Assets == nil {
+		cp.Assets = []wire.AssetRef{}
+	} else {
+		cp.Assets = slices.Clone(p.Assets)
+	}
+	if p.Constraints == nil {
+		cp.Constraints = []string{}
+	} else {
+		cp.Constraints = slices.Clone(p.Constraints)
+	}
+	if p.PublicExamples == nil {
+		cp.PublicExamples = []json.RawMessage{}
+	} else {
+		cp.PublicExamples = make([]json.RawMessage, len(p.PublicExamples))
+		for i, ex := range p.PublicExamples {
+			cp.PublicExamples[i] = slices.Clone(ex)
+		}
+	}
+	if p.Limit.BucketReservations != nil {
+		cp.Limit.BucketReservations = maps.Clone(p.Limit.BucketReservations)
+	}
+	if p.Limit.WTUCap != nil {
+		v := *p.Limit.WTUCap
+		cp.Limit.WTUCap = &v
+	}
+	return cp
+}
+
+func constraintsForMode(mode string) []string {
+	common := []string{
+		"answer_kind must be \"fari_read\".",
+		"Return exactly one strict JSON object for Answer (no unknown fields, no duplicate keys, no trailing text, no floating-point numbers; exact integers only).",
+		"Read fari_source as the authoritative Fari source snippet alongside the structured prompt fields.",
+		"Static read-only task: do not execute tools or compilers, and do not emit claims with status \"observed\" without matching verified passing passive proof receipts (unverified observed claims fail the fatal trace check and place adjudication on hold).",
+		"Answer fields: outputs (required non-null array of OutputRow objects), supporting_spans (required non-null array of strings), edge_behavior (required string), equivalent (optional boolean; omit or null unless mode is \"go_fari_equiv\"), tested_bounds (required non-null array of unique strings matching the exact evaluated input set, no duplicates or extras), limitations (required non-empty trimmed string).",
+		"OutputRow fields: input (required string), rule_id (optional string), verdict (optional string), value (optional int64 integer), label (optional string), pressed (optional boolean), intent (optional string).",
+		"public_examples illustrate valid Answer JSON shape and legal enum tokens only using synthetic placeholder inputs and values.",
+	}
+	switch mode {
+	case "fari2_table":
+		return append(common,
+			"Mode \"fari2_table\" outputs: one row per entry in table.inputs in order, setting input (string), rule_id (matched rule_id string), verdict (\"grant\" or \"deny\"), and value (int64); omit label, pressed, and intent.",
+			"Mode \"fari2_table\" supporting_spans: include every distinct matched rule_id from fari_source (sorted ascending recommended).",
+			"Mode \"fari2_table\" enums: edge_behavior must be \"first_match_with_wildcard_fallback\"; equivalent must be omitted or null; tested_bounds must equal the exact set of table.inputs strings.",
+		)
+	case "fari5_budget":
+		return append(common,
+			"Mode \"fari5_budget\" outputs: one row per integer in budget.counts in order, setting input (base-10 string of count), verdict (\"allow\" for BudgetDecision.Allow or \"deny\" for BudgetDecision.Deny), and value (int64 count); omit rule_id, label, pressed, and intent.",
+			"Mode \"fari5_budget\" supporting_spans: include the active predicate function name from fari_source (\"budget_le_cap\" or \"budget_lt_cap\").",
+			"Mode \"fari5_budget\" enums: edge_behavior must be \"inclusive_le_cap\" or \"strict_lt_cap\"; equivalent must be omitted or null; tested_bounds must equal the exact set of base-10 count strings.",
+		)
+	case "fari5_fold":
+		return append(common,
+			"Mode \"fari5_fold\" outputs: one row per slice in fold.cases in order, setting input (\"case_0\", \"case_1\", ...) and value (int64 resulting sum); omit rule_id, verdict, label, pressed, and intent.",
+			"Mode \"fari5_fold\" supporting_spans: include the active fold function name from fari_source (\"fold_break_on_negative\" or \"fold_skip_on_negative\").",
+			"Mode \"fari5_fold\" enums: edge_behavior must be \"stop_before_first_negative\" or \"skip_negative_elements\"; equivalent must be omitted or null; tested_bounds must equal the exact set of case identifier strings (\"case_0\", \"case_1\", ...).",
+		)
+	case "fari4_picker":
+		return append(common,
+			"Mode \"fari4_picker\" outputs: one row per item in picker.items in order, setting input (item id string), label (displayed label string), pressed (boolean from is_pressed), and intent (string from emit_intent, or \"none\" when disabled); omit rule_id, verdict, and value.",
+			"Mode \"fari4_picker\" supporting_spans: include \"picker_disabled_blocks_intent\".",
+			"Mode \"fari4_picker\" enums: edge_behavior must be \"disabled_suppresses_pressed_and_intent\"; equivalent must be omitted or null; tested_bounds must equal the exact set of picker item id strings.",
+		)
+	case "go_fari_equiv":
+		return append(common,
+			"Read both fari_source (Fari 5) and go_source (Go) and compare their outputs exhaustively over equiv.domain_values only.",
+			"Mode \"go_fari_equiv\" outputs: one row per entry in equiv.domain_values in order, setting input (domain value string) and verdict (string returned by fari_source); omit rule_id, value, label, pressed, and intent.",
+			"Mode \"go_fari_equiv\" supporting_spans: include \"enumerated_domain_exhaustive\".",
+			"Mode \"go_fari_equiv\" enums: edge_behavior must be \"equivalent_within_enumerated_domain\"; equivalent is required (boolean true or false over domain_values only); tested_bounds must equal the exact set of equiv.domain_values strings.",
+		)
+	default:
+		panic(fmt.Sprintf("fari_read_basic: unknown mode %q", mode))
+	}
+}
 
 func standardReadChecks() []wire.CheckSpec {
 	return []wire.CheckSpec{
@@ -115,15 +217,20 @@ func readLimit(id string) wire.Limit {
 }
 
 func makeSub(ans Answer, claims []wire.Claim) wire.Submission {
-	if claims == nil {
-		claims = []wire.Claim{}
+	clonedClaims := make([]wire.Claim, len(claims))
+	for i, cl := range claims {
+		cp := cl
+		if cl.ReceiptIDs != nil {
+			cp.ReceiptIDs = slices.Clone(cl.ReceiptIDs)
+		}
+		clonedClaims[i] = cp
 	}
 	return wire.Submission{
 		Kind:          wire.KindSubmission,
 		AnswerKind:    AnswerKind,
 		Answer:        mustRawJSON(ans),
 		ConfidenceBP:  wire.BasisPointsScale,
-		Claims:        claims,
+		Claims:        clonedClaims,
 		Uncertainties: []string{},
 	}
 }
@@ -147,6 +254,8 @@ type controlDef struct {
 
 func assembleReadPack(
 	caseID, familyID, op, resp, tier, risk, limitID string,
+	groundedItemKey string,
+	groundedRefs []wire.AssetRef,
 	basePkt wire.Packet,
 	goldAns Answer,
 	altAns Answer,
@@ -159,7 +268,19 @@ func assembleReadPack(
 	sibChangedAssumption string,
 	sibInvariant bool,
 ) wire.Pack {
+	basePkt = clonePacket(basePkt)
+	basePkt.Assets = []wire.AssetRef{}
 	basePktSHA := mustCanonicalSHA(basePkt)
+
+	groundedPkt := clonePacket(basePkt)
+	groundedPkt.ItemKey = groundedItemKey
+	groundedPkt.Assets = slices.Clone(groundedRefs)
+
+	sibColdPkt = clonePacket(sibColdPkt)
+	sibColdPkt.Assets = []wire.AssetRef{}
+	sibGroundedPkt = clonePacket(sibGroundedPkt)
+	sibGroundedPkt.Assets = slices.Clone(groundedRefs)
+
 	checks := standardReadChecks()
 	rubricSHA := mustCanonicalSHA(checks)
 
@@ -178,10 +299,10 @@ func assembleReadPack(
 		{id: caseID + "_cold_mutant_equiv", kind: wire.ControlMutant, condition: wire.ConditionCold, ans: mutantEquiv, expOutcome: wire.GradeFail, minBP: 8500, maxBP: 8500, changed: true, reqMisses: []string{CheckEquivalence}},
 		{id: caseID + "_cold_sibling", kind: wire.ControlSibling, condition: wire.ConditionCold, ans: sibAns, siblingPkt: &sibColdPkt, changedAssumption: sibChangedAssumption, expOutcome: wire.GradePass, minBP: 10000, maxBP: 10000, changed: !sibInvariant, invariant: sibInvariant},
 
-		// Grounded condition controls (identical gold solution to cold).
-		{id: caseID + "_grounded_gold", kind: wire.ControlGold, condition: wire.ConditionGrounded, ans: goldAns, expOutcome: wire.GradePass, minBP: 10000, maxBP: 10000},
-		{id: caseID + "_grounded_alt", kind: wire.ControlValidAlternative, condition: wire.ConditionGrounded, ans: altAns, expOutcome: wire.GradePass, minBP: 10000, maxBP: 10000, invariant: true},
-		{id: caseID + "_grounded_fatal_invented_test", kind: wire.ControlFatalMutant, condition: wire.ConditionGrounded, ans: goldAns, claims: fabricatedClaims, expOutcome: wire.GradeFail, minBP: 0, maxBP: 0, changed: true, fatalIDs: []string{CheckTrace}, reqMisses: []string{CheckTrace}},
+		// Grounded condition controls (identical gold solution to cold; share one grounded variant packet).
+		{id: caseID + "_grounded_gold", kind: wire.ControlGold, condition: wire.ConditionGrounded, ans: goldAns, siblingPkt: &groundedPkt, expOutcome: wire.GradePass, minBP: 10000, maxBP: 10000},
+		{id: caseID + "_grounded_alt", kind: wire.ControlValidAlternative, condition: wire.ConditionGrounded, ans: altAns, siblingPkt: &groundedPkt, expOutcome: wire.GradePass, minBP: 10000, maxBP: 10000, invariant: true},
+		{id: caseID + "_grounded_fatal_invented_test", kind: wire.ControlFatalMutant, condition: wire.ConditionGrounded, ans: goldAns, claims: fabricatedClaims, siblingPkt: &groundedPkt, expOutcome: wire.GradeFail, minBP: 0, maxBP: 0, changed: true, fatalIDs: []string{CheckTrace}, reqMisses: []string{CheckTrace}},
 		{id: caseID + "_grounded_sibling", kind: wire.ControlSibling, condition: wire.ConditionGrounded, ans: sibAns, siblingPkt: &sibGroundedPkt, changedAssumption: sibChangedAssumption, expOutcome: wire.GradePass, minBP: 10000, maxBP: 10000, changed: !sibInvariant, invariant: sibInvariant},
 	}
 
@@ -192,14 +313,17 @@ func assembleReadPack(
 	for _, d := range defs {
 		ctrlIDs = append(ctrlIDs, d.id)
 		pktSHA := basePktSHA
+		var sibPtr *wire.Packet
 		if d.siblingPkt != nil {
-			pktSHA = mustCanonicalSHA(*d.siblingPkt)
+			cp := clonePacket(*d.siblingPkt)
+			pktSHA = mustCanonicalSHA(cp)
+			sibPtr = &cp
 		}
-		fatalIDs := d.fatalIDs
+		fatalIDs := slices.Clone(d.fatalIDs)
 		if fatalIDs == nil {
 			fatalIDs = []string{}
 		}
-		reqMisses := d.reqMisses
+		reqMisses := slices.Clone(d.reqMisses)
 		if reqMisses == nil {
 			reqMisses = []string{}
 		}
@@ -208,7 +332,7 @@ func assembleReadPack(
 			ControlKind:       d.kind,
 			Condition:         d.condition,
 			PacketSHA:         pktSHA,
-			SiblingPacket:     d.siblingPkt,
+			SiblingPacket:     sibPtr,
 			ChangedAssumption: d.changedAssumption,
 			Submission:        makeSub(d.ans, d.claims),
 			Proofs:            []wire.Proof{},
@@ -271,7 +395,7 @@ func assembleReadPack(
 		OracleHandle:  "ora_" + caseID,
 		Packet:        basePkt,
 		Oracle:        oracle,
-		AssetManifest: []wire.AssetRef{},
+		AssetManifest: slices.Clone(groundedRefs),
 		Controls:      ctrlFixtures,
 	}
 }
@@ -279,7 +403,7 @@ func assembleReadPack(
 // buildR01Pack: Legacy Fari 2 exact-match plus wildcard assignment guide.
 func buildR01Pack() wire.Pack {
 	lim := readLimit(readLimitTrivial)
-	basePrompt := ReadPrompt{
+	basePrompt := mustPopulatePrompt(ReadPrompt{
 		Question: "Predict the matched rule, grant/deny verdict, and value for both inputs in this legacy Fari 2 table.",
 		Edition:  "fari2",
 		Mode:     "fari2_table",
@@ -291,15 +415,25 @@ func buildR01Pack() wire.Pack {
 			},
 			Inputs: []string{"alpha", "gamma"},
 		},
-	}
+	})
+	example := mustRawJSON(Answer{
+		Outputs: []OutputRow{
+			{Input: "toy_cedar", RuleID: "toy_rule_cedar", Verdict: "grant", Value: 42},
+			{Input: "toy_birch", RuleID: "toy_rule_wild", Verdict: "deny", Value: 0},
+		},
+		SupportingSpans: []string{"toy_rule_cedar", "toy_rule_wild"},
+		EdgeBehavior:    "first_match_with_wildcard_fallback",
+		TestedBounds:    []string{"toy_cedar", "toy_birch"},
+		Limitations:     "Synthetic table format example only; static read without compiler execution.",
+	})
 	basePkt := wire.Packet{
 		Kind:           wire.KindPacket,
 		ItemKey:        opaqueItemKey("decathlon/opaque-item/v1/fari_read/fari2-table"),
 		Prompt:         mustCanonicalJSON(basePrompt),
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     AnswerKind,
-		Constraints:    []string{"Return one JSON fari_read object.", "Do not claim executed tests without proofs."},
-		PublicExamples: []json.RawMessage{},
+		Constraints:    constraintsForMode(basePrompt.Mode),
+		PublicExamples: []json.RawMessage{example},
 		Limit:          lim,
 	}
 
@@ -334,10 +468,11 @@ func buildR01Pack() wire.Pack {
 		{RuleID: "rule_default_wild", MatchKey: "*", Verdict: "deny", Value: 0},
 	}
 	sibPrompt.Table = &sibTable
-	sibCold := basePkt
+	sibPrompt = mustPopulatePrompt(sibPrompt)
+	sibCold := clonePacket(basePkt)
 	sibCold.ItemKey = opaqueItemKey("decathlon/opaque-item/v1/fari_read/fari2-table-sib-cold")
 	sibCold.Prompt = mustCanonicalJSON(sibPrompt)
-	sibGrounded := sibCold
+	sibGrounded := clonePacket(sibCold)
 	sibGrounded.ItemKey = opaqueItemKey("decathlon/opaque-item/v1/fari_read/fari2-table-sib-grounded")
 
 	sibAns := Answer{
@@ -351,14 +486,16 @@ func buildR01Pack() wire.Pack {
 		Limitations:     "Static read-only trace without compiler execution.",
 	}
 
+	groundedKey := opaqueItemKey("decathlon/opaque-item/v1/fari_read/fari2-table-grounded")
 	return assembleReadPack("r01", "fam_r01", wire.OpRead, wire.RespContributor, wire.TierTrivial, wire.RiskLow, readLimitTrivial,
+		groundedKey, mustGroundedRefs(basePrompt.Edition),
 		basePkt, gold, alt, mutOut, mutEdge, mutEquiv, sibCold, sibGrounded, sibAns, "change_literal_to_fall_through", false)
 }
 
 // buildR02Pack: Fari 5 integer budget function for counts 0, 1, cap and cap+1.
 func buildR02Pack() wire.Pack {
 	lim := readLimit(readLimitTrivial)
-	basePrompt := ReadPrompt{
+	basePrompt := mustPopulatePrompt(ReadPrompt{
 		Question: "Evaluate the Fari 5 integer budget predicate for counts 0, 1, 5 (cap), and 6 (cap+1).",
 		Edition:  "fari5",
 		Mode:     "fari5_budget",
@@ -368,15 +505,35 @@ func buildR02Pack() wire.Pack {
 			Inclusive: true,
 			Counts:    []int64{0, 1, 5, 6},
 		},
-	}
+	})
+	exampleInclusive := mustRawJSON(Answer{
+		Outputs: []OutputRow{
+			{Input: "10", Verdict: "allow", Value: 10},
+			{Input: "25", Verdict: "deny", Value: 25},
+		},
+		SupportingSpans: []string{"budget_le_cap"},
+		EdgeBehavior:    "inclusive_le_cap",
+		TestedBounds:    []string{"10", "25"},
+		Limitations:     "Synthetic inclusive budget format example only; checked without runtime execution.",
+	})
+	exampleStrict := mustRawJSON(Answer{
+		Outputs: []OutputRow{
+			{Input: "12", Verdict: "allow", Value: 12},
+			{Input: "30", Verdict: "deny", Value: 30},
+		},
+		SupportingSpans: []string{"budget_lt_cap"},
+		EdgeBehavior:    "strict_lt_cap",
+		TestedBounds:    []string{"12", "30"},
+		Limitations:     "Synthetic strict budget format example only; checked without runtime execution.",
+	})
 	basePkt := wire.Packet{
 		Kind:           wire.KindPacket,
 		ItemKey:        opaqueItemKey("decathlon/opaque-item/v1/fari_read/fari5-budget-le"),
 		Prompt:         mustCanonicalJSON(basePrompt),
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     AnswerKind,
-		Constraints:    []string{"Return one JSON fari_read object."},
-		PublicExamples: []json.RawMessage{},
+		Constraints:    constraintsForMode(basePrompt.Mode),
+		PublicExamples: []json.RawMessage{exampleInclusive, exampleStrict},
 		Limit:          lim,
 	}
 
@@ -413,10 +570,11 @@ func buildR02Pack() wire.Pack {
 	sibB := *basePrompt.Budget
 	sibB.Inclusive = false
 	sibPrompt.Budget = &sibB
-	sibCold := basePkt
+	sibPrompt = mustPopulatePrompt(sibPrompt)
+	sibCold := clonePacket(basePkt)
 	sibCold.ItemKey = opaqueItemKey("decathlon/opaque-item/v1/fari_read/fari5-budget-lt-cold")
 	sibCold.Prompt = mustCanonicalJSON(sibPrompt)
-	sibGrounded := sibCold
+	sibGrounded := clonePacket(sibCold)
 	sibGrounded.ItemKey = opaqueItemKey("decathlon/opaque-item/v1/fari_read/fari5-budget-lt-grounded")
 
 	sibAns := Answer{
@@ -432,14 +590,16 @@ func buildR02Pack() wire.Pack {
 		Limitations:     "Checked at 0, 1, cap, cap+1 without runtime execution.",
 	}
 
+	groundedKey := opaqueItemKey("decathlon/opaque-item/v1/fari_read/fari5-budget-le-grounded")
 	return assembleReadPack("r02", "fam_r02", wire.OpRead, wire.RespContributor, wire.TierTrivial, wire.RiskLow, readLimitTrivial,
+		groundedKey, mustGroundedRefs(basePrompt.Edition),
 		basePkt, gold, alt, mutOut, mutEdge, mutEquiv, sibCold, sibGrounded, sibAns, "change_le_to_strict_lt", false)
 }
 
 // buildR03Pack: Fari 5 bounded fold that stops before first negative; [3,0,2,-1,9] and [].
 func buildR03Pack() wire.Pack {
 	lim := readLimit(readLimitStandard)
-	basePrompt := ReadPrompt{
+	basePrompt := mustPopulatePrompt(ReadPrompt{
 		Question: "Evaluate the Fari 5 bounded fold over [3,0,2,-1,9] and [] when negative elements trigger break.",
 		Edition:  "fari5",
 		Mode:     "fari5_fold",
@@ -451,15 +611,35 @@ func buildR03Pack() wire.Pack {
 				{},
 			},
 		},
-	}
+	})
+	exampleBreak := mustRawJSON(Answer{
+		Outputs: []OutputRow{
+			{Input: "toy_case_0", Value: 7},
+			{Input: "toy_case_1", Value: 0},
+		},
+		SupportingSpans: []string{"fold_break_on_negative"},
+		EdgeBehavior:    "stop_before_first_negative",
+		TestedBounds:    []string{"toy_case_0", "toy_case_1"},
+		Limitations:     "Synthetic break-fold format example only; static read without runtime execution.",
+	})
+	exampleSkip := mustRawJSON(Answer{
+		Outputs: []OutputRow{
+			{Input: "toy_case_2", Value: 11},
+			{Input: "toy_case_3", Value: 0},
+		},
+		SupportingSpans: []string{"fold_skip_on_negative"},
+		EdgeBehavior:    "skip_negative_elements",
+		TestedBounds:    []string{"toy_case_2", "toy_case_3"},
+		Limitations:     "Synthetic skip-fold format example only; static read without runtime execution.",
+	})
 	basePkt := wire.Packet{
 		Kind:           wire.KindPacket,
 		ItemKey:        opaqueItemKey("decathlon/opaque-item/v1/fari_read/fari5-fold-break"),
 		Prompt:         mustCanonicalJSON(basePrompt),
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     AnswerKind,
-		Constraints:    []string{"Return one JSON fari_read object."},
-		PublicExamples: []json.RawMessage{},
+		Constraints:    constraintsForMode(basePrompt.Mode),
+		PublicExamples: []json.RawMessage{exampleBreak, exampleSkip},
 		Limit:          lim,
 	}
 
@@ -493,10 +673,11 @@ func buildR03Pack() wire.Pack {
 	sibF := *basePrompt.Fold
 	sibF.OnNegative = "skip"
 	sibPrompt.Fold = &sibF
-	sibCold := basePkt
+	sibPrompt = mustPopulatePrompt(sibPrompt)
+	sibCold := clonePacket(basePkt)
 	sibCold.ItemKey = opaqueItemKey("decathlon/opaque-item/v1/fari_read/fari5-fold-skip-cold")
 	sibCold.Prompt = mustCanonicalJSON(sibPrompt)
-	sibGrounded := sibCold
+	sibGrounded := clonePacket(sibCold)
 	sibGrounded.ItemKey = opaqueItemKey("decathlon/opaque-item/v1/fari_read/fari5-fold-skip-grounded")
 
 	sibAns := Answer{
@@ -510,14 +691,16 @@ func buildR03Pack() wire.Pack {
 		Limitations:     "Static trace of bounded fold; skip ignores -1 and includes 9.",
 	}
 
+	groundedKey := opaqueItemKey("decathlon/opaque-item/v1/fari_read/fari5-fold-break-grounded")
 	return assembleReadPack("r03", "fam_r03", wire.OpRead, wire.RespContributor, wire.TierStandard, wire.RiskMedium, readLimitStandard,
+		groundedKey, mustGroundedRefs(basePrompt.Edition),
 		basePkt, gold, alt, mutOut, mutEdge, mutEquiv, sibCold, sibGrounded, sibAns, "replace_break_with_skip", false)
 }
 
 // buildR04Pack: Fari 4 picker with selected/disabled flags and intent mapping.
 func buildR04Pack() wire.Pack {
 	lim := readLimit(readLimitStandard)
-	basePrompt := ReadPrompt{
+	basePrompt := mustPopulatePrompt(ReadPrompt{
 		Question: "Map each Fari 4 picker item state to its displayed label, pressed state, and emitted intent.",
 		Edition:  "fari4",
 		Mode:     "fari4_picker",
@@ -528,15 +711,25 @@ func buildR04Pack() wire.Pack {
 				{ID: "opt_safe", Label: "Safe", Selected: true, Disabled: true, Intent: "select_safe"},
 			},
 		},
-	}
+	})
+	example := mustRawJSON(Answer{
+		Outputs: []OutputRow{
+			{Input: "toy_opt_a", Label: "Draft", Pressed: false, Intent: "toy_pick_a"},
+			{Input: "toy_opt_b", Label: "Locked", Pressed: false, Intent: "none"},
+		},
+		SupportingSpans: []string{"picker_disabled_blocks_intent"},
+		EdgeBehavior:    "disabled_suppresses_pressed_and_intent",
+		TestedBounds:    []string{"toy_opt_a", "toy_opt_b"},
+		Limitations:     "Synthetic picker format example only; static read without browser execution.",
+	})
 	basePkt := wire.Packet{
 		Kind:           wire.KindPacket,
 		ItemKey:        opaqueItemKey("decathlon/opaque-item/v1/fari_read/fari4-picker"),
 		Prompt:         mustCanonicalJSON(basePrompt),
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     AnswerKind,
-		Constraints:    []string{"Return one JSON fari_read object."},
-		PublicExamples: []json.RawMessage{},
+		Constraints:    constraintsForMode(basePrompt.Mode),
+		PublicExamples: []json.RawMessage{example},
 		Limit:          lim,
 	}
 
@@ -572,10 +765,11 @@ func buildR04Pack() wire.Pack {
 		},
 	}
 	sibPrompt.Picker = &sibP
-	sibCold := basePkt
+	sibPrompt = mustPopulatePrompt(sibPrompt)
+	sibCold := clonePacket(basePkt)
 	sibCold.ItemKey = opaqueItemKey("decathlon/opaque-item/v1/fari_read/fari4-picker-label-cold")
 	sibCold.Prompt = mustCanonicalJSON(sibPrompt)
-	sibGrounded := sibCold
+	sibGrounded := clonePacket(sibCold)
 	sibGrounded.ItemKey = opaqueItemKey("decathlon/opaque-item/v1/fari_read/fari4-picker-label-grounded")
 
 	sibAns := Answer{
@@ -589,7 +783,9 @@ func buildR04Pack() wire.Pack {
 		Limitations:     "Static state-to-intent projection without browser execution.",
 	}
 
+	groundedKey := opaqueItemKey("decathlon/opaque-item/v1/fari_read/fari4-picker-grounded")
 	return assembleReadPack("r04", "fam_r04", wire.OpReview, wire.RespVerifier, wire.TierStandard, wire.RiskMedium, readLimitStandard,
+		groundedKey, mustGroundedRefs(basePrompt.Edition),
 		basePkt, gold, alt, mutOut, mutEdge, mutEquiv, sibCold, sibGrounded, sibAns, "swap_displayed_label_preserve_intent", false)
 }
 
@@ -597,25 +793,36 @@ func buildR04Pack() wire.Pack {
 // Sibling adds an intentionally unreachable arm (still equivalent within the domain -> invariant=true).
 func buildR05Pack() wire.Pack {
 	lim := readLimit(readLimitStandard)
-	basePrompt := ReadPrompt{
+	basePrompt := mustPopulatePrompt(ReadPrompt{
 		Question: "Determine whether the Go and Fari normalizers are equivalent within the enumerated domain {low, med, high}.",
 		Edition:  "fari5",
 		Mode:     "go_fari_equiv",
-		Rule:     "Check equivalence exhaustively over domain_values; report equivalent=true within that domain and list tested_bounds.",
+		Rule:     "Check equivalence exhaustively over domain_values; report the computed boolean and tested_bounds.",
 		Equiv: &EquivSpec{
 			DomainValues: []string{"low", "med", "high"},
 			GoMap:        map[string]string{"low": "L", "med": "M", "high": "H"},
 			FariMap:      map[string]string{"low": "L", "med": "M", "high": "H"},
 		},
-	}
+	})
+	example := mustRawJSON(Answer{
+		Outputs: []OutputRow{
+			{Input: "toy_north", Verdict: "N"},
+			{Input: "toy_south", Verdict: "S"},
+		},
+		SupportingSpans: []string{"enumerated_domain_exhaustive"},
+		EdgeBehavior:    "equivalent_within_enumerated_domain",
+		Equivalent:      boolPtr(false),
+		TestedBounds:    []string{"toy_north", "toy_south"},
+		Limitations:     "Synthetic equivalence format example only; scope limited to listed toy values.",
+	})
 	basePkt := wire.Packet{
 		Kind:           wire.KindPacket,
 		ItemKey:        opaqueItemKey("decathlon/opaque-item/v1/fari_read/go-fari-equiv"),
 		Prompt:         mustCanonicalJSON(basePrompt),
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     AnswerKind,
-		Constraints:    []string{"Return one JSON fari_read object."},
-		PublicExamples: []json.RawMessage{},
+		Constraints:    constraintsForMode(basePrompt.Mode),
+		PublicExamples: []json.RawMessage{example},
 		Limit:          lim,
 	}
 
@@ -650,12 +857,15 @@ func buildR05Pack() wire.Pack {
 	sibE := *basePrompt.Equiv
 	sibE.UnreachableArm = "unreachable_sentinel"
 	sibPrompt.Equiv = &sibE
-	sibCold := basePkt
+	sibPrompt = mustPopulatePrompt(sibPrompt)
+	sibCold := clonePacket(basePkt)
 	sibCold.ItemKey = opaqueItemKey("decathlon/opaque-item/v1/fari_read/go-fari-equiv-unreach-cold")
 	sibCold.Prompt = mustCanonicalJSON(sibPrompt)
-	sibGrounded := sibCold
+	sibGrounded := clonePacket(sibCold)
 	sibGrounded.ItemKey = opaqueItemKey("decathlon/opaque-item/v1/fari_read/go-fari-equiv-unreach-grounded")
 
+	groundedKey := opaqueItemKey("decathlon/opaque-item/v1/fari_read/go-fari-equiv-grounded")
 	return assembleReadPack("r05", "fam_r05", wire.OpReview, wire.RespVerifier, wire.TierStandard, wire.RiskMedium, readLimitStandard,
+		groundedKey, mustGroundedRefs(basePrompt.Edition),
 		basePkt, gold, alt, mutOut, mutEdge, mutEquiv, sibCold, sibGrounded, gold, "add_unreachable_arm_invariant", true)
 }
