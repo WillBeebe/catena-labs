@@ -1,0 +1,10 @@
+fari 5
+export application quota_handler
+
+profile name "quota_handler_v1" max_loop_steps 16 max_alloc_bytes 1024 max_call_depth 4 allow_float64 false
+
+export pure fn resolve_quota(raw: Option<Int64>, fallback: Int64) -> Int64
+  match raw
+    Some(v) -> v
+  end
+end

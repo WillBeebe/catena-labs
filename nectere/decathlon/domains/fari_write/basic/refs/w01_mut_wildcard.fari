@@ -1,0 +1,14 @@
+fari 2
+# Overbroad wildcard grants an unknown role.
+input role "unknown"
+input action "read"
+input verified false
+verdict = match role | action | verified
+    _        | "read"  | true -> "allow:reader_read"
+    "editor" | "write" | true -> "allow:editor_write"
+    "admin"  | "write" | true -> "allow:admin_write"
+    "admin"  | "audit" | true -> "allow:admin_audit"
+    _        | _       | _    -> "deny:default"
+end
+answer = a <say> $verdict
+serve /compat $answer

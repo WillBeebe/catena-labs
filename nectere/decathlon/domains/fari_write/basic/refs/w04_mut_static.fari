@@ -1,0 +1,37 @@
+fari 4
+type Key = Ascii<1,32>
+type Label = Utf8<1,64>
+
+choice StatusState
+    Idle
+    Selected(id: Key)
+end
+
+choice Intent
+    SelectStatus(id: Key)
+    ClearStatus
+end
+
+record StatusStrip
+    ready_id : Key
+    ready_label : Label
+    ready_selected : Bool
+    busy_id : Key
+    busy_label : Label
+    busy_selected : Bool
+end
+
+decision update(state: StatusState, event: Intent) -> StatusState ! {}
+    return match state | event
+        _ | ClearStatus -> Idle
+        Idle | SelectStatus(_) -> Idle
+        Selected(old) | SelectStatus(_) -> Selected(old)
+    end
+end
+
+export surface status_strip(s: StatusStrip) emits Intent using update from Idle
+    group(class="strip", label="Status strip")
+        button(class=classes("strip-btn", flag(s.ready_selected, "selected")), label=s.ready_label, text=s.ready_label, pressed=s.ready_selected, activate=SelectStatus(s.ready_id))
+        button(class=classes("strip-btn", flag(s.busy_selected, "selected")), label=s.busy_label, text=s.busy_label, pressed=s.busy_selected, activate=SelectStatus(s.busy_id))
+    end
+end

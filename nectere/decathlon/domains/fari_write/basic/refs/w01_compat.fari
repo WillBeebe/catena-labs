@@ -1,0 +1,16 @@
+fari 2
+# Synthetic compatibility table: exact allow and default deny.
+input role "unknown"
+input action "read"
+input verified false
+verdict = match role | action | verified
+    "reader" | "read"  | true -> "allow:reader_read"
+    "editor" | "read"  | true -> "allow:editor_read"
+    "editor" | "write" | true -> "allow:editor_write"
+    "admin"  | "read"  | true -> "allow:admin_read"
+    "admin"  | "write" | true -> "allow:admin_write"
+    "admin"  | "audit" | true -> "allow:admin_audit"
+    _        | _       | _    -> "deny:default"
+end
+answer = a <say> $verdict
+serve /compat $answer

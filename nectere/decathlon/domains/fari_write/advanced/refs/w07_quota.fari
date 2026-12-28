@@ -1,0 +1,44 @@
+fari 5
+export application quota_eval
+
+profile
+  name "quota_eval_v1"
+  max_loop_steps 128
+  max_alloc_bytes 4096
+  max_call_depth 8
+  allow_float64 false
+end
+
+export choice QuotaVerdict
+  Allow
+  Deny
+  UnknownZeroDenom
+  UnknownStale
+  OutOfRange
+end
+
+export record QuotaResult
+  verdict: QuotaVerdict
+  utilization_bp: UInt64
+end
+
+export pure fn eval_quota(used: UInt64, limit: UInt64, threshold_bp: UInt64, stale: Bool) -> QuotaResult
+  if used > 1000000000u64 || limit > 1000000000u64 || threshold_bp > 10000u64 then
+    QuotaResult { verdict: QuotaVerdict.OutOfRange, utilization_bp: 0u64 }
+  else
+    if stale then
+      QuotaResult { verdict: QuotaVerdict.UnknownStale, utilization_bp: 0u64 }
+    else
+      if limit == 0u64 then
+        QuotaResult { verdict: QuotaVerdict.UnknownZeroDenom, utilization_bp: 0u64 }
+      else
+        let util_bp: UInt64 = (used * 10000u64) / limit
+        if util_bp < threshold_bp then
+          QuotaResult { verdict: QuotaVerdict.Allow, utilization_bp: util_bp }
+        else
+          QuotaResult { verdict: QuotaVerdict.Deny, utilization_bp: util_bp }
+        end
+      end
+    end
+  end
+end

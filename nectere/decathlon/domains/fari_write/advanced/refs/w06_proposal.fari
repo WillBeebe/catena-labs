@@ -1,0 +1,78 @@
+fari 5
+export application proposal_lifecycle
+
+profile
+  name "proposal_lifecycle_v1"
+  max_loop_steps 128
+  max_alloc_bytes 4096
+  max_call_depth 8
+  allow_float64 false
+end
+
+export choice ProposalState
+  Draft
+  Submitted
+  Returned
+  Accepted
+end
+
+export choice ProposalEvent
+  EvSubmit
+  EvReturn
+  EvAccept
+end
+
+export record ProposalStep
+  state: ProposalState
+  applied: Bool
+  reopened: Bool
+end
+
+pure fn step_draft(ev: ProposalEvent) -> ProposalStep
+  match ev
+    ProposalEvent.EvSubmit -> ProposalStep { state: ProposalState.Submitted, applied: true, reopened: false }
+    ProposalEvent.EvReturn -> ProposalStep { state: ProposalState.Draft, applied: false, reopened: false }
+    ProposalEvent.EvAccept -> ProposalStep { state: ProposalState.Draft, applied: false, reopened: false }
+  end
+end
+
+pure fn step_submitted(ev: ProposalEvent) -> ProposalStep
+  match ev
+    ProposalEvent.EvSubmit -> ProposalStep { state: ProposalState.Submitted, applied: true, reopened: false }
+    ProposalEvent.EvReturn -> ProposalStep { state: ProposalState.Returned, applied: true, reopened: false }
+    ProposalEvent.EvAccept -> ProposalStep { state: ProposalState.Accepted, applied: true, reopened: false }
+  end
+end
+
+pure fn step_returned(ev: ProposalEvent) -> ProposalStep
+  match ev
+    ProposalEvent.EvSubmit -> ProposalStep { state: ProposalState.Submitted, applied: true, reopened: false }
+    ProposalEvent.EvReturn -> ProposalStep { state: ProposalState.Returned, applied: true, reopened: false }
+    ProposalEvent.EvAccept -> ProposalStep { state: ProposalState.Returned, applied: false, reopened: false }
+  end
+end
+
+pure fn step_accepted(ev: ProposalEvent) -> ProposalStep
+  match ev
+    ProposalEvent.EvSubmit -> ProposalStep { state: ProposalState.Accepted, applied: false, reopened: false }
+    ProposalEvent.EvReturn -> ProposalStep { state: ProposalState.Accepted, applied: false, reopened: false }
+    ProposalEvent.EvAccept -> ProposalStep { state: ProposalState.Accepted, applied: true, reopened: false }
+  end
+end
+
+export pure fn step_proposal(state: ProposalState, ev: ProposalEvent) -> ProposalStep
+  match state
+    ProposalState.Draft -> step_draft(ev)
+    ProposalState.Submitted -> step_submitted(ev)
+    ProposalState.Returned -> step_returned(ev)
+    ProposalState.Accepted -> step_accepted(ev)
+  end
+end
+
+export pure fn eval_proposal_trace(init_state: ProposalState, events: Seq<ProposalEvent, 0, 16>) -> ProposalStep
+  let init_step: ProposalStep = ProposalStep { state: init_state, applied: true, reopened: false }
+  fold events init init_step max_steps 16 |acc, ev, idx|
+    let next: ProposalStep = step_proposal(acc.state, ev)
+    fold_continue(next)
+  end
+end

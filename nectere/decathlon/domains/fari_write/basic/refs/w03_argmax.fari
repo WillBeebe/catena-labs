@@ -1,0 +1,23 @@
+fari 5
+export application stable_argmax
+
+profile name "stable_argmax_v1" max_loop_steps 64 max_alloc_bytes 4096 max_call_depth 8 allow_float64 false
+
+export record ArgmaxState
+  has_best: Bool
+  best_val: Int64
+  best_idx: Int64
+  cur_idx: Int64
+end
+
+export pure fn stable_argmax(xs: Seq<Int64, 0, 5>) -> Int64
+  let init_state: ArgmaxState = ArgmaxState { has_best: false, best_val: 0i64, best_idx: -1i64, cur_idx: 0i64 }
+  let done: ArgmaxState = fold xs init init_state max_steps 8 |acc, item, idx|
+    if !acc.has_best || item > acc.best_val then
+      fold_continue(ArgmaxState { has_best: true, best_val: item, best_idx: acc.cur_idx, cur_idx: acc.cur_idx + 1i64 })
+    else
+      fold_continue(ArgmaxState { has_best: acc.has_best, best_val: acc.best_val, best_idx: acc.best_idx, cur_idx: acc.cur_idx + 1i64 })
+    end
+  end
+  done.best_idx
+end

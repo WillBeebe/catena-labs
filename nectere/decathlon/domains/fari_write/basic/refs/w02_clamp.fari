@@ -1,0 +1,16 @@
+fari 5
+export application scalar_clamp
+
+profile name "scalar_clamp_v1" max_loop_steps 16 max_alloc_bytes 1024 max_call_depth 4 allow_float64 false
+
+export pure fn clamp_percent(x: Int64) -> Int64
+  if x < 0i64 then
+    0i64
+  else
+    if x > 100i64 then
+      100i64
+    else
+      x
+    end
+  end
+end

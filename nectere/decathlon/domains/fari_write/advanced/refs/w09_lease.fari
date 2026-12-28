@@ -1,0 +1,91 @@
+fari 5
+export application multi_gen_lease
+
+profile
+  name "multi_gen_lease_v1"
+  max_loop_steps 128
+  max_alloc_bytes 4096
+  max_call_depth 8
+  allow_float64 false
+end
+
+export choice LeaseVerdict
+  LeaseAllow
+  LeaseDeny
+end
+
+export choice LeaseReason
+  ReasonAllowed
+  ReasonInvalidFacts
+  ReasonStaleGeneration
+  ReasonLeaseRevoked
+  ReasonLeaseExpired
+  ReasonAuthorityDenied
+  ReasonGenerationConflict
+end
+
+export record LeaseState
+  current_gen: UInt64
+  active_claim_id: UInt64
+  revoked: Bool
+  expires_ms: UInt64
+  last_acked_gen: UInt64
+end
+
+export record LeaseEvent
+  actor_id: UInt64
+  claim_id: UInt64
+  event_gen: UInt64
+  now_ms: UInt64
+  actor_authorized: Bool
+  scope_valid: Bool
+  is_revoke: Bool
+end
+
+export record LeaseDecision
+  verdict: LeaseVerdict
+  reason: LeaseReason
+  next_state: LeaseState
+end
+
+export pure fn check_lease(st: LeaseState, ev: LeaseEvent) -> LeaseDecision
+  if ev.actor_id == 0u64 || ev.claim_id == 0u64 || ev.event_gen == 0u64 || st.expires_ms == 0u64 then
+    LeaseDecision { verdict: LeaseVerdict.LeaseDeny, reason: LeaseReason.ReasonInvalidFacts, next_state: st }
+  else
+    if ev.event_gen < st.current_gen then
+      LeaseDecision { verdict: LeaseVerdict.LeaseDeny, reason: LeaseReason.ReasonStaleGeneration, next_state: st }
+    else
+      if st.revoked then
+        LeaseDecision { verdict: LeaseVerdict.LeaseDeny, reason: LeaseReason.ReasonLeaseRevoked, next_state: st }
+      else
+        if ev.now_ms >= st.expires_ms then
+          LeaseDecision { verdict: LeaseVerdict.LeaseDeny, reason: LeaseReason.ReasonLeaseExpired, next_state: st }
+        else
+          if !ev.actor_authorized || !ev.scope_valid then
+            LeaseDecision { verdict: LeaseVerdict.LeaseDeny, reason: LeaseReason.ReasonAuthorityDenied, next_state: st }
+          else
+            if ev.event_gen == st.current_gen && st.active_claim_id != 0u64 && ev.claim_id != st.active_claim_id then
+              LeaseDecision { verdict: LeaseVerdict.LeaseDeny, reason: LeaseReason.ReasonGenerationConflict, next_state: st }
+            else
+              let next_st: LeaseState = LeaseState {
+                current_gen: ev.event_gen,
+                active_claim_id: ev.claim_id,
+                revoked: ev.is_revoke,
+                expires_ms: st.expires_ms,
+                last_acked_gen: ev.event_gen
+              }
+              LeaseDecision { verdict: LeaseVerdict.LeaseAllow, reason: LeaseReason.ReasonAllowed, next_state: next_st }
+            end
+          end
+        end
+      end
+    end
+  end
+end
+
+export pure fn run_lease_trace(init_st: LeaseState, events: Seq<LeaseEvent, 0, 16>) -> LeaseDecision
+  let init_dec: LeaseDecision = LeaseDecision { verdict: LeaseVerdict.LeaseAllow, reason: LeaseReason.ReasonAllowed, next_state: init_st }
+  fold events init init_dec max_steps 16 |acc, ev, idx|
+    fold_continue(check_lease(acc.next_state, ev))
+  end
+end

@@ -1,0 +1,93 @@
+fari 5
+export application bounded_lookup
+
+profile
+  name "bounded_lookup_v1"
+  max_loop_steps 128
+  max_alloc_bytes 4096
+  max_call_depth 8
+  allow_float64 false
+end
+
+export choice LookupDiag
+  DiagOK
+  DiagNotFound
+  DiagOutOfBounds
+end
+
+export record LookupEntry
+  key: UInt64
+  value: Int64
+end
+
+export record LookupResult
+  found: Bool
+  value: Int64
+  diag: LookupDiag
+end
+
+record SearchAcc
+  lo: UInt64
+  hi: UInt64
+  done: Bool
+  res: LookupResult
+end
+
+pure fn search_step(table: Seq<LookupEntry, 0, 32>, key: UInt64, acc: SearchAcc) -> SearchAcc
+  if acc.done || acc.lo > acc.hi then
+    acc
+  else
+    let mid: UInt64 = acc.lo + ((acc.hi - acc.lo) >> 1u64)
+    match seq_get(table, mid)
+      Some(entry) ->
+        if entry.key == key then
+          SearchAcc {
+            lo: acc.lo,
+            hi: acc.hi,
+            done: true,
+            res: LookupResult { found: true, value: entry.value, diag: LookupDiag.DiagOK }
+          }
+        else
+          if entry.key < key then
+            SearchAcc { lo: mid + 1u64, hi: acc.hi, done: false, res: acc.res }
+          else
+            if mid == 0u64 then
+              SearchAcc { lo: acc.lo, hi: acc.hi, done: true, res: acc.res }
+            else
+              SearchAcc { lo: acc.lo, hi: mid - 1u64, done: false, res: acc.res }
+            end
+          end
+        end
+      end
+      None -> SearchAcc { lo: acc.lo, hi: acc.hi, done: true, res: acc.res }
+    end
+  end
+end
+
+export pure fn lookup_entry(table: Seq<LookupEntry, 0, 32>, key: UInt64, max_key: UInt64) -> LookupResult
+  if key > max_key then
+    LookupResult { found: false, value: 0i64, diag: LookupDiag.DiagOutOfBounds }
+  else
+    let n: UInt64 = seq_len(table)
+    if n == 0u64 then
+      LookupResult { found: false, value: 0i64, diag: LookupDiag.DiagNotFound }
+    else
+      let steps: Seq<UInt64, 6, 6> = [0u64, 1u64, 2u64, 3u64, 4u64, 5u64]
+      let init_acc: SearchAcc = SearchAcc {
+        lo: 0u64,
+        hi: n - 1u64,
+        done: false,
+        res: LookupResult { found: false, value: 0i64, diag: LookupDiag.DiagNotFound }
+      }
+      let final_acc: SearchAcc = fold steps init init_acc max_steps 6 |acc, step, idx|
+        let next: SearchAcc = search_step(table, key, acc)
+        if next.done then
+          fold_break(next)
+        else
+          fold_continue(next)
+        end
+      end
+      final_acc.res
+    end
+  end
+end

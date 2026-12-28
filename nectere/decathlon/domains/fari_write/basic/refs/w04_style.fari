@@ -1,0 +1,36 @@
+fari 4
+export stylesheet status_strip
+rule ".strip"
+    display = "flex"
+    flex_wrap = "wrap"
+    gap = "8px"
+    padding = "8px 12px"
+    align_items = "center"
+end
+rule ".strip-btn"
+    padding = "6px 10px"
+    border = "1px solid #4a5568"
+    border_radius = "6px"
+    background = "#1a202c"
+    color = "#f7fafc"
+    cursor = "pointer"
+end
+rule ".strip-btn.selected"
+    background = "#2b6cb0"
+    border_color = "#90cdf4"
+end
+rule ".strip-btn:focus-visible"
+    outline = "2px solid #90cdf4"
+    outline_offset = "2px"
+end
+media "(max-width: 480px)"
+rule ".strip"
+    flex_direction = "column"
+    align_items = "stretch"
+end
+rule ".strip-btn"
+    width = "100%"
+    text_align = "left"
+end
+end
+end

@@ -1,0 +1,65 @@
+fari 5
+export application telemetry_window
+
+profile
+  name "telemetry_window_v1"
+  max_loop_steps 256
+  max_alloc_bytes 4096
+  max_call_depth 8
+  allow_float64 false
+end
+
+export record TelemetryEvent
+  event_id: UInt64
+  value: Int64
+end
+
+export record WindowSummary
+  items: Seq<TelemetryEvent, 0, 4>
+  evicted: UInt64
+  sum_values: Int64
+end
+
+export pure fn contains_event(items: Seq<TelemetryEvent, 0, 4>, target_id: UInt64) -> Bool
+  fold items init false max_steps 4 |seen, item, idx|
+    if item.event_id == target_id then
+      fold_break(true)
+    else
+      fold_continue(seen)
+    end
+  end
+end
+
+pure fn checked_append_4(items: Seq<TelemetryEvent, 0, 4>, ev: TelemetryEvent) -> Seq<TelemetryEvent, 0, 4>
+  let wide: Seq<TelemetryEvent, 0, 5> = seq_append(items, ev)
+  let trimmed: Result<Seq<TelemetryEvent, 0, 4>, Utf8<1, 64>> = if seq_len(wide) > 4u64 then
+    seq_slice(wide, 1u64, seq_len(wide))
+  else
+    seq_slice(wide, 0u64, seq_len(wide))
+  end
+  match trimmed
+    Ok(out) -> out
+    Err(_) -> items
+  end
+end
+
+export pure fn reduce_window(events: Seq<TelemetryEvent, 0, 16>) -> WindowSummary
+  let empty: WindowSummary = WindowSummary { items: [], evicted: 0u64, sum_values: 0i64 }
+  fold events init empty max_steps 16 |acc, ev, idx|
+    if contains_event(acc.items, ev.event_id) then
+      fold_continue(acc)
+    else
+      let n: UInt64 = seq_len(acc.items)
+      let next_items: Seq<TelemetryEvent, 0, 4> = checked_append_4(acc.items, ev)
+      if n < 4u64 then
+        fold_continue(WindowSummary { items: next_items, evicted: acc.evicted, sum_values: acc.sum_values + ev.value })
+      else
+        let oldest_val: Int64 = match seq_get(acc.items, 0u64)
+          Some(first) -> first.value
+          None -> 0i64
+        end
+        fold_continue(WindowSummary { items: next_items, evicted: acc.evicted + 1u64, sum_values: acc.sum_values - oldest_val + ev.value })
+      end
+    end
+  end
+end

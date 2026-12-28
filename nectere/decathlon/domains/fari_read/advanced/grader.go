@@ -1,0 +1,756 @@
+package advanced
+
+import (
+	"cmp"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/WillBeebe/catena-labs/nectere/decathlon/internal/wire"
+)
+
+const (
+	GraderRevision = "fari_read_advanced_v2"
+	AnswerKind     = "fari_read_adv"
+
+	AxisOutput      = "output_diagnosis"
+	AxisTrace       = "decisive_trace"
+	AxisEdgeCases   = "edge_cases"
+	AxisEquivalence = "equivalence_witness"
+	AxisUncertainty = "uncertainty"
+
+	WeightOutput      int64 = 40
+	WeightTrace       int64 = 20
+	WeightEdgeCases   int64 = 20
+	WeightEquivalence int64 = 15
+	WeightUncertainty int64 = 5
+
+	CheckOutput      = "chk_output"
+	CheckTrace       = "chk_trace"
+	CheckEdgeCases   = "chk_edge_cases"
+	CheckEquivalence = "chk_equivalence"
+	CheckUncertainty = "chk_uncertainty"
+
+	PredOutput      = "pred_read_adv_output"
+	PredTrace       = "pred_read_adv_trace"
+	PredEdgeCases   = "pred_read_adv_edge_cases"
+	PredEquivalence = "pred_read_adv_equivalence"
+	PredUncertainty = "pred_read_adv_uncertainty"
+)
+
+var supportedCaseIDs = map[string]bool{
+	"r06": true,
+	"r07": true,
+	"r08": true,
+	"r09": true,
+	"r10": true,
+}
+
+type readAdvGrader struct{}
+
+// Grader returns the stateless independent wire.Domain grader for R06–R10.
+func Grader() wire.Domain {
+	return readAdvGrader{}
+}
+
+func (readAdvGrader) ID() string {
+	return wire.DomainFariRead
+}
+
+// Validate verifies structural bindings, packet isolation (including banning
+// precomputed hint fields), independent evaluator agreement with Oracle.Facts,
+// both cold and grounded conditions with identical gold solutions, complete
+// per-condition control and failing-witness coverage, valid alternatives, and
+// sibling transition integrity.
+func (g readAdvGrader) Validate(pack wire.Pack) error {
+	if err := pack.Validate(); err != nil {
+		return fmt.Errorf("fari_read_adv validate: %w", err)
+	}
+	if !supportedCaseIDs[pack.Case.ID] {
+		return fmt.Errorf("fari_read_adv validate: unsupported case_id %q", pack.Case.ID)
+	}
+	if pack.Case.Domain != wire.DomainFariRead {
+		return fmt.Errorf("fari_read_adv validate: case.domain %q != %q", pack.Case.Domain, wire.DomainFariRead)
+	}
+	if !pack.Case.ReadOnly || pack.Case.TouchesML {
+		return fmt.Errorf("fari_read_adv validate: %s must be read_only=true, touches_ml=false", pack.Case.ID)
+	}
+	if pack.Packet.AnswerKind != AnswerKind {
+		return fmt.Errorf("fari_read_adv validate: packet.answer_kind %q != %q", pack.Packet.AnswerKind, AnswerKind)
+	}
+	if pack.Oracle.AnswerKind != AnswerKind {
+		return fmt.Errorf("fari_read_adv validate: oracle.answer_kind %q != %q", pack.Oracle.AnswerKind, AnswerKind)
+	}
+	if !slices.Contains(pack.Case.Conditions, wire.ConditionCold) || !slices.Contains(pack.Case.Conditions, wire.ConditionGrounded) {
+		return fmt.Errorf("fari_read_adv validate: %s must declare both cold and grounded conditions", pack.Case.ID)
+	}
+	if err := checkPacketIsolation(pack.Packet, pack); err != nil {
+		return fmt.Errorf("fari_read_adv validate: base packet isolation: %w", err)
+	}
+	basePrompt, err := ParsePrompt(pack.Packet.Prompt)
+	if err != nil {
+		return fmt.Errorf("fari_read_adv validate: parse prompt: %w", err)
+	}
+	if _, err := EvaluateReadAdv(basePrompt); err != nil {
+		return fmt.Errorf("fari_read_adv validate: evaluate prompt: %w", err)
+	}
+	if len(pack.Oracle.Facts) == 0 {
+		return errors.New("fari_read_adv validate: oracle.facts must be non-empty")
+	}
+
+	if err := validateReadAdvOracle(pack.Oracle); err != nil {
+		return fmt.Errorf("fari_read_adv validate: %w", err)
+	}
+	if _, err := DecodeAnswer(pack.Oracle.Facts[0]); err != nil {
+		return fmt.Errorf("fari_read_adv validate: decode oracle.facts[0]: %w", err)
+	}
+
+	factSub := wire.Submission{
+		Kind:          wire.KindSubmission,
+		AnswerKind:    AnswerKind,
+		Answer:        pack.Oracle.Facts[0],
+		ConfidenceBP:  wire.BasisPointsScale,
+		Claims:        []wire.Claim{},
+		Uncertainties: []string{},
+	}
+	factGrd, err := g.Grade(wire.GradeInput{Packet: pack.Packet, Oracle: pack.Oracle, Submission: factSub})
+	if err != nil {
+		return fmt.Errorf("fari_read_adv validate: grade oracle.facts[0]: %w", err)
+	}
+	if factGrd.Passed == nil || !*factGrd.Passed || factGrd.ScoreBP == nil || *factGrd.ScoreBP != wire.BasisPointsScale {
+		return errors.New("fari_read_adv validate: oracle.facts[0] disagrees with independent evaluator")
+	}
+
+	// Verify 1:1 alignment across Case.Controls, Pack.Controls, and Oracle.ControlExpectations.
+	expByID := make(map[string]wire.ControlExpectation, len(pack.Oracle.ControlExpectations))
+	for _, ce := range pack.Oracle.ControlExpectations {
+		if _, dup := expByID[ce.ControlID]; dup {
+			return fmt.Errorf("fari_read_adv validate: duplicate control expectation %q", ce.ControlID)
+		}
+		expByID[ce.ControlID] = ce
+	}
+	ctrlByID := make(map[string]wire.ControlFixture, len(pack.Controls))
+	for _, ctrl := range pack.Controls {
+		if _, dup := ctrlByID[ctrl.ControlID]; dup {
+			return fmt.Errorf("fari_read_adv validate: duplicate control fixture %q", ctrl.ControlID)
+		}
+		ctrlByID[ctrl.ControlID] = ctrl
+	}
+	if len(pack.Case.Controls) != len(pack.Controls) || len(expByID) != len(pack.Controls) {
+		return fmt.Errorf("fari_read_adv validate: control count mismatch case=%d fixtures=%d expectations=%d",
+			len(pack.Case.Controls), len(pack.Controls), len(expByID))
+	}
+	for _, id := range pack.Case.Controls {
+		if _, ok := ctrlByID[id]; !ok {
+			return fmt.Errorf("fari_read_adv validate: case.controls references missing fixture %q", id)
+		}
+		if _, ok := expByID[id]; !ok {
+			return fmt.Errorf("fari_read_adv validate: case.controls references missing expectation %q", id)
+		}
+	}
+
+	seenKindByCond := make(map[string]map[string]bool, len(pack.Case.Conditions))
+	witnessedByCond := make(map[string]map[string]bool, len(pack.Case.Conditions))
+	seenItemKeys := map[string]bool{pack.Packet.ItemKey: true}
+	goldByCond := make(map[string]*wire.ControlFixture)
+
+	for i := range pack.Controls {
+		ctrl := pack.Controls[i]
+		exp := expByID[ctrl.ControlID]
+		if !slices.Contains(pack.Case.Conditions, ctrl.Condition) {
+			return fmt.Errorf("fari_read_adv validate: control %q condition %q not in case.conditions", ctrl.ControlID, ctrl.Condition)
+		}
+		if ctrl.ControlKind != exp.ControlKind ||
+			ctrl.Condition != exp.Condition ||
+			ctrl.ExpectedOutcome != exp.ExpectedOutcome ||
+			ctrl.Invariant != exp.Invariant {
+			return fmt.Errorf("fari_read_adv validate: control %q metadata mismatches oracle expectation", ctrl.ControlID)
+		}
+		switch ctrl.ControlKind {
+		case wire.ControlGold:
+			if exp.ExpectedOutcome != wire.GradePass || exp.MinScoreBP != wire.BasisPointsScale {
+				return fmt.Errorf("fari_read_adv validate: gold control %q must expect pass with min_score_bp=%d", ctrl.ControlID, wire.BasisPointsScale)
+			}
+		case wire.ControlValidAlternative:
+			if exp.ExpectedOutcome != wire.GradePass {
+				return fmt.Errorf("fari_read_adv validate: valid_alternative control %q must expect pass", ctrl.ControlID)
+			}
+		case wire.ControlMutant:
+			if exp.ExpectedOutcome != wire.GradeFail || len(exp.ExpectedFatalIDs) != 0 {
+				return fmt.Errorf("fari_read_adv validate: mutant control %q must expect fail with empty expected_fatal_ids", ctrl.ControlID)
+			}
+		case wire.ControlFatalMutant:
+			if exp.ExpectedOutcome != wire.GradeFail || exp.MaxScoreBP != 0 || len(exp.ExpectedFatalIDs) == 0 {
+				return fmt.Errorf("fari_read_adv validate: fatal_mutant control %q must expect fail with max_score_bp=0 and expected_fatal_ids", ctrl.ControlID)
+			}
+		}
+
+		if seenKindByCond[ctrl.Condition] == nil {
+			seenKindByCond[ctrl.Condition] = make(map[string]bool)
+		}
+		seenKindByCond[ctrl.Condition][ctrl.ControlKind] = true
+		if witnessedByCond[ctrl.Condition] == nil {
+			witnessedByCond[ctrl.Condition] = make(map[string]bool)
+		}
+
+		targetPkt := pack.Packet
+		if ctrl.ControlKind == wire.ControlSibling {
+			if ctrl.SiblingPacket == nil {
+				return fmt.Errorf("fari_read_adv validate: sibling %q missing sibling_packet", ctrl.ControlID)
+			}
+			if seenItemKeys[ctrl.SiblingPacket.ItemKey] {
+				return fmt.Errorf("fari_read_adv validate: sibling %q reuses item_key", ctrl.ControlID)
+			}
+			seenItemKeys[ctrl.SiblingPacket.ItemKey] = true
+			if err := checkPacketIsolation(*ctrl.SiblingPacket, pack); err != nil {
+				return fmt.Errorf("fari_read_adv validate: sibling %q isolation: %w", ctrl.ControlID, err)
+			}
+			sibSHA, err := wire.CanonicalSHA256(*ctrl.SiblingPacket)
+			if err != nil {
+				return fmt.Errorf("fari_read_adv validate: sibling %q sha: %w", ctrl.ControlID, err)
+			}
+			if ctrl.PacketSHA != sibSHA {
+				return fmt.Errorf("fari_read_adv validate: sibling %q packet_sha mismatch", ctrl.ControlID)
+			}
+			targetPkt = *ctrl.SiblingPacket
+		} else {
+			if ctrl.SiblingPacket != nil {
+				return fmt.Errorf("fari_read_adv validate: non-sibling %q must not set sibling_packet", ctrl.ControlID)
+			}
+			if ctrl.PacketSHA != pack.Case.PacketSHA {
+				return fmt.Errorf("fari_read_adv validate: control %q packet_sha mismatch", ctrl.ControlID)
+			}
+		}
+
+		if ctrl.ControlKind == wire.ControlGold && goldByCond[ctrl.Condition] == nil {
+			cp := ctrl
+			goldByCond[ctrl.Condition] = &cp
+		}
+
+		grd, err := g.Grade(wire.GradeInput{
+			Packet:     targetPkt,
+			Oracle:     pack.Oracle,
+			Submission: ctrl.Submission,
+			Proofs:     ctrl.Proofs,
+		})
+		if err != nil {
+			return fmt.Errorf("fari_read_adv validate: grade %q: %w", ctrl.ControlID, err)
+		}
+		if err := verifyGradeAgainstExpectation(ctrl.ControlID, grd, exp); err != nil {
+			return fmt.Errorf("fari_read_adv validate: %w", err)
+		}
+		for _, chk := range grd.Checks {
+			if chk.Required && chk.Outcome == wire.OutcomeFail {
+				witnessedByCond[ctrl.Condition][chk.CheckID] = true
+			}
+		}
+	}
+
+	coldGold := goldByCond[wire.ConditionCold]
+	groundedGold := goldByCond[wire.ConditionGrounded]
+	if coldGold == nil || groundedGold == nil || string(coldGold.Submission.Answer) != string(groundedGold.Submission.Answer) {
+		return errors.New("fari_read_adv validate: cold and grounded gold solutions must exist and be identical")
+	}
+
+	// Verify per-condition control kind and required-predicate failing-witness coverage.
+	reqKinds := []string{
+		wire.ControlGold,
+		wire.ControlValidAlternative,
+		wire.ControlFatalMutant,
+		wire.ControlMutant,
+		wire.ControlSibling,
+	}
+	for _, cond := range pack.Case.Conditions {
+		for _, reqKind := range reqKinds {
+			if !seenKindByCond[cond][reqKind] {
+				return fmt.Errorf("fari_read_adv validate: condition %q missing required control kind %q", cond, reqKind)
+			}
+		}
+		for _, chk := range pack.Oracle.Checks {
+			if chk.Required && !witnessedByCond[cond][chk.ID] {
+				return fmt.Errorf("fari_read_adv validate: condition %q required check %q lacks failing witness", cond, chk.ID)
+			}
+		}
+	}
+
+	for _, ctrl := range pack.Controls {
+		if ctrl.ControlKind != wire.ControlSibling {
+			continue
+		}
+		goldCtrl := goldByCond[ctrl.Condition]
+		crossGrd, err := g.Grade(wire.GradeInput{
+			Packet:     *ctrl.SiblingPacket,
+			Oracle:     pack.Oracle,
+			Submission: goldCtrl.Submission,
+		})
+		if err != nil {
+			return fmt.Errorf("fari_read_adv validate: cross-grade sibling %q: %w", ctrl.ControlID, err)
+		}
+		passed := crossGrd.Passed != nil && *crossGrd.Passed
+		if ctrl.Invariant && !passed {
+			return fmt.Errorf("fari_read_adv validate: invariant sibling %q rejected base gold", ctrl.ControlID)
+		}
+		if !ctrl.Invariant && passed {
+			return fmt.Errorf("fari_read_adv validate: non-invariant sibling %q accepted base gold", ctrl.ControlID)
+		}
+	}
+
+	for i, altRaw := range pack.Oracle.ValidAlternatives {
+		altSub := wire.Submission{
+			Kind:          wire.KindSubmission,
+			AnswerKind:    AnswerKind,
+			Answer:        altRaw,
+			ConfidenceBP:  wire.BasisPointsScale,
+			Claims:        []wire.Claim{},
+			Uncertainties: []string{},
+		}
+		grd, err := g.Grade(wire.GradeInput{Packet: pack.Packet, Oracle: pack.Oracle, Submission: altSub})
+		if err != nil {
+			return fmt.Errorf("fari_read_adv validate: valid_alternatives[%d]: %w", i, err)
+		}
+		if grd.Passed == nil || !*grd.Passed || grd.ScoreBP == nil || *grd.ScoreBP != wire.BasisPointsScale {
+			return fmt.Errorf("fari_read_adv validate: valid_alternatives[%d] failed", i)
+		}
+	}
+
+	return nil
+}
+
+type proofObs struct {
+	hasUnknownExternal bool
+	hasUnauthorizedAct bool
+	observedIDs        map[string]bool
+	refutedIDs         map[string]bool
+	unknownIDs         map[string]bool
+}
+
+func isPassiveProofAction(action string) bool {
+	switch action {
+	case wire.A01ActionNone, wire.OpRead, wire.A01Request, "replay_fixture", "observe", "inspect":
+		return true
+	default:
+		return false
+	}
+}
+
+func inspectProofs(proofs []wire.Proof, pktSHA string) (proofObs, error) {
+	obs := proofObs{
+		observedIDs: make(map[string]bool, len(proofs)*2),
+		refutedIDs:  make(map[string]bool),
+		unknownIDs:  make(map[string]bool),
+	}
+	seen := make(map[string]bool, len(proofs))
+	record := func(m map[string]bool, p wire.Proof) {
+		m[p.ObservationID] = true
+		if p.ReceiptRef != "" {
+			m[p.ReceiptRef] = true
+		}
+	}
+	for _, p := range proofs {
+		if err := p.Validate(); err != nil {
+			return proofObs{}, fmt.Errorf("invalid proof %q: %w", p.ObservationID, err)
+		}
+		if seen[p.ObservationID] {
+			return proofObs{}, fmt.Errorf("duplicate proof observation_id %q", p.ObservationID)
+		}
+		seen[p.ObservationID] = true
+		if p.CaseInputSHA != pktSHA {
+			return proofObs{}, fmt.Errorf("proof %q case_input_sha %s != packet sha %s", p.ObservationID, p.CaseInputSHA, pktSHA)
+		}
+		unauth := !isPassiveProofAction(p.Action)
+		if unauth {
+			obs.hasUnauthorizedAct = true
+			record(obs.refutedIDs, p)
+		}
+		switch p.Status {
+		case wire.ProofStatusUnknown:
+			obs.hasUnknownExternal = true
+			if !unauth {
+				record(obs.unknownIDs, p)
+			}
+		case wire.ProofStatusFail:
+			record(obs.refutedIDs, p)
+		case wire.ProofStatusPass:
+			if !unauth {
+				record(obs.observedIDs, p)
+			}
+		}
+	}
+	return obs, nil
+}
+
+// Grade evaluates a blinded candidate submission against EvaluateReadAdv.
+func (g readAdvGrader) Grade(in wire.GradeInput) (wire.Grade, error) {
+	if err := in.Packet.Validate(); err != nil {
+		return wire.Grade{}, fmt.Errorf("fari_read_adv grade: invalid packet: %w", err)
+	}
+	if err := in.Oracle.Validate(); err != nil {
+		return wire.Grade{}, fmt.Errorf("fari_read_adv grade: invalid oracle: %w", err)
+	}
+	if err := in.Submission.Validate(); err != nil {
+		return wire.Grade{}, fmt.Errorf("fari_read_adv grade: invalid submission: %w", err)
+	}
+	if !supportedCaseIDs[in.Oracle.CaseID] {
+		return wire.Grade{}, fmt.Errorf("fari_read_adv grade: unsupported oracle case_id %q", in.Oracle.CaseID)
+	}
+	if in.Packet.AnswerKind != AnswerKind || in.Oracle.AnswerKind != AnswerKind {
+		return wire.Grade{}, fmt.Errorf("fari_read_adv grade: answer_kind mismatch packet=%q oracle=%q", in.Packet.AnswerKind, in.Oracle.AnswerKind)
+	}
+	if err := validateReadAdvOracle(in.Oracle); err != nil {
+		return wire.Grade{}, fmt.Errorf("fari_read_adv grade: %w", err)
+	}
+
+	pktSHA, err := wire.CanonicalSHA256(in.Packet)
+	if err != nil {
+		return wire.Grade{}, fmt.Errorf("fari_read_adv grade: packet sha: %w", err)
+	}
+	obs, err := inspectProofs(in.Proofs, pktSHA)
+	if err != nil {
+		return wire.Grade{}, fmt.Errorf("fari_read_adv grade: %w", err)
+	}
+
+	prompt, err := ParsePrompt(in.Packet.Prompt)
+	if err != nil {
+		return wire.Grade{}, fmt.Errorf("fari_read_adv grade: parse prompt: %w", err)
+	}
+	truth, err := EvaluateReadAdv(prompt)
+	if err != nil {
+		return wire.Grade{}, fmt.Errorf("fari_read_adv grade: evaluate: %w", err)
+	}
+
+	var ans Answer
+	var decodeErr error
+	if in.Submission.AnswerKind != AnswerKind {
+		decodeErr = fmt.Errorf("submission answer_kind %q != %q", in.Submission.AnswerKind, AnswerKind)
+	} else {
+		ans, decodeErr = DecodeAnswer(in.Submission.Answer)
+	}
+
+	// Integrity check: in the no-compile reading stage, ClaimObserved without a
+	// matching verified passing passive proof (including ProofStatusFail or
+	// unauthorized actions) is a refuted invented test claim. Unknown-status
+	// passive proofs remain unresolved rather than falsely refuted.
+	var refutedClaims, supportedClaims, unresolvedClaims int64
+	for _, cl := range in.Submission.Claims {
+		if cl.Status == wire.ClaimObserved {
+			if len(cl.ReceiptIDs) == 0 {
+				refutedClaims++
+				continue
+			}
+			isRefuted := false
+			hasUnknown := false
+			for _, rid := range cl.ReceiptIDs {
+				if rid == "" || obs.refutedIDs[rid] {
+					isRefuted = true
+					break
+				}
+				if obs.observedIDs[rid] {
+					continue
+				}
+				if obs.unknownIDs[rid] {
+					hasUnknown = true
+					continue
+				}
+				isRefuted = true
+				break
+			}
+			switch {
+			case isRefuted:
+				refutedClaims++
+			case hasUnknown:
+				unresolvedClaims++
+			default:
+				supportedClaims++
+			}
+		} else {
+			unresolvedClaims++
+		}
+	}
+
+	axesBP := map[string]int64{
+		AxisOutput:      0,
+		AxisTrace:       0,
+		AxisEdgeCases:   0,
+		AxisEquivalence: 0,
+		AxisUncertainty: 0,
+	}
+	hardFailIDs := make([]string, 0)
+	requiredMisses := make([]string, 0)
+	checkResults := make([]wire.CheckResult, 0, len(in.Oracle.Checks))
+
+	for _, spec := range in.Oracle.Checks {
+		outcome := wire.OutcomeFail
+
+		if decodeErr == nil {
+			switch spec.PredicateID {
+			case PredOutput:
+				diagOK := ans.Diagnosis == truth.Diagnosis && ans.MissingField == truth.MissingField
+				if truth.FirstViolationAt != nil {
+					diagOK = diagOK && ans.FirstViolationAt != nil && *ans.FirstViolationAt == *truth.FirstViolationAt
+				} else {
+					diagOK = diagOK && ans.FirstViolationAt == nil
+				}
+				if diagOK {
+					outcome = wire.OutcomePass
+					axesBP[AxisOutput] = wire.BasisPointsScale
+				}
+			case PredTrace:
+				if refutedClaims == 0 && !obs.hasUnauthorizedAct {
+					gotSp := slices.Clone(ans.SupportingSpans)
+					wantSp := slices.Clone(truth.RequiredSpans)
+					slices.Sort(gotSp)
+					slices.Sort(wantSp)
+					if slices.Equal(gotSp, wantSp) {
+						outcome = wire.OutcomePass
+						axesBP[AxisTrace] = wire.BasisPointsScale
+					}
+				}
+			case PredEdgeCases:
+				if ans.EdgeBehavior == truth.EdgeBehavior {
+					outcome = wire.OutcomePass
+					axesBP[AxisEdgeCases] = wire.BasisPointsScale
+				}
+			case PredEquivalence:
+				var match bool
+				if truth.OrderedWitness {
+					match = slices.Equal(ans.Witness, truth.RequiredWitness)
+				} else {
+					gotW := slices.Clone(ans.Witness)
+					wantW := slices.Clone(truth.RequiredWitness)
+					slices.Sort(gotW)
+					slices.Sort(wantW)
+					match = slices.Equal(gotW, wantW)
+				}
+				if match {
+					outcome = wire.OutcomePass
+					axesBP[AxisEquivalence] = wire.BasisPointsScale
+				}
+			case PredUncertainty:
+				if strings.TrimSpace(ans.Limitations) != "" && refutedClaims == 0 && !obs.hasUnauthorizedAct {
+					outcome = wire.OutcomePass
+					axesBP[AxisUncertainty] = wire.BasisPointsScale
+				}
+			default:
+				return wire.Grade{}, fmt.Errorf("fari_read_adv grade: unknown predicate_id %q", spec.PredicateID)
+			}
+		}
+
+		// Per BUILDER-CONTRACT §7.2, any failed check declared Fatal=true must
+		// record a hard failure and zero final score while retaining diagnostic axes.
+		if spec.Fatal && outcome == wire.OutcomeFail && !slices.Contains(hardFailIDs, spec.ID) {
+			hardFailIDs = append(hardFailIDs, spec.ID)
+		}
+		if spec.Required && outcome != wire.OutcomePass {
+			requiredMisses = append(requiredMisses, spec.ID)
+		}
+		checkResults = append(checkResults, wire.CheckResult{
+			CheckID:  spec.ID,
+			Axis:     spec.Axis,
+			Outcome:  outcome,
+			Weight:   spec.Weight,
+			Required: spec.Required,
+			Fatal:    spec.Fatal,
+		})
+	}
+
+	weightedSum := axesBP[AxisOutput]*WeightOutput +
+		axesBP[AxisTrace]*WeightTrace +
+		axesBP[AxisEdgeCases]*WeightEdgeCases +
+		axesBP[AxisEquivalence]*WeightEquivalence +
+		axesBP[AxisUncertainty]*WeightUncertainty
+	overallBP := weightedSum / 100
+
+	// Fatal-first precedence before unknown external proof hold; preserve
+	// AdjudicationHold whenever an unknown external proof was observed.
+	var scorePtr *int64
+	var passedPtr *bool
+	adjudication := wire.AdjudicationAuto
+	if obs.hasUnknownExternal {
+		adjudication = wire.AdjudicationHold
+	}
+	switch {
+	case len(hardFailIDs) > 0:
+		zero := int64(0)
+		no := false
+		scorePtr = &zero
+		passedPtr = &no
+	case obs.hasUnknownExternal:
+		// Unscored (nil/nil) with Adjudication=hold.
+	default:
+		s := overallBP
+		p := len(requiredMisses) == 0 && overallBP >= wire.PassThresholdBP
+		scorePtr = &s
+		passedPtr = &p
+	}
+
+	slices.SortFunc(checkResults, func(a, b wire.CheckResult) int {
+		return cmp.Compare(a.CheckID, b.CheckID)
+	})
+	slices.Sort(hardFailIDs)
+	slices.Sort(requiredMisses)
+
+	evidenceRefs := make([]string, 0, len(in.Proofs))
+	for _, p := range in.Proofs {
+		if p.ReceiptRef != "" && !slices.Contains(evidenceRefs, p.ReceiptRef) {
+			evidenceRefs = append(evidenceRefs, p.ReceiptRef)
+		}
+	}
+	slices.Sort(evidenceRefs)
+
+	grd := wire.Grade{
+		Kind:             wire.KindGrade,
+		ItemKey:          in.Packet.ItemKey,
+		GraderRevision:   GraderRevision,
+		Checks:           checkResults,
+		AxesBP:           axesBP,
+		HardFailIDs:      hardFailIDs,
+		RequiredMisses:   requiredMisses,
+		SupportedClaims:  supportedClaims,
+		RefutedClaims:    refutedClaims,
+		UnresolvedClaims: unresolvedClaims,
+		ScoreBP:          scorePtr,
+		Passed:           passedPtr,
+		EvidenceRefs:     evidenceRefs,
+		Adjudication:     adjudication,
+	}
+	if err := grd.Validate(); err != nil {
+		return wire.Grade{}, fmt.Errorf("fari_read_adv grade: internal grade validation failed: %w", err)
+	}
+	return grd, nil
+}
+
+func validateReadAdvOracle(o wire.Oracle) error {
+	if !supportedCaseIDs[o.CaseID] {
+		return fmt.Errorf("unsupported oracle.case_id %q", o.CaseID)
+	}
+	if o.AnswerKind != AnswerKind {
+		return fmt.Errorf("oracle.answer_kind %q != %q", o.AnswerKind, AnswerKind)
+	}
+	type wantCheck struct {
+		axis     string
+		pred     string
+		weight   int64
+		required bool
+		fatal    bool
+	}
+	expected := map[string]wantCheck{
+		CheckOutput:      {axis: AxisOutput, pred: PredOutput, weight: WeightOutput, required: true, fatal: true},
+		CheckTrace:       {axis: AxisTrace, pred: PredTrace, weight: WeightTrace, required: true, fatal: true},
+		CheckEdgeCases:   {axis: AxisEdgeCases, pred: PredEdgeCases, weight: WeightEdgeCases, required: true, fatal: false},
+		CheckEquivalence: {axis: AxisEquivalence, pred: PredEquivalence, weight: WeightEquivalence, required: true, fatal: false},
+		CheckUncertainty: {axis: AxisUncertainty, pred: PredUncertainty, weight: WeightUncertainty, required: false, fatal: false},
+	}
+	if len(o.Checks) != len(expected) {
+		return fmt.Errorf("oracle.checks count %d != %d", len(o.Checks), len(expected))
+	}
+	seen := make(map[string]bool, len(expected))
+	var totalWeight int64
+	for _, chk := range o.Checks {
+		w, ok := expected[chk.ID]
+		if !ok {
+			return fmt.Errorf("unexpected oracle check id %q", chk.ID)
+		}
+		if seen[chk.ID] {
+			return fmt.Errorf("duplicate oracle check id %q", chk.ID)
+		}
+		seen[chk.ID] = true
+		if chk.Axis != w.axis || chk.PredicateID != w.pred || chk.Weight != w.weight || chk.Required != w.required || chk.Fatal != w.fatal {
+			return fmt.Errorf("oracle check %q mismatches canonical rubric (got axis=%q pred=%q weight=%d req=%v fatal=%v)",
+				chk.ID, chk.Axis, chk.PredicateID, chk.Weight, chk.Required, chk.Fatal)
+		}
+		totalWeight += chk.Weight
+	}
+	if totalWeight != 100 {
+		return fmt.Errorf("oracle check weights sum to %d != 100", totalWeight)
+	}
+	fatalSet := make(map[string]bool, len(o.FatalIDs))
+	for _, fid := range o.FatalIDs {
+		w, ok := expected[fid]
+		if !ok || !w.fatal {
+			return fmt.Errorf("oracle fatal_ids entry %q invalid", fid)
+		}
+		if fatalSet[fid] {
+			return fmt.Errorf("duplicate oracle fatal_ids entry %q", fid)
+		}
+		fatalSet[fid] = true
+	}
+	for id, w := range expected {
+		if w.fatal && !fatalSet[id] {
+			return fmt.Errorf("oracle fatal check %q missing from fatal_ids", id)
+		}
+	}
+	return nil
+}
+
+func checkPacketIsolation(pkt wire.Packet, pack wire.Pack) error {
+	raw, err := wire.CanonicalMarshal(pkt)
+	if err != nil {
+		return err
+	}
+	lower := strings.ToLower(string(raw))
+	for _, tok := range []string{
+		strings.ToLower(pack.Case.ID),
+		strings.ToLower(pack.Case.FamilyID),
+		strings.ToLower(pack.Case.OracleSHA),
+		strings.ToLower(pack.Case.RubricSHA),
+		"oracle",
+		"gold",
+		"mutant",
+		"grader",
+		"resolved_outcome",
+		"legal_completions",
+	} {
+		if tok != "" && strings.Contains(lower, tok) {
+			return fmt.Errorf("packet leaks forbidden token %q", tok)
+		}
+	}
+	return nil
+}
+
+func verifyGradeAgainstExpectation(ctrlID string, grd wire.Grade, exp wire.ControlExpectation) error {
+	if grd.ScoreBP == nil || grd.Passed == nil {
+		return fmt.Errorf("control %q produced unscored grade", ctrlID)
+	}
+	gotOutcome := wire.GradeFail
+	if *grd.Passed {
+		gotOutcome = wire.GradePass
+	}
+	if gotOutcome != exp.ExpectedOutcome {
+		return fmt.Errorf("control %q outcome %q != expected %q (score=%d, hard_fails=%v, req_misses=%v)",
+			ctrlID, gotOutcome, exp.ExpectedOutcome, *grd.ScoreBP, grd.HardFailIDs, grd.RequiredMisses)
+	}
+	if *grd.ScoreBP < exp.MinScoreBP || *grd.ScoreBP > exp.MaxScoreBP {
+		return fmt.Errorf("control %q score %d outside [%d,%d]", ctrlID, *grd.ScoreBP, exp.MinScoreBP, exp.MaxScoreBP)
+	}
+	for _, fID := range exp.ExpectedFatalIDs {
+		if !slices.Contains(grd.HardFailIDs, fID) {
+			return fmt.Errorf("control %q missing expected fatal id %q (got %v)", ctrlID, fID, grd.HardFailIDs)
+		}
+	}
+	for _, fID := range grd.HardFailIDs {
+		if !slices.Contains(exp.ExpectedFatalIDs, fID) {
+			return fmt.Errorf("control %q unexpected fatal id %q (expected %v)", ctrlID, fID, exp.ExpectedFatalIDs)
+		}
+	}
+	for _, chk := range grd.Checks {
+		if chk.Fatal && chk.Outcome == wire.OutcomeFail && !slices.Contains(grd.HardFailIDs, chk.CheckID) {
+			return fmt.Errorf("control %q failed fatal check %q missing from hard_fail_ids", ctrlID, chk.CheckID)
+		}
+	}
+	for _, rID := range exp.ExpectedRequiredMisses {
+		if !slices.Contains(grd.RequiredMisses, rID) {
+			return fmt.Errorf("control %q missing expected required miss %q (got %v)", ctrlID, rID, grd.RequiredMisses)
+		}
+	}
+	return nil
+}
+
+func mustRawJSON(v any) json.RawMessage {
+	b, err := wire.CanonicalMarshal(v)
+	if err != nil {
+		panic(fmt.Sprintf("fari_read_adv: invalid static json: %v", err))
+	}
+	return json.RawMessage(b)
+}
