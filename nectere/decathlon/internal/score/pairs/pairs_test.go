@@ -477,6 +477,14 @@ func TestMatchedRoots(t *testing.T) {
 		if _, err := pairs.Match(defaultContrast(), []pairs.Observation{badInvResp}); !errors.Is(err, pairs.ErrInvalidObservation) {
 			t.Fatalf("expected ErrInvalidObservation for non-zero invalid_response, got %v", err)
 		}
+		for _, term := range []string{wire.TermInvalidResponse, wire.TermSubjectTimeout} {
+			heldTerm := makeObs(t, obsOpt{familyID: "f_held_" + term, armID: "arm_treat", term: term, scoreBP: intPtr(0), passed: boolPtr(false)})
+			heldTerm.Grade.Adjudication = wire.AdjudicationHold
+			heldTerm.Grade.HardFailIDs = []string{"fatal_chk"}
+			if _, err := pairs.Match(defaultContrast(), []pairs.Observation{heldTerm}); !errors.Is(err, pairs.ErrInvalidObservation) {
+				t.Fatalf("expected ErrInvalidObservation for held non-mixed %q, got %v", term, err)
+			}
+		}
 		badC := defaultContrast()
 		badC.BaselineArm = badC.TreatmentArm
 		if _, err := pairs.Match(badC, nil); !errors.Is(err, pairs.ErrInvalidContrast) {

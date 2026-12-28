@@ -738,14 +738,30 @@ func TestUXBasicAxisNamingAndRefutedHold(t *testing.T) {
 			ReceiptIDs: []string{visWitness.Proofs[0].ObservationID},
 		},
 	}
+	subRefutedSHA, err := wire.CanonicalSHA256(subWithRefuted)
+	if err != nil {
+		t.Fatalf("canonical sha for subWithRefuted: %v", err)
+	}
+	refutedProofs := rebindProofs(visWitness.Proofs, u01.Case.PacketSHA)
+	for i := range refutedProofs {
+		refutedProofs[i].ArtifactSHA = subRefutedSHA
+	}
 	refutedGrd, err := grader.Grade(wire.GradeInput{
 		Packet:     u01.Packet,
 		Oracle:     u01.Oracle,
 		Submission: subWithRefuted,
-		Proofs:     rebindProofs(visWitness.Proofs, u01.Case.PacketSHA),
+		Proofs:     refutedProofs,
 	})
 	if err != nil {
 		t.Fatalf("grade refuted claim: %v", err)
+	}
+	for _, chk := range refutedGrd.Checks {
+		if chk.Outcome == wire.OutcomeUnknown {
+			t.Fatalf("expected zero OutcomeUnknown checks, got %+v", chk)
+		}
+	}
+	if refutedGrd.ScoreBP == nil {
+		t.Fatalf("expected non-nil ScoreBP when unknownExternal=false, got nil (adj=%q)", refutedGrd.Adjudication)
 	}
 	if refutedGrd.RefutedClaims == 0 {
 		t.Fatalf("expected RefutedClaims > 0, got %d", refutedGrd.RefutedClaims)

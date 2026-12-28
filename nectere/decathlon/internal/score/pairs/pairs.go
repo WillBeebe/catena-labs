@@ -331,6 +331,9 @@ func extractScore(obs Observation, metric string) (valBP int64, passed bool, sco
 	if obs.Mixed {
 		return 0, false, false
 	}
+	if obs.Grade != nil && obs.Grade.Adjudication == wire.AdjudicationHold {
+		return 0, false, false
+	}
 	switch obs.Termination {
 	case wire.TermInvalidResponse, wire.TermSubjectTimeout:
 		// Per BUILDER-CONTRACT §6, malformed subject response or subject

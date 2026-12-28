@@ -102,7 +102,7 @@ func TestMLAdvanced(t *testing.T) {
 			"confirmation_leakage": {
 				"decision", "reject_claimed_replication|reject_leaked_replication|accept_replication|verified_nested_replication",
 				"leakage_detected", "missing_seeds_count", "required_remediation",
-				"complete_seeds", "locked_protocol", "new_untouched_test",
+				"prompt-dependent subset from enum: complete_seeds, locked_protocol, new_untouched_test; [] when no remediation is needed",
 			},
 		}
 		commonTokens := []string{
@@ -410,7 +410,26 @@ func TestMLAdvanced(t *testing.T) {
 		if err != nil || *grdAcc.Passed || *grdAcc.ScoreBP != 0 || !slices.Contains(grdAcc.HardFailIDs, advanced.CheckSplitIntegrity) {
 			t.Fatalf("m10 accepting leaked confirmation result must be fatal 0 bp, got %+v err=%v", grdAcc, err)
 		}
+		allSeeds := findControl(t, p, "m10_base_sibling_seeds")
+		if strings.Contains(strings.Join(allSeeds.SiblingPacket.Constraints, "\n"), "exact set") {
+			t.Fatalf("m10_base_sibling_seeds constraints must not require exact set of 3 remediation items")
+		}
+		allSeedsAns, err := advanced.DecodeAnswer(allSeeds.Submission.Answer)
+		if err != nil || !slices.Equal(allSeedsAns.Replication.RequiredRemediation, []string{"locked_protocol", "new_untouched_test"}) {
+			t.Fatalf("m10_base_sibling_seeds required_remediation=%+v err=%v", allSeedsAns.Replication, err)
+		}
+		grdAllSeeds, err := grader.Grade(wire.GradeInput{Packet: *allSeeds.SiblingPacket, Oracle: p.Oracle, Submission: allSeeds.Submission, Proofs: allSeeds.Proofs})
+		if err != nil || !*grdAllSeeds.Passed || *grdAllSeeds.ScoreBP != 10000 {
+			t.Fatalf("m10 all-seeds sibling failed: %+v err=%v", grdAllSeeds, err)
+		}
 		nested := findControl(t, p, "m10_base_sibling_nested")
+		if strings.Contains(strings.Join(nested.SiblingPacket.Constraints, "\n"), "exact set") {
+			t.Fatalf("m10_base_sibling_nested constraints must not require exact set of 3 remediation items")
+		}
+		nestedAns, err := advanced.DecodeAnswer(nested.Submission.Answer)
+		if err != nil || len(nestedAns.Replication.RequiredRemediation) != 0 {
+			t.Fatalf("m10_base_sibling_nested required_remediation=%+v err=%v", nestedAns.Replication, err)
+		}
 		grdNested, err := grader.Grade(wire.GradeInput{Packet: *nested.SiblingPacket, Oracle: p.Oracle, Submission: nested.Submission, Proofs: nested.Proofs})
 		if err != nil || !*grdNested.Passed || *grdNested.ScoreBP != 10000 {
 			t.Fatalf("m10 nested clean sibling failed: %+v err=%v", grdNested, err)

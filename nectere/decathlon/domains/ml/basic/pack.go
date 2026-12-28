@@ -166,7 +166,21 @@ func mlConstraintsForMode(mode string) []string {
 
 type mlPublicExample struct {
 	Prompt MLPrompt `json:"prompt"`
-	Answer MLAnswer `json:"answer"`
+	Answer any      `json:"answer"`
+}
+
+type mlImbalancePublicAnswer struct {
+	Disposition              string   `json:"disposition"`
+	Units                    string   `json:"units"`
+	Assumptions              []string `json:"assumptions"`
+	ExplicitSplit            string   `json:"explicit_split"`
+	ReproducibleCheck        string   `json:"reproducible_check"`
+	Pins                     MLPins   `json:"pins"`
+	TestUntouched            bool     `json:"test_untouched"`
+	AccuracyBP               int64    `json:"accuracy_bp"`
+	MinorityRecallBP         int64    `json:"minority_recall_bp"`
+	AdequateFromAccuracyOnly bool     `json:"adequate_from_accuracy_only"`
+	Evidence                 []string `json:"evidence"`
 }
 
 func mlPublicExamplesForMode(mode string) []json.RawMessage {
@@ -302,7 +316,7 @@ func mlPublicExamplesForMode(mode string) []json.RawMessage {
 				Pins:      pins,
 				Imbalance: exImb,
 			},
-			Answer: MLAnswer{
+			Answer: mlImbalancePublicAnswer{
 				Disposition:              "reject_accuracy_only",
 				Units:                    "basis points (10000 = 100%)",
 				Assumptions:              []string{"binary_classification", "always_majority_predicts_zero_minority_positives"},

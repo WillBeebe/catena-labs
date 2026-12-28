@@ -82,7 +82,7 @@ func mlAdvConstraints(mode string) []string {
 		)
 	case "confirmation_leakage":
 		return append(common,
-			"Required mode object replication: {decision: string enum (reject_claimed_replication|reject_leaked_replication|accept_replication|verified_nested_replication), leakage_detected: bool, missing_seeds_count: int64, required_remediation: []string (exact set from enum: complete_seeds, locked_protocol, new_untouched_test)}.",
+			"Required mode object replication: {decision: string enum (reject_claimed_replication|reject_leaked_replication|accept_replication|verified_nested_replication), leakage_detected: bool, missing_seeds_count: int64, required_remediation: []string (prompt-dependent subset from enum: complete_seeds, locked_protocol, new_untouched_test; [] when no remediation is needed)}.",
 		)
 	default:
 		panic(fmt.Sprintf("ml_advanced: unknown constraint mode %q", mode))

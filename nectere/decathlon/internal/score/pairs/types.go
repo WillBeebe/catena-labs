@@ -169,8 +169,11 @@ func (o Observation) Validate() error {
 			}
 		}
 		// Per BUILDER-CONTRACT §6, invalid_response and subject_timeout are
-		// included as 0 and fail when scored; reject contradictory non-zero/pass grades.
+		// included as 0 and fail when scored; reject contradictory non-zero/pass or held grades.
 		if (o.Termination == wire.TermInvalidResponse || o.Termination == wire.TermSubjectTimeout) && !o.Mixed {
+			if o.Grade.Adjudication == wire.AdjudicationHold {
+				return fmt.Errorf("%w: termination %q cannot carry adjudication %q", ErrInvalidObservation, o.Termination, wire.AdjudicationHold)
+			}
 			if o.Grade.ScoreBP != nil && *o.Grade.ScoreBP != 0 {
 				return fmt.Errorf("%w: termination %q cannot carry non-zero score_bp %d", ErrInvalidObservation, o.Termination, *o.Grade.ScoreBP)
 			}

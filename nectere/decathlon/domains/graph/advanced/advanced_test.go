@@ -457,5 +457,30 @@ func TestGraphAdvanced(t *testing.T) {
 		if gFatalRefuted.ScoreBP == nil || *gFatalRefuted.ScoreBP != 0 || gFatalRefuted.Passed == nil || *gFatalRefuted.Passed {
 			t.Fatalf("fatal+refuted must preserve fatal-first 0/false: score=%v passed=%v", gFatalRefuted.ScoreBP, gFatalRefuted.Passed)
 		}
+
+		// Mixed proof on chk_eff_01: failed receipt + unknown external proof -> RefutedClaims=1, UnresolvedClaims=0, Hold.
+		unkProof := p06.Controls[0].Proofs[0]
+		unkProof.ObservationID = "obs_unknown_eff"
+		unkProof.Status = wire.ProofStatusUnknown
+		unkProof.ReceiptRef = "fixture://graph/advanced/unknown_eff"
+		mixedSub := p06.Controls[0].Submission
+		mixedSub.Claims = []wire.Claim{{
+			CheckID:    "chk_eff_01",
+			Status:     wire.ClaimObserved,
+			ReceiptIDs: []string{failProof.ObservationID},
+		}}
+		gMixedEff, err := grader.Grade(wire.GradeInput{
+			Packet:     p06.Packet,
+			Oracle:     p06.Oracle,
+			Submission: mixedSub,
+			Proofs:     []wire.Proof{failProof, unkProof},
+		})
+		if err != nil {
+			t.Fatalf("grade mixed chk_eff_01: %v", err)
+		}
+		if gMixedEff.RefutedClaims != 1 || gMixedEff.UnresolvedClaims != 0 || gMixedEff.Adjudication != wire.AdjudicationHold {
+			t.Fatalf("mixed chk_eff_01: refuted=%d unresolved=%d adj=%q, want 1, 0, %q",
+				gMixedEff.RefutedClaims, gMixedEff.UnresolvedClaims, gMixedEff.Adjudication, wire.AdjudicationHold)
+		}
 	})
 }

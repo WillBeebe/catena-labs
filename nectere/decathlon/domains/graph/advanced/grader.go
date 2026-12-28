@@ -992,7 +992,7 @@ func evaluateClaims(claims []wire.Claim, results map[string]wire.CheckResult, ob
 				refuted++
 				continue
 			}
-			if cr.Outcome == wire.OutcomeUnknown || len(cl.ReceiptIDs) == 0 {
+			if len(cl.ReceiptIDs) == 0 {
 				unresolved++
 				continue
 			}
@@ -1011,7 +1011,7 @@ func evaluateClaims(claims []wire.Claim, results map[string]wire.CheckResult, ob
 			switch {
 			case !allValid:
 				refuted++
-			case hasUnknown:
+			case cr.Outcome == wire.OutcomeUnknown, hasUnknown:
 				unresolved++
 			default:
 				supported++

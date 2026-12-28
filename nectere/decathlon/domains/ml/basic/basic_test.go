@@ -132,6 +132,34 @@ func TestMLBasic(t *testing.T) {
 					if err := wire.DecodeStrictValue(ex, &obj); err != nil {
 						t.Fatalf("%s %s PublicExamples[%d] invalid: %v", p.Case.ID, scope, i, err)
 					}
+					var rawEx struct {
+						Prompt json.RawMessage            `json:"prompt"`
+						Answer map[string]json.RawMessage `json:"answer"`
+					}
+					if err := wire.DecodeStrictValue(ex, &rawEx); err != nil {
+						t.Fatalf("%s %s PublicExamples[%d] raw answer invalid: %v", p.Case.ID, scope, i, err)
+					}
+					reqKeys := []string{
+						"disposition", "units", "assumptions", "explicit_split",
+						"reproducible_check", "pins", "test_untouched", "evidence",
+					}
+					switch obj.Prompt.Mode {
+					case basic.ModeSGDStep:
+						reqKeys = append(reqKeys, "gradient", "next_weight")
+					case basic.ModeGroupSplit:
+						reqKeys = append(reqKeys, "leakage_detected", "leaked_entities", "recommended_split")
+					case basic.ModeMicrobatchMean:
+						reqKeys = append(reqKeys, "joined_mean", "total_samples")
+					case basic.ModeGradAccum:
+						reqKeys = append(reqKeys, "defect_found", "first_divergent_step", "expected_grad_at_divergence", "observed_grad_at_divergence", "two_step_regression")
+					case basic.ModeImbalanceEval:
+						reqKeys = append(reqKeys, "accuracy_bp", "minority_recall_bp", "adequate_from_accuracy_only")
+					}
+					for _, k := range reqKeys {
+						if _, ok := rawEx.Answer[k]; !ok {
+							t.Fatalf("%s %s PublicExamples[%d] raw JSON answer missing required key %q (raw=%s)", p.Case.ID, scope, i, k, string(ex))
+						}
+					}
 					exAnsCanon, err := wire.CanonicalMarshal(obj.Answer)
 					if err != nil {
 						t.Fatalf("%s %s PublicExamples[%d] marshal answer: %v", p.Case.ID, scope, i, err)
