@@ -19,7 +19,7 @@ import (
 
 const (
 	// GraderRevision pins the ml/basic shard grader implementation version.
-	GraderRevision = "ml_basic_v1"
+	GraderRevision = "ml_basic_v2"
 
 	// AnswerKind is the frozen Submission.AnswerKind for M01–M05.
 	AnswerKind = "ml_engineering"

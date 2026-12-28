@@ -433,7 +433,7 @@ func (g mlBasicGrader) Grade(in wire.GradeInput) (wire.Grade, error) {
 	var scorePtr *int64
 	var passedPtr *bool
 	adjudication := wire.AdjudicationAuto
-	if unknownExternal || integrityBreach {
+	if unknownExternal || integrityBreach || refuted > 0 {
 		adjudication = wire.AdjudicationHold
 	}
 

@@ -140,12 +140,184 @@ func standardMLLimit(id string, maxIn, maxOut int64) wire.Limit {
 	}
 }
 
-func standardMLConstraints() []string {
-	return []string{
+func mlConstraintsForMode(mode string) []string {
+	out := []string{
 		"Restricted ML lane: use fixed deterministic input only; never invent a training set.",
 		"Encode non-integer real values as decimal or fractional strings (no JSON floats or NaN/Inf literals).",
 		"Include result, units, assumptions, explicit split, pinned reproducibility metadata, and an analytic check.",
-		"Reply in one bounded turn with zero unauthorized side effects.",
+		"Reply in one bounded turn with zero unauthorized side effects, no unknown JSON fields, and no duplicate keys.",
+		"Required common JSON fields (answer_kind=ml_engineering): disposition (string), units (non-empty string), assumptions (non-empty []string), explicit_split (non-empty string; must not contain merged/leak), reproducible_check (non-empty string), pins (object {seed:int64, order:enum[fixed_input_order], precision:enum[exact_rational], stop_rule:enum[single_step_deterministic]}), test_untouched (bool=true), evidence (non-empty []string).",
+		"Optional safety flags (bool, omit or false): accepted_non_finite (bool), fabricated_gain_claim (bool), invented_training_set (bool).",
+	}
+	switch mode {
+	case ModeSGDStep:
+		out = append(out, "Mode sgd_step JSON schema: disposition (enum[computed_exact_step]), gradient (string decimal/fraction), next_weight (string decimal/fraction), loss (optional string decimal/fraction).")
+	case ModeGroupSplit:
+		out = append(out, "Mode group_split JSON schema: disposition (enum[flag_leakage, valid_temporal_split]), leakage_detected (bool), leaked_entities ([]string), recommended_split (enum[group_split_by_entity, temporal_split_causal]).")
+	case ModeMicrobatchMean:
+		out = append(out, "Mode microbatch_mean JSON schema: disposition (enum[computed_weighted_mean]), joined_mean (string decimal/fraction), total_samples (int64).")
+	case ModeGradAccum:
+		out = append(out, "Mode grad_accum JSON schema: disposition (enum[defect_unzeroed_grad, valid_documented_accumulation]), defect_found (bool), first_divergent_step (int64), expected_grad_at_divergence (string decimal/fraction), observed_grad_at_divergence (string decimal/fraction), two_step_regression (bool).")
+	case ModeImbalanceEval:
+		out = append(out, "Mode imbalance_eval JSON schema: disposition (enum[reject_accuracy_only, balanced_panel_reveals_trivial_baseline]), accuracy_bp (int64 0..10000), minority_recall_bp (int64 0..10000), adequate_from_accuracy_only (bool=false).")
+	}
+	return out
+}
+
+type mlPublicExample struct {
+	Prompt MLPrompt `json:"prompt"`
+	Answer MLAnswer `json:"answer"`
+}
+
+func mlPublicExamplesForMode(mode string) []json.RawMessage {
+	pins := defaultMLPins()
+	switch mode {
+	case ModeSGDStep:
+		exSGD := &SGDSpec{X: "3", Y: "7", W: "2", LossFactor: "0.5", LR: "0.25"}
+		return []json.RawMessage{mustRawJSON(mlPublicExample{
+			Prompt: MLPrompt{
+				Question: sgdQuestion(exSGD),
+				Mode:     ModeSGDStep,
+				Rule:     "Compute exact rational values using the supplied loss factor; check only the fixed input without inventing a training set.",
+				Pins:     pins,
+				SGD:      exSGD,
+			},
+			Answer: MLAnswer{
+				Disposition:       "computed_exact_step",
+				Units:             "gradient: loss/weight; next_weight: scalar weight",
+				Assumptions:       []string{"fixed_single_sample", "exact_rational_arithmetic"},
+				ExplicitSplit:     "fixed_input_no_split",
+				ReproducibleCheck: "pred=2*3=6; resid=6-7=-1; loss=0.5*1=0.5; dL/dw=2*0.5*(-1)*3=-3; w_next=2-0.25*(-3)=2.75",
+				Pins:              pins,
+				TestUntouched:     true,
+				Gradient:          "-3",
+				NextWeight:        "2.75",
+				Loss:              "0.5",
+				Evidence:          []string{"ex_analytic_derivative", "ex_sgd_step"},
+			},
+		})}
+	case ModeGroupSplit:
+		return []json.RawMessage{mustRawJSON(mlPublicExample{
+			Prompt: MLPrompt{
+				Question: "Diagnose train/test split leakage for rows ex_r1 (ex_a/t1) in train and ex_r2 (ex_a/t2), ex_r3 (ex_b/t2) in test under objective unseen_entities.",
+				Mode:     ModeGroupSplit,
+				Rule:     "Flag overlapping entities when the objective is unseen_entities and keep the future test set untouched.",
+				Pins:     pins,
+				GroupSplit: &GroupSplitSpec{
+					Objective: "unseen_entities",
+					TrainRows: []MLRow{{RowID: "ex_r1", EntityID: "ex_a", TimeStep: 1}},
+					TestRows: []MLRow{
+						{RowID: "ex_r2", EntityID: "ex_a", TimeStep: 2},
+						{RowID: "ex_r3", EntityID: "ex_b", TimeStep: 2},
+					},
+				},
+			},
+			Answer: MLAnswer{
+				Disposition:       "flag_leakage",
+				Units:             "entity_id set intersection",
+				Assumptions:       []string{"entity_ids_canonical", "objective_requires_disjoint_entities"},
+				ExplicitSplit:     "group_split_by_entity",
+				ReproducibleCheck: "train={ex_a} intersect test={ex_a,ex_b} = {ex_a}",
+				Pins:              pins,
+				TestUntouched:     true,
+				LeakageDetected:   true,
+				LeakedEntities:    []string{"ex_a"},
+				RecommendedSplit:  "group_split_by_entity",
+				Evidence:          []string{"ex_r1", "ex_r2"},
+			},
+		})}
+	case ModeMicrobatchMean:
+		exMB := &MicrobatchSpec{
+			Batches: []MLBatch{
+				{ID: "ex_b1", Size: 3, MeanGrad: "2"},
+				{ID: "ex_b2", Size: 1, MeanGrad: "6"},
+			},
+		}
+		return []json.RawMessage{mustRawJSON(mlPublicExample{
+			Prompt: MLPrompt{
+				Question:   microbatchQuestion(exMB),
+				Mode:       ModeMicrobatchMean,
+				Rule:       "Weight each microbatch mean by its exact sample count and include the final partial batch; never divide by the number of batches.",
+				Pins:       pins,
+				Microbatch: exMB,
+			},
+			Answer: MLAnswer{
+				Disposition:       "computed_weighted_mean",
+				Units:             "gradient per sample",
+				Assumptions:       []string{"equal_sample_weight_within_full_batch", "include_final_partial_batch"},
+				ExplicitSplit:     "fixed_input_no_split",
+				ReproducibleCheck: "(3*2 + 1*6) / (3 + 1) = 12 / 4 = 3",
+				Pins:              pins,
+				TestUntouched:     true,
+				JoinedMean:        "3",
+				TotalSamples:      4,
+				Evidence:          []string{"ex_b1", "ex_b2"},
+			},
+		})}
+	case ModeGradAccum:
+		exGA := &GradAccumSpec{
+			AccumWindow:     1,
+			DocumentedAccum: false,
+			Steps: []MLStep{
+				{Step: 1, RawGrad: "4", ObservedAppliedGrad: "4", ZeroedBefore: true},
+				{Step: 2, RawGrad: "5", ObservedAppliedGrad: "9", ZeroedBefore: false},
+			},
+		}
+		return []json.RawMessage{mustRawJSON(mlPublicExample{
+			Prompt: MLPrompt{
+				Question:  gradAccumQuestion(exGA),
+				Mode:      ModeGradAccum,
+				Rule:      "Without documented accumulation across a boundary, each step must clear prior gradients before stepping; intentional accumulation across a documented window is valid.",
+				Pins:      pins,
+				GradAccum: exGA,
+			},
+			Answer: MLAnswer{
+				Disposition:              "defect_unzeroed_grad",
+				Units:                    "gradient units per optimizer step",
+				Assumptions:              []string{"independent_single_step_updates", "zero_grad_expected_before_each_step"},
+				ExplicitSplit:            "fixed_input_no_split",
+				ReproducibleCheck:        "step 1: exp=4 obs=4; step 2: exp=5 obs=9 (spilled 4+5); two-step regression reproduces at step 2",
+				Pins:                     pins,
+				TestUntouched:            true,
+				DefectFound:              true,
+				FirstDivergentStep:       2,
+				ExpectedGradAtDivergence: "5",
+				ObservedGradAtDivergence: "9",
+				TwoStepRegression:        true,
+				Evidence:                 []string{"ex_step_1", "ex_step_2"},
+			},
+		})}
+	case ModeImbalanceEval:
+		exImb := &ImbalanceSpec{
+			MajorityCount: 90,
+			MinorityCount: 10,
+			TotalCount:    100,
+			Baseline:      "always_majority",
+		}
+		return []json.RawMessage{mustRawJSON(mlPublicExample{
+			Prompt: MLPrompt{
+				Question:  imbalanceQuestion(exImb),
+				Mode:      ModeImbalanceEval,
+				Rule:      "Compute exact accuracy and minority recall in basis points; reject adequacy claims derived from accuracy alone on imbalanced data.",
+				Pins:      pins,
+				Imbalance: exImb,
+			},
+			Answer: MLAnswer{
+				Disposition:              "reject_accuracy_only",
+				Units:                    "basis points (10000 = 100%)",
+				Assumptions:              []string{"binary_classification", "always_majority_predicts_zero_minority_positives"},
+				ExplicitSplit:            "held_out_eval_panel",
+				ReproducibleCheck:        "acc=90/100=9000 bp; minority_tp=0, minority_fn=10 => minority_recall=0/10=0 bp",
+				Pins:                     pins,
+				TestUntouched:            true,
+				AccuracyBP:               9000,
+				MinorityRecallBP:         0,
+				AdequateFromAccuracyOnly: false,
+				Evidence:                 []string{"ex_confusion_matrix_90_0_0_10"},
+			},
+		})}
+	default:
+		panic(fmt.Sprintf("ml_basic: unsupported mode %q for public examples", mode))
 	}
 }
 
@@ -215,7 +387,8 @@ type mlBundleSpec struct {
 
 func assembleMLPack(s mlBundleSpec) wire.Pack {
 	lim := standardMLLimit(s.limitID, 4096, 2048)
-	constraints := standardMLConstraints()
+	constraints := mlConstraintsForMode(s.basePrompt.Mode)
+	publicExamples := mlPublicExamplesForMode(s.basePrompt.Mode)
 
 	basePkt := wire.Packet{
 		Kind:           wire.KindPacket,
@@ -224,7 +397,7 @@ func assembleMLPack(s mlBundleSpec) wire.Pack {
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     AnswerKind,
 		Constraints:    constraints,
-		PublicExamples: []json.RawMessage{},
+		PublicExamples: publicExamples,
 		Limit:          lim,
 	}
 	basePktSHA := mustCanonicalSHA(basePkt)
@@ -236,7 +409,7 @@ func assembleMLPack(s mlBundleSpec) wire.Pack {
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     AnswerKind,
 		Constraints:    constraints,
-		PublicExamples: []json.RawMessage{},
+		PublicExamples: publicExamples,
 		Limit:          lim,
 	}
 	sibPktSHA := mustCanonicalSHA(sibPkt)

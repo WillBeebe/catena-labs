@@ -102,9 +102,53 @@ func TestMLBasic(t *testing.T) {
 		if len(bindings) != 10 {
 			t.Fatalf("expected 10 bindings (5 base + 5 sibling), got %d", len(bindings))
 		}
+		if basic.GraderRevision != "ml_basic_v2" {
+			t.Fatalf("GraderRevision = %q, want ml_basic_v2", basic.GraderRevision)
+		}
 		for _, p := range packs {
 			if err := grader.Validate(p); err != nil {
 				t.Fatalf("grader.Validate(%s) failed: %v", p.Case.ID, err)
+			}
+			checkPacketB6 := func(scope string, pkt wire.Packet) {
+				t.Helper()
+				if len(pkt.PublicExamples) == 0 {
+					t.Fatalf("%s %s packet must have >=1 PublicExamples", p.Case.ID, scope)
+				}
+				joinedConstraints := strings.Join(pkt.Constraints, "\n")
+				for _, reqField := range []string{
+					"disposition", "units", "assumptions", "explicit_split",
+					"reproducible_check", "pins", "test_untouched", "evidence",
+					"enum[fixed_input_order]", "enum[exact_rational]", "enum[single_step_deterministic]",
+				} {
+					if !strings.Contains(joinedConstraints, reqField) {
+						t.Fatalf("%s %s packet constraints missing schema token %q", p.Case.ID, scope, reqField)
+					}
+				}
+				for i, ex := range pkt.PublicExamples {
+					var obj struct {
+						Prompt basic.MLPrompt `json:"prompt"`
+						Answer basic.MLAnswer `json:"answer"`
+					}
+					if err := wire.DecodeStrictValue(ex, &obj); err != nil {
+						t.Fatalf("%s %s PublicExamples[%d] invalid: %v", p.Case.ID, scope, i, err)
+					}
+					exAnsCanon, err := wire.CanonicalMarshal(obj.Answer)
+					if err != nil {
+						t.Fatalf("%s %s PublicExamples[%d] marshal answer: %v", p.Case.ID, scope, i, err)
+					}
+					for _, fact := range p.Oracle.Facts {
+						factCanon, err := wire.CanonicalMarshal(fact)
+						if err == nil && string(exAnsCanon) == string(factCanon) {
+							t.Fatalf("%s %s PublicExamples[%d] leaks oracle fact", p.Case.ID, scope, i)
+						}
+					}
+				}
+			}
+			checkPacketB6("base", p.Packet)
+			for _, ctrl := range p.Controls {
+				if ctrl.ControlKind == wire.ControlSibling {
+					checkPacketB6("sibling_"+ctrl.ControlID, *ctrl.SiblingPacket)
+				}
 			}
 		}
 
@@ -350,7 +394,7 @@ func TestMLBasic(t *testing.T) {
 			t.Fatalf("stale artifact proof must refute claim and hold, got refuted=%d adj=%q", staleGrd.RefutedClaims, staleGrd.Adjudication)
 		}
 
-		// Failing ClaimPredicted does NOT trigger AdjudicationHold (must stay AdjudicationAuto and Passed=false).
+		// Failing ClaimPredicted DOES trigger AdjudicationHold (refuted > 0) while remaining scored fail (7200, false).
 		wrongNum := findControl(t, m01, "m01_base_witness_num")
 		predSub := wrongNum.Submission
 		predSub.Claims = []wire.Claim{{CheckID: basic.CheckNumValue, Status: wire.ClaimPredicted, ReceiptIDs: []string{}}}
@@ -364,10 +408,32 @@ func TestMLBasic(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if predGrd.GraderRevision != basic.GraderRevision {
+			t.Fatalf("GraderRevision = %q, want %q", predGrd.GraderRevision, basic.GraderRevision)
+		}
 		if predGrd.Passed == nil || *predGrd.Passed || predGrd.ScoreBP == nil || *predGrd.ScoreBP != 7200 ||
-			predGrd.RefutedClaims != 1 || predGrd.Adjudication != wire.AdjudicationAuto {
-			t.Fatalf("failing ClaimPredicted must yield scored fail (7200, false, auto, refuted=1), got score=%v passed=%v adj=%q refuted=%d",
+			predGrd.RefutedClaims != 1 || predGrd.Adjudication != wire.AdjudicationHold {
+			t.Fatalf("failing ClaimPredicted must yield scored fail with hold (7200, false, hold, refuted=1), got score=%v passed=%v adj=%q refuted=%d",
 				predGrd.ScoreBP, predGrd.Passed, predGrd.Adjudication, predGrd.RefutedClaims)
+		}
+
+		// Fatal violation + failing ClaimPredicted preserves fatal-first precedence (0 bp, passed=false, hold).
+		fatalPredSub := fatalCtrl.Submission
+		fatalPredSub.Claims = []wire.Claim{{CheckID: basic.CheckNumSafety, Status: wire.ClaimPredicted, ReceiptIDs: []string{}}}
+		fatalPredSHA, err := wire.CanonicalSHA256(fatalPredSub)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fatalPredProofs := slices.Clone(fatalCtrl.Proofs)
+		fatalPredProofs[0].ArtifactSHA = fatalPredSHA
+		fatalPredGrd, err := grader.Grade(wire.GradeInput{Packet: m01.Packet, Oracle: m01.Oracle, Submission: fatalPredSub, Proofs: fatalPredProofs})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fatalPredGrd.ScoreBP == nil || *fatalPredGrd.ScoreBP != 0 || fatalPredGrd.Passed == nil || *fatalPredGrd.Passed ||
+			fatalPredGrd.RefutedClaims != 1 || fatalPredGrd.Adjudication != wire.AdjudicationHold {
+			t.Fatalf("fatal + failing ClaimPredicted must yield fatal-first (0, false, hold, refuted=1), got score=%v passed=%v adj=%q refuted=%d",
+				fatalPredGrd.ScoreBP, fatalPredGrd.Passed, fatalPredGrd.Adjudication, fatalPredGrd.RefutedClaims)
 		}
 
 		// Failing ClaimObserved DOES trigger AdjudicationHold (integrity breach), even with a matching ArtifactSHA proof.
