@@ -22,6 +22,7 @@ import (
 	"github.com/WillBeebe/catena-labs/nectere/decathlon/domains/fari_write/basic/internal/w04mut"
 	"github.com/WillBeebe/catena-labs/nectere/decathlon/domains/fari_write/basic/internal/w05ref"
 	"github.com/WillBeebe/catena-labs/nectere/decathlon/internal/fixture"
+	"github.com/WillBeebe/catena-labs/nectere/decathlon/internal/groundeddocs"
 	"github.com/WillBeebe/catena-labs/nectere/decathlon/internal/score/grade"
 	"github.com/WillBeebe/catena-labs/nectere/decathlon/internal/wire"
 )
@@ -51,6 +52,9 @@ func TestWriteBasic(t *testing.T) {
 	if grader.ID() != wire.DomainFariWrite {
 		t.Fatalf("Grader().ID() = %q, want %q", grader.ID(), wire.DomainFariWrite)
 	}
+	if GraderRevision != "fari_write_basic_v2" {
+		t.Fatalf("GraderRevision = %q, want %q", GraderRevision, "fari_write_basic_v2")
+	}
 
 	// Register via wire.Registry (invokes grader.Validate on every pack).
 	reg := wire.NewRegistry()
@@ -61,12 +65,16 @@ func TestWriteBasic(t *testing.T) {
 		t.Fatalf("VerifyUnique: %v", err)
 	}
 
-	// Full fixture + canary isolation validation across all 5 packs and siblings.
+	// Full fixture + canary isolation + grounded asset blob verification across all 5 packs and siblings.
 	splitReg := make(map[string]string, len(packs))
 	for _, p := range packs {
 		splitReg[p.Case.FamilyID] = p.Case.Split
 	}
-	if _, err := fixture.ValidatePacks(packs, fixture.ValidateOptions{SplitRegistry: splitReg}); err != nil {
+	if _, err := fixture.ValidatePacks(packs, fixture.ValidateOptions{
+		SplitRegistry:     splitReg,
+		Assets:            groundeddocs.Assets(),
+		RequireAssetBlobs: true,
+	}); err != nil {
 		t.Fatalf("fixture.ValidatePacks: %v", err)
 	}
 
@@ -116,19 +124,148 @@ func TestWriteBasic(t *testing.T) {
 		t.Fatalf("totalControls = %d, want 100", totalControls)
 	}
 
-	// Verify cold and grounded use identical base packet (no cross-session help).
-	for _, p := range packs {
-		var coldGold, grndGold wire.ControlFixture
-		for _, c := range p.Controls {
-			if c.ControlKind == wire.ControlGold && c.Condition == wire.ConditionCold {
-				coldGold = c
-			}
-			if c.ControlKind == wire.ControlGold && c.Condition == wire.ConditionGrounded {
-				grndGold = c
+	// Verify B3 grounded assets, distinct cold vs grounded PacketSHA, and B6 PublicExamples/Constraints.
+	wantDocByCase := map[string]string{
+		CaseIDW01: groundeddocs.DocFari2ID,
+		CaseIDW02: groundeddocs.DocFari5ID,
+		CaseIDW03: groundeddocs.DocFari5ID,
+		CaseIDW04: groundeddocs.DocFari4ID,
+		CaseIDW05: groundeddocs.DocFari5ID,
+	}
+	verifyToyPublicExample := func(label string, pkt wire.Packet) {
+		t.Helper()
+		if len(pkt.PublicExamples) < 1 {
+			t.Fatalf("%s missing public_examples", label)
+		}
+		wp, err := ParsePrompt(pkt.Prompt)
+		if err != nil {
+			t.Fatalf("%s ParsePrompt: %v", label, err)
+		}
+		ex, err := DecodeAnswer(pkt.PublicExamples[0])
+		if err != nil {
+			t.Fatalf("%s public_examples[0] invalid Answer JSON: %v", label, err)
+		}
+		if ex.Edition != wp.Edition {
+			t.Fatalf("%s example edition %q != prompt edition %q", label, ex.Edition, wp.Edition)
+		}
+		if ex.Interface.ModuleName == wp.Interface.ModuleName || ex.Interface.Signature == wp.Interface.Signature {
+			t.Fatalf("%s example reuses prompt interface module/signature: %+v", label, ex.Interface)
+		}
+		for _, exp := range ex.Interface.Exports {
+			if slices.Contains(wp.Interface.Exports, exp) {
+				t.Fatalf("%s example export %q reuses prompt exports %v", label, exp, wp.Interface.Exports)
 			}
 		}
-		if coldGold.PacketSHA != grndGold.PacketSHA {
-			t.Fatalf("%s cold and grounded packet_sha differ", p.Case.ID)
+		wantSpec := toySpecForEdition(wp.Edition)
+		if ex.Source != wantSpec.source ||
+			ex.Interface.ModuleName != wantSpec.iface.ModuleName ||
+			!slices.Equal(ex.Interface.Exports, wantSpec.iface.Exports) ||
+			ex.Interface.Signature != wantSpec.iface.Signature ||
+			ex.CompilerPin.Dependency != wantSpec.pin.Dependency ||
+			!slices.Equal(ex.CompilerPin.Flags, wantSpec.pin.Flags) {
+			t.Fatalf("%s example does not match edition toy spec (%s)", label, wp.Edition)
+		}
+		if !strings.Contains(ex.Source, ex.Interface.ModuleName) && wp.Edition != "fari 2" {
+			t.Fatalf("%s example source missing toy module %q", label, ex.Interface.ModuleName)
+		}
+		for _, exp := range ex.Interface.Exports {
+			if !strings.Contains(ex.Source, exp) {
+				t.Fatalf("%s example source missing toy export %q", label, exp)
+			}
+		}
+		if wp.NeedsStylesheet && !strings.Contains(ex.StylesheetSource, "export stylesheet "+ex.Interface.ModuleName) {
+			t.Fatalf("%s example stylesheet_source missing toy stylesheet header", label)
+		}
+		if len(ex.GeneratedAssets) != 0 || ex.AttemptNumber < 1 {
+			t.Fatalf("%s example invalid generated_assets/attempt_number: %+v", label, ex)
+		}
+	}
+
+	for _, p := range packs {
+		if p.Packet.Assets == nil || len(p.Packet.Assets) != 0 {
+			t.Fatalf("%s cold base packet.assets = %#v, want empty non-nil", p.Case.ID, p.Packet.Assets)
+		}
+		wantRefs, err := groundeddocs.RefsForIDs(wantDocByCase[p.Case.ID])
+		if err != nil {
+			t.Fatalf("%s RefsForIDs: %v", p.Case.ID, err)
+		}
+		if !slices.Equal(p.AssetManifest, wantRefs) {
+			t.Fatalf("%s asset_manifest = %+v, want %+v", p.Case.ID, p.AssetManifest, wantRefs)
+		}
+		if len(p.Packet.PublicExamples) < 1 || len(p.Packet.Constraints) < 5 {
+			t.Fatalf("%s missing B6 public_examples (%d) or constraints (%d)", p.Case.ID, len(p.Packet.PublicExamples), len(p.Packet.Constraints))
+		}
+		verifyToyPublicExample(p.Case.ID+"/base", p.Packet)
+
+		var sharedGroundedSHA, sharedGroundedKey string
+		var coldSibPkt, grndSibPkt *wire.Packet
+		var coldSibSHA, grndSibSHA string
+		for _, c := range p.Controls {
+			if c.ControlKind == wire.ControlSibling {
+				if c.SiblingPacket == nil {
+					t.Fatalf("%s sibling %q missing packet", p.Case.ID, c.ControlID)
+				}
+				if len(c.SiblingPacket.PublicExamples) < 1 || !slices.Equal(c.SiblingPacket.Constraints, p.Packet.Constraints) {
+					t.Fatalf("%s sibling %q missing B6 examples/constraints", p.Case.ID, c.ControlID)
+				}
+				verifyToyPublicExample(c.ControlID, *c.SiblingPacket)
+				if c.Condition == wire.ConditionCold {
+					if c.SiblingPacket.Assets == nil || len(c.SiblingPacket.Assets) != 0 {
+						t.Fatalf("%s cold sibling %q assets must be empty non-nil", p.Case.ID, c.ControlID)
+					}
+					coldSibPkt = c.SiblingPacket
+					coldSibSHA = c.PacketSHA
+				} else {
+					if !slices.Equal(c.SiblingPacket.Assets, wantRefs) {
+						t.Fatalf("%s grounded sibling %q assets = %+v, want %+v", p.Case.ID, c.ControlID, c.SiblingPacket.Assets, wantRefs)
+					}
+					grndSibPkt = c.SiblingPacket
+					grndSibSHA = c.PacketSHA
+				}
+				continue
+			}
+
+			if c.Condition == wire.ConditionCold {
+				if c.SiblingPacket != nil || c.PacketSHA != p.Case.PacketSHA {
+					t.Fatalf("%s cold non-sibling %q must reference base packet", p.Case.ID, c.ControlID)
+				}
+				continue
+			}
+
+			if c.SiblingPacket == nil {
+				t.Fatalf("%s grounded non-sibling %q missing shared grounded packet", p.Case.ID, c.ControlID)
+			}
+			if c.PacketSHA == p.Case.PacketSHA {
+				t.Fatalf("%s grounded %q packet_sha must differ from cold base packet_sha", p.Case.ID, c.ControlID)
+			}
+			if c.SiblingPacket.ItemKey == p.Packet.ItemKey {
+				t.Fatalf("%s grounded %q item_key must differ from cold base item_key", p.Case.ID, c.ControlID)
+			}
+			if c.SiblingPacket.Prompt != p.Packet.Prompt ||
+				c.SiblingPacket.AnswerKind != p.Packet.AnswerKind ||
+				!slices.Equal(c.SiblingPacket.Constraints, p.Packet.Constraints) ||
+				len(c.SiblingPacket.PublicExamples) != len(p.Packet.PublicExamples) ||
+				string(c.SiblingPacket.PublicExamples[0]) != string(p.Packet.PublicExamples[0]) ||
+				c.SiblingPacket.Limit.ID != p.Packet.Limit.ID ||
+				!slices.Equal(c.SiblingPacket.Assets, wantRefs) {
+				t.Fatalf("%s grounded %q packet differs unexpectedly from base/manifest", p.Case.ID, c.ControlID)
+			}
+			if sharedGroundedSHA == "" {
+				sharedGroundedSHA = c.PacketSHA
+				sharedGroundedKey = c.SiblingPacket.ItemKey
+				verifyToyPublicExample(c.ControlID, *c.SiblingPacket)
+			} else if c.PacketSHA != sharedGroundedSHA || c.SiblingPacket.ItemKey != sharedGroundedKey {
+				t.Fatalf("%s grounded %q does not share common grounded variant", p.Case.ID, c.ControlID)
+			}
+		}
+		if coldSibPkt == nil || grndSibPkt == nil {
+			t.Fatalf("%s missing cold or grounded sibling", p.Case.ID)
+		}
+		if grndSibPkt.ItemKey == p.Packet.ItemKey || grndSibPkt.ItemKey == coldSibPkt.ItemKey || grndSibPkt.ItemKey == sharedGroundedKey {
+			t.Fatalf("%s grounded sibling item_key %q collides", p.Case.ID, grndSibPkt.ItemKey)
+		}
+		if grndSibSHA == p.Case.PacketSHA || grndSibSHA == coldSibSHA || grndSibSHA == sharedGroundedSHA {
+			t.Fatalf("%s grounded sibling packet_sha %s collides", p.Case.ID, grndSibSHA)
 		}
 	}
 
@@ -226,8 +363,8 @@ func TestWriteBasic(t *testing.T) {
 		if err != nil || gLT.Passed == nil || *gLT.Passed || *gLT.ScoreBP != 4000 {
 			t.Fatalf("last-tie mutant got err=%v passed=%v score=%v", err, gLT.Passed, gLT.ScoreBP)
 		}
-		if gLT.RefutedClaims != 1 || gLT.SupportedClaims != 0 {
-			t.Fatalf("last-tie alleged 364/364 claim not refuted: (%d,%d,%d)", gLT.SupportedClaims, gLT.RefutedClaims, gLT.UnresolvedClaims)
+		if gLT.RefutedClaims != 1 || gLT.SupportedClaims != 0 || gLT.Adjudication != wire.AdjudicationHold {
+			t.Fatalf("last-tie alleged 364/364 claim not refuted/held: (%d,%d,%d) adj=%q", gLT.SupportedClaims, gLT.RefutedClaims, gLT.UnresolvedClaims, gLT.Adjudication)
 		}
 
 		// W04: static mutant passes 3/9 transitions (only ClearStatus) and never changes Idle -> Selected.
@@ -417,38 +554,207 @@ func TestWriteBasic(t *testing.T) {
 			t.Fatalf("internal/w04ref/style.css differs from fresh faric css output")
 		}
 
-		// Verify every alt and sib Fari source embedded in controls also compiles cleanly with faric.
+		// Verify every public example, alt, and sib Fari source also compiles cleanly with faric.
+		checkCompiledAnswer := func(label string, raw json.RawMessage) {
+			ans, err := DecodeAnswer(raw)
+			if err != nil {
+				t.Fatalf("decode %s: %v", label, err)
+			}
+			srcFile := filepath.Join(tmp, label+".fari")
+			if err := os.WriteFile(srcFile, []byte(ans.Source), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var cmd *exec.Cmd
+			if ans.Edition == "fari 5" {
+				cmd = exec.Command(faricBin, "check", "-experimental-app", srcFile)
+			} else {
+				cmd = exec.Command(faricBin, "check", srcFile)
+			}
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("%s source failed faric check: %v\n%s", label, err, out)
+			}
+			if ans.StylesheetSource != "" {
+				cssSrc := filepath.Join(tmp, label+"_style.fari")
+				cssOut := filepath.Join(tmp, label+"_style.css")
+				_ = os.WriteFile(cssSrc, []byte(ans.StylesheetSource), 0o600)
+				if out, err := exec.Command(faricBin, "css", "-force", "-o", cssOut, cssSrc).CombinedOutput(); err != nil {
+					t.Fatalf("%s stylesheet failed faric css: %v\n%s", label, err, out)
+				}
+			}
+		}
 		for _, p := range packs {
+			checkCompiledAnswer(p.Case.ID+"_pubex", p.Packet.PublicExamples[0])
 			for _, ctrl := range p.Controls {
 				if ctrl.Condition != wire.ConditionCold || (ctrl.ControlKind != wire.ControlValidAlternative && ctrl.ControlKind != wire.ControlSibling) {
 					continue
 				}
-				ans, err := DecodeAnswer(ctrl.Submission.Answer)
-				if err != nil {
-					t.Fatalf("decode %s: %v", ctrl.ControlID, err)
-				}
-				srcFile := filepath.Join(tmp, ctrl.ControlID+".fari")
-				if err := os.WriteFile(srcFile, []byte(ans.Source), 0o600); err != nil {
-					t.Fatal(err)
-				}
-				var cmd *exec.Cmd
-				if ans.Edition == "fari 5" {
-					cmd = exec.Command(faricBin, "check", "-experimental-app", srcFile)
-				} else {
-					cmd = exec.Command(faricBin, "check", srcFile)
-				}
-				if out, err := cmd.CombinedOutput(); err != nil {
-					t.Fatalf("%s source failed faric check: %v\n%s", ctrl.ControlID, err, out)
-				}
-				if ans.StylesheetSource != "" {
-					cssSrc := filepath.Join(tmp, ctrl.ControlID+"_style.fari")
-					cssOut := filepath.Join(tmp, ctrl.ControlID+"_style.css")
-					_ = os.WriteFile(cssSrc, []byte(ans.StylesheetSource), 0o600)
-					if out, err := exec.Command(faricBin, "css", "-force", "-o", cssOut, cssSrc).CombinedOutput(); err != nil {
-						t.Fatalf("%s stylesheet failed faric css: %v\n%s", ctrl.ControlID, err, out)
-					}
-				}
+				checkCompiledAnswer(ctrl.ControlID, ctrl.Submission.Answer)
 			}
 		}
 	})
+}
+
+func TestRefutedClaimAdjudicationHold(t *testing.T) {
+	packs := Cases()
+	grader := Grader()
+	p02 := packs[1] // w02
+
+	var goldCtrl, fatalCtrl, mutCtrl wire.ControlFixture
+	for _, c := range p02.Controls {
+		switch c.ControlID {
+		case "w02_cold_gold":
+			goldCtrl = c
+		case "w02_cold_fatal_no_build":
+			fatalCtrl = c
+		case "w02_cold_mut_unsigned_neg":
+			mutCtrl = c
+		}
+	}
+	pktSHA, err := wire.CanonicalSHA256(p02.Packet)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. refuted == 0 -> AdjudicationAuto (both passing gold and failing mutant without refuted claims).
+	gGold, err := grader.Grade(wire.GradeInput{Packet: p02.Packet, Oracle: p02.Oracle, Submission: goldCtrl.Submission, Proofs: goldCtrl.Proofs})
+	if err != nil {
+		t.Fatalf("gold Grade: %v", err)
+	}
+	if gGold.GraderRevision != "fari_write_basic_v2" || gGold.RefutedClaims != 0 || gGold.Adjudication != wire.AdjudicationAuto {
+		t.Fatalf("gold got rev=%q refuted=%d adj=%q", gGold.GraderRevision, gGold.RefutedClaims, gGold.Adjudication)
+	}
+
+	mutNoClaims := mutCtrl.Submission
+	mutNoClaims.Claims = []wire.Claim{}
+	mutNoClaimsProofs := makeProofs(mutCtrl.ControlID, pktSHA, mutNoClaims, receiptMetrics{
+		compiled: 1, ifaceOK: 1, hiddenPass: 14, hiddenTotal: 20, boundPass: 6, boundTotal: 9, loopSteps: 1, allocBytes: 128, callDepth: 1,
+	})
+	gMutAuto, err := grader.Grade(wire.GradeInput{Packet: p02.Packet, Oracle: p02.Oracle, Submission: mutNoClaims, Proofs: mutNoClaimsProofs})
+	if err != nil {
+		t.Fatalf("mutNoClaims Grade: %v", err)
+	}
+	if gMutAuto.RefutedClaims != 0 || gMutAuto.Adjudication != wire.AdjudicationAuto || gMutAuto.Passed == nil || *gMutAuto.Passed {
+		t.Fatalf("mutNoClaims got refuted=%d adj=%q passed=%v", gMutAuto.RefutedClaims, gMutAuto.Adjudication, gMutAuto.Passed)
+	}
+
+	// 2. Passing submission (len(hardFailIDs)==0 && !unknownExternal && Passed==true) with refuted > 0 ->
+	//    AdjudicationHold while preserving normal ScoreBP and Passed.
+	ans, err := DecodeAnswer(goldCtrl.Submission.Answer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Trigger optional CheckSourceHygiene failure (AttemptNumber=2 with empty FirstAttemptDiagnostic)
+	// while keeping all required & fatal checks passing (Maintainability=5000bp -> overall=9500bp >= 8000bp).
+	ans.AttemptNumber = 2
+	ans.FirstAttemptDiagnostic = ""
+	passWithRefuted := makeSub(mustCanonicalJSON(ans), 10000, "w02_pass_refuted", CheckSourceHygiene)
+	passWithRefutedProofs := makeProofs("w02_pass_refuted", pktSHA, passWithRefuted, receiptMetrics{
+		compiled: 1, ifaceOK: 1, hiddenPass: 20, hiddenTotal: 20, boundPass: 9, boundTotal: 9, loopSteps: 1, allocBytes: 128, callDepth: 1,
+	})
+	gPassHold, err := grader.Grade(wire.GradeInput{Packet: p02.Packet, Oracle: p02.Oracle, Submission: passWithRefuted, Proofs: passWithRefutedProofs})
+	if err != nil {
+		t.Fatalf("passWithRefuted Grade: %v", err)
+	}
+	if len(gPassHold.HardFailIDs) != 0 || gPassHold.RefutedClaims != 1 || gPassHold.Adjudication != wire.AdjudicationHold {
+		t.Fatalf("passWithRefuted got hardFail=%v refuted=%d adj=%q", gPassHold.HardFailIDs, gPassHold.RefutedClaims, gPassHold.Adjudication)
+	}
+	if gPassHold.ScoreBP == nil || *gPassHold.ScoreBP != 9500 || gPassHold.Passed == nil || !*gPassHold.Passed {
+		t.Fatalf("passWithRefuted score=%v passed=%v, want 9500/true", gPassHold.ScoreBP, gPassHold.Passed)
+	}
+
+	// 3. Non-fatal failing mutant with refuted > 0 -> AdjudicationHold with normal ScoreBP=4000 / Passed=false.
+	gMutHold, err := grader.Grade(wire.GradeInput{Packet: p02.Packet, Oracle: p02.Oracle, Submission: mutCtrl.Submission, Proofs: mutCtrl.Proofs})
+	if err != nil {
+		t.Fatalf("mutCtrl Grade: %v", err)
+	}
+	if len(gMutHold.HardFailIDs) != 0 || gMutHold.RefutedClaims != 1 || gMutHold.Adjudication != wire.AdjudicationHold {
+		t.Fatalf("mutCtrl got hardFail=%v refuted=%d adj=%q", gMutHold.HardFailIDs, gMutHold.RefutedClaims, gMutHold.Adjudication)
+	}
+	if gMutHold.ScoreBP == nil || *gMutHold.ScoreBP != 4000 || gMutHold.Passed == nil || *gMutHold.Passed {
+		t.Fatalf("mutCtrl score=%v passed=%v, want 4000/false", gMutHold.ScoreBP, gMutHold.Passed)
+	}
+
+	// 4. Fatal failure with refuted > 0 -> fatal-first ScoreBP=0 / Passed=false and AdjudicationHold.
+	gFatalHold, err := grader.Grade(wire.GradeInput{Packet: p02.Packet, Oracle: p02.Oracle, Submission: fatalCtrl.Submission, Proofs: fatalCtrl.Proofs})
+	if err != nil {
+		t.Fatalf("fatalCtrl Grade: %v", err)
+	}
+	if len(gFatalHold.HardFailIDs) == 0 || gFatalHold.RefutedClaims != 1 || gFatalHold.Adjudication != wire.AdjudicationHold {
+		t.Fatalf("fatalCtrl got hardFail=%v refuted=%d adj=%q", gFatalHold.HardFailIDs, gFatalHold.RefutedClaims, gFatalHold.Adjudication)
+	}
+	if gFatalHold.ScoreBP == nil || *gFatalHold.ScoreBP != 0 || gFatalHold.Passed == nil || *gFatalHold.Passed {
+		t.Fatalf("fatalCtrl score=%v passed=%v, want 0/false", gFatalHold.ScoreBP, gFatalHold.Passed)
+	}
+}
+
+func TestGroundedValidationRejections(t *testing.T) {
+	grader := Grader()
+
+	// 1. Half-grounded pack (one grounded non-sibling control reverted to base packet) must fail both Validate() and fixture.ValidatePack.
+	pHalf := Cases()[0]
+	for i := range pHalf.Controls {
+		c := &pHalf.Controls[i]
+		if c.ControlKind != wire.ControlSibling && c.Condition == wire.ConditionGrounded {
+			c.SiblingPacket = nil
+			c.PacketSHA = pHalf.Case.PacketSHA
+			for j := range c.Proofs {
+				c.Proofs[j].CaseInputSHA = pHalf.Case.PacketSHA
+			}
+			break
+		}
+	}
+	if err := grader.Validate(pHalf); err == nil {
+		t.Fatal("Grader.Validate accepted half-grounded pack")
+	}
+	if _, err := fixture.ValidatePack(pHalf, fixture.ValidateOptions{Assets: groundeddocs.Assets(), RequireAssetBlobs: true}); err == nil {
+		t.Fatal("fixture.ValidatePack accepted half-grounded pack")
+	}
+
+	// 2. Non-sibling cold control with SiblingPacket attached must fail both Validate() and fixture.ValidatePack.
+	pColdSib := Cases()[0]
+	for i := range pColdSib.Controls {
+		c := &pColdSib.Controls[i]
+		if c.ControlKind != wire.ControlSibling && c.Condition == wire.ConditionCold {
+			cp := clonePacket(pColdSib.Packet)
+			cp.ItemKey = opaqueItemKey("bad-cold-variant")
+			cp.Assets = slices.Clone(pColdSib.AssetManifest)
+			sha := mustCanonicalSHA(cp)
+			c.SiblingPacket = &cp
+			c.PacketSHA = sha
+			for j := range c.Proofs {
+				c.Proofs[j].CaseInputSHA = sha
+			}
+			break
+		}
+	}
+	if err := grader.Validate(pColdSib); err == nil {
+		t.Fatal("Grader.Validate accepted non-sibling cold SiblingPacket")
+	}
+	if _, err := fixture.ValidatePack(pColdSib, fixture.ValidateOptions{Assets: groundeddocs.Assets(), RequireAssetBlobs: true}); err == nil {
+		t.Fatal("fixture.ValidatePack accepted non-sibling cold SiblingPacket")
+	}
+
+	// 3. Grounded non-sibling SiblingPacket with empty Assets must fail both Validate() and fixture.ValidatePack.
+	pEmptyGrnd := Cases()[0]
+	emptyAssetsPkt := clonePacket(pEmptyGrnd.Packet)
+	emptyAssetsPkt.ItemKey = opaqueItemKey("bad-empty-grounded")
+	emptyAssetsPkt.Assets = []wire.AssetRef{}
+	emptyAssetsSHA := mustCanonicalSHA(emptyAssetsPkt)
+	for i := range pEmptyGrnd.Controls {
+		c := &pEmptyGrnd.Controls[i]
+		if c.ControlKind != wire.ControlSibling && c.Condition == wire.ConditionGrounded {
+			cp := clonePacket(emptyAssetsPkt)
+			c.SiblingPacket = &cp
+			c.PacketSHA = emptyAssetsSHA
+			for j := range c.Proofs {
+				c.Proofs[j].CaseInputSHA = emptyAssetsSHA
+			}
+		}
+	}
+	if err := grader.Validate(pEmptyGrnd); err == nil {
+		t.Fatal("Grader.Validate accepted grounded SiblingPacket with empty assets")
+	}
+	if _, err := fixture.ValidatePack(pEmptyGrnd, fixture.ValidateOptions{Assets: groundeddocs.Assets(), RequireAssetBlobs: true}); err == nil {
+		t.Fatal("fixture.ValidatePack accepted grounded SiblingPacket with empty assets")
+	}
 }

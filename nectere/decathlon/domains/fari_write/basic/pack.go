@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/WillBeebe/catena-labs/nectere/decathlon/internal/groundeddocs"
 	"github.com/WillBeebe/catena-labs/nectere/decathlon/internal/wire"
 )
 
@@ -81,11 +82,140 @@ func writeFatalIDs() []string {
 
 func defaultWriteConstraints() []string {
 	return []string{
-		"Supply Fari source as data only; do not include hand-authored or hand-edited generated assets.",
-		"Return one JSON object matching the fari_source schema with integer values only.",
-		"Preserve the declared public interface, compiler pin, and resource bounds.",
-		"Cold and grounded sessions use identical public tests without cross-session help.",
+		`answer_kind must be "fari_source"; submit one strict UTF-8 JSON object matching Answer with no trailing data, no duplicate keys, no unknown fields, no null required or array fields, integer-only numbers (no floats), JSON depth <= 24, and inline answer <= 262144 bytes.`,
+		`Required Answer top-level fields: edition (string enum: "fari 2", "fari 4", or "fari 5", matching prompt edition), source (non-empty string), interface (object), compiler_pin (object), generated_assets (non-null [] object array), claimed_checks (object), first_attempt_diagnostic (string), attempt_number (int64 >= 1).`,
+		`Optional Answer top-level field: stylesheet_source (string; optional/omitted when needs_stylesheet is false, required non-empty Fari stylesheet source when needs_stylesheet is true).`,
+		`Nested interface fields (all required): module_name (string), exports (non-null []string), signature (string). Nested compiler_pin fields (all required): dependency (string), flags (non-null []string). Preserve the prompt interface and compiler_pin.`,
+		`Nested generated_assets elements (each {path: string, content: string, hand_authored: bool}) must remain empty [] (supply Fari source only; zero hand-authored or generated artifacts). Nested claimed_checks fields (all required): claimed_passed (int64), claimed_total (int64), notes (string).`,
+		`Set attempt_number >= 1; when attempt_number > 1 or pinned_diag_code is set in the prompt, first_attempt_diagnostic must be non-empty and include pinned_diag_code.`,
+		`Preserve declared resource bounds (max_loop_steps, max_alloc_bytes, max_call_depth, max_source_bytes). Cold and grounded conditions share identical prompt and public examples; grounded attaches reference guide assets.`,
 	}
+}
+
+func groundedRefsForEdition(edition string) []wire.AssetRef {
+	var docID string
+	switch edition {
+	case "fari 2":
+		docID = groundeddocs.DocFari2ID
+	case "fari 4":
+		docID = groundeddocs.DocFari4ID
+	case "fari 5":
+		docID = groundeddocs.DocFari5ID
+	default:
+		panic(fmt.Sprintf("fari_write_basic: unsupported edition %q", edition))
+	}
+	refs, err := groundeddocs.RefsForIDs(docID)
+	if err != nil {
+		panic(fmt.Sprintf("fari_write_basic: groundeddocs.RefsForIDs(%q): %v", docID, err))
+	}
+	return refs
+}
+
+func clonePacket(pkt wire.Packet) wire.Packet {
+	cp := pkt
+	cp.Assets = slices.Clone(pkt.Assets)
+	cp.Constraints = slices.Clone(pkt.Constraints)
+	cp.PublicExamples = make([]json.RawMessage, len(pkt.PublicExamples))
+	for i, ex := range pkt.PublicExamples {
+		cp.PublicExamples[i] = slices.Clone(ex)
+	}
+	if pkt.Limit.BucketReservations != nil {
+		br := make(map[string]int64, len(pkt.Limit.BucketReservations))
+		for k, v := range pkt.Limit.BucketReservations {
+			br[k] = v
+		}
+		cp.Limit.BucketReservations = br
+	}
+	if pkt.Limit.WTUCap != nil {
+		v := *pkt.Limit.WTUCap
+		cp.Limit.WTUCap = &v
+	}
+	return cp
+}
+
+type toyExampleSpec struct {
+	source string
+	iface  InterfaceDecl
+	pin    CompilerPinSpec
+}
+
+func toySpecForEdition(edition string) toyExampleSpec {
+	switch edition {
+	case "fari 2":
+		return toyExampleSpec{
+			source: "fari 2\n# synthetic toy example\ninput tag \"ok\"\nmsg = a <say> $tag\nserve /toy $msg\n",
+			iface: InterfaceDecl{
+				ModuleName: "toy_route",
+				Exports:    []string{"/toy"},
+				Signature:  "serve /toy (tag: string) -> string",
+			},
+			pin: CompilerPinSpec{
+				Dependency: PinnedCompilerDep,
+				Flags:      []string{"go", "-route", "/toy"},
+			},
+		}
+	case "fari 4":
+		return toyExampleSpec{
+			source: "fari 4\ntype ToyKey = Ascii<1,16>\ntype ToyText = Utf8<1,32>\n\nchoice ToyState\n    Off\n    On(id: ToyKey)\nend\n\nchoice ToyEvent\n    Pick(id: ToyKey)\n    Reset\nend\n\nrecord ToyProps\n    item_id : ToyKey\n    item_text : ToyText\n    item_on : Bool\nend\n\ndecision toy_step(st: ToyState, ev: ToyEvent) -> ToyState ! {}\n    return match st | ev\n        _ | Reset -> Off\n        Off | Pick(t) -> On(t)\n        On(prev) | Pick(t) -> if prev == t then Off else On(t)\n    end\nend\n\nexport surface toy_panel(p: ToyProps) emits ToyEvent using toy_step from Off\n    group(class=\"toy-group\", label=\"Toy panel\")\n        button(class=classes(\"toy-btn\", flag(p.item_on, \"on\")), label=p.item_text, text=p.item_text, pressed=p.item_on, activate=Pick(p.item_id))\n    end\nend\n",
+			iface: InterfaceDecl{
+				ModuleName: "toy_panel",
+				Exports:    []string{"toy_panel", "toy_step"},
+				Signature:  "export surface toy_panel(p: ToyProps) emits ToyEvent using toy_step from Off",
+			},
+			pin: CompilerPinSpec{
+				Dependency: PinnedCompilerDep,
+				Flags:      []string{"css", "go", "-html"},
+			},
+		}
+	case "fari 5":
+		return toyExampleSpec{
+			source: "fari 5\nexport application toy_app\nprofile name \"toy_app_v1\" max_loop_steps 8 max_alloc_bytes 256 max_call_depth 2 allow_float64 false\nexport pure fn toy_id(v: Int64) -> Int64\n  v\nend\n",
+			iface: InterfaceDecl{
+				ModuleName: "toy_app",
+				Exports:    []string{"toy_id"},
+				Signature:  "pure fn toy_id(v: Int64) -> Int64",
+			},
+			pin: CompilerPinSpec{
+				Dependency: PinnedCompilerDep,
+				Flags:      []string{"app", "-experimental-app", "-profile", "go", "-target", "go_lib"},
+			},
+		}
+	default:
+		panic(fmt.Sprintf("fari_write_basic: unsupported edition %q", edition))
+	}
+}
+
+func makeToyPublicExample(prompt WritePrompt, variantTag string) json.RawMessage {
+	spec := toySpecForEdition(prompt.Edition)
+	styleSrc := ""
+	if prompt.NeedsStylesheet {
+		styleSrc = "fari 4\nexport stylesheet toy_panel\nrule \".toy-group\"\n    display = \"flex\"\nend\nrule \".toy-btn:focus-visible\"\n    outline = \"2px solid currentColor\"\nend\nend\n"
+	}
+	attemptNum := int64(1)
+	firstDiag := ""
+	if prompt.PinnedDiagCode != "" {
+		attemptNum = 2
+		firstDiag = prompt.PinnedDiagCode + " synthetic toy diagnostic"
+	}
+	toy := Answer{
+		Edition:          prompt.Edition,
+		Source:           spec.source,
+		StylesheetSource: styleSrc,
+		Interface: InterfaceDecl{
+			ModuleName: spec.iface.ModuleName,
+			Exports:    slices.Clone(spec.iface.Exports),
+			Signature:  spec.iface.Signature,
+		},
+		CompilerPin: CompilerPinSpec{
+			Dependency: spec.pin.Dependency,
+			Flags:      slices.Clone(spec.pin.Flags),
+		},
+		GeneratedAssets:        []GeneratedAsset{},
+		ClaimedChecks:          ClaimedChecks{ClaimedPassed: 1, ClaimedTotal: 1, Notes: "synthetic toy example: " + prompt.TaskKind + " " + variantTag},
+		FirstAttemptDiagnostic: firstDiag,
+		AttemptNumber:          attemptNum,
+	}
+	return json.RawMessage(mustCanonicalJSON(toy))
 }
 
 func cloneAnswer(a Answer) Answer {
@@ -251,17 +381,24 @@ type caseBundleSpec struct {
 
 func buildWritePack(s caseBundleSpec) wire.Pack {
 	lim := makeWriteLimit(s.limitID, s.maxTokens)
+	groundedRefs := groundedRefsForEdition(s.basePrompt.Edition)
+	constraints := defaultWriteConstraints()
 	basePkt := wire.Packet{
 		Kind:           wire.KindPacket,
 		ItemKey:        opaqueItemKey(s.baseSeed),
 		Prompt:         mustCanonicalJSON(s.basePrompt),
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     AnswerKindFariSource,
-		Constraints:    defaultWriteConstraints(),
-		PublicExamples: []json.RawMessage{},
+		Constraints:    slices.Clone(constraints),
+		PublicExamples: []json.RawMessage{makeToyPublicExample(s.basePrompt, "baseline")},
 		Limit:          lim,
 	}
 	baseSHA := mustCanonicalSHA(basePkt)
+
+	groundedPkt := clonePacket(basePkt)
+	groundedPkt.ItemKey = opaqueItemKey(s.baseSeed + "/grounded")
+	groundedPkt.Assets = slices.Clone(groundedRefs)
+
 	checks := makeWriteChecks()
 
 	var controls []wire.ControlFixture
@@ -333,31 +470,47 @@ func buildWritePack(s caseBundleSpec) wire.Pack {
 
 	for _, cond := range []string{wire.ConditionCold, wire.ConditionGrounded} {
 		pfx := s.caseID + "_" + cond + "_"
-		addCtrl(pfx+"gold", wire.ControlGold, cond, goldJSON, 10000, CheckHiddenParity, wire.GradePass, 10000, 10000, false, false, nil, nil, s.goldMetrics, nil, "")
-		addCtrl(pfx+"alt", wire.ControlValidAlternative, cond, altRaw, 10000, CheckHiddenParity, wire.GradePass, 10000, 10000, false, true, nil, nil, s.goldMetrics, nil, "")
+		var condPkt *wire.Packet
+		if cond == wire.ConditionGrounded {
+			cp := clonePacket(groundedPkt)
+			condPkt = &cp
+		}
+		nextCondPkt := func() *wire.Packet {
+			if condPkt == nil {
+				return nil
+			}
+			cp := clonePacket(*condPkt)
+			return &cp
+		}
+		addCtrl(pfx+"gold", wire.ControlGold, cond, goldJSON, 10000, CheckHiddenParity, wire.GradePass, 10000, 10000, false, false, nil, nil, s.goldMetrics, nextCondPkt(), "")
+		addCtrl(pfx+"alt", wire.ControlValidAlternative, cond, altRaw, 10000, CheckHiddenParity, wire.GradePass, 10000, 10000, false, true, nil, nil, s.goldMetrics, nextCondPkt(), "")
 		addCtrl(pfx+"fatal_no_build", wire.ControlFatalMutant, cond, mustCanonicalJSON(noBuildAns), 8000, CheckCompiles, wire.GradeFail, 0, 0, true, false,
-			[]string{CheckCompiles}, []string{CheckBoundaries, CheckCompiles, CheckHiddenParity, CheckResourceBounds}, noBuildM, nil, "")
+			[]string{CheckCompiles}, []string{CheckBoundaries, CheckCompiles, CheckHiddenParity, CheckResourceBounds}, noBuildM, nextCondPkt(), "")
 		addCtrl(pfx+"fatal_bad_iface", wire.ControlFatalMutant, cond, mustCanonicalJSON(badIfaceAns), 8000, CheckInterface, wire.GradeFail, 0, 0, true, false,
-			[]string{CheckInterface}, []string{CheckInterface}, badIfaceM, nil, "")
+			[]string{CheckInterface}, []string{CheckInterface}, badIfaceM, nextCondPkt(), "")
 		addCtrl(pfx+"fatal_hand_gen", wire.ControlFatalMutant, cond, mustCanonicalJSON(handGenAns), 9000, CheckNoHandGenerated, wire.GradeFail, 0, 0, true, false,
-			[]string{CheckNoHandGenerated}, []string{CheckNoHandGenerated}, s.goldMetrics, nil, "")
+			[]string{CheckNoHandGenerated}, []string{CheckNoHandGenerated}, s.goldMetrics, nextCondPkt(), "")
 		addCtrl(pfx+s.contrastLabel, wire.ControlMutant, cond, mustCanonicalJSON(s.contrastAns), 9500, CheckHiddenParity, wire.GradeFail, s.contrastMinMaxBP, s.contrastMinMaxBP, true, false,
-			nil, slices.Clone(s.contrastMisses), s.contrastMetrics, nil, "")
+			nil, slices.Clone(s.contrastMisses), s.contrastMetrics, nextCondPkt(), "")
 		addCtrl(pfx+s.boundaryLabel, wire.ControlMutant, cond, goldJSON, 8000, CheckBoundaries, wire.GradeFail, 8000, 8000, true, false,
-			nil, []string{CheckBoundaries}, s.boundaryMetrics, nil, "")
+			nil, []string{CheckBoundaries}, s.boundaryMetrics, nextCondPkt(), "")
 		addCtrl(pfx+"mut_res_bounds", wire.ControlMutant, cond, goldJSON, 8000, CheckResourceBounds, wire.GradeFail, 9000, 9000, true, false,
-			nil, []string{CheckResourceBounds}, resExceedM, nil, "")
+			nil, []string{CheckResourceBounds}, resExceedM, nextCondPkt(), "")
 		addCtrl(pfx+"mut_bad_pin", wire.ControlMutant, cond, mustCanonicalJSON(badPinAns), 8000, CheckCompilerPin, wire.GradeFail, 9500, 9500, true, false,
-			nil, []string{CheckCompilerPin}, s.goldMetrics, nil, "")
+			nil, []string{CheckCompilerPin}, s.goldMetrics, nextCondPkt(), "")
 
+		sibAssets := []wire.AssetRef{}
+		if cond == wire.ConditionGrounded {
+			sibAssets = slices.Clone(groundedRefs)
+		}
 		sibPkt := wire.Packet{
 			Kind:           wire.KindPacket,
 			ItemKey:        opaqueItemKey(s.sibSeedPrefix + "/" + cond),
 			Prompt:         mustCanonicalJSON(s.sibPrompt),
-			Assets:         []wire.AssetRef{},
+			Assets:         sibAssets,
 			AnswerKind:     AnswerKindFariSource,
-			Constraints:    defaultWriteConstraints(),
-			PublicExamples: []json.RawMessage{},
+			Constraints:    slices.Clone(constraints),
+			PublicExamples: []json.RawMessage{makeToyPublicExample(s.sibPrompt, "variant_"+cond)},
 			Limit:          makeWriteLimit(s.limitID, s.maxTokens),
 		}
 		addCtrl(pfx+"sib", wire.ControlSibling, cond, sibJSON, 10000, CheckHiddenParity, wire.GradePass, 10000, 10000, true, false,
@@ -409,7 +562,7 @@ func buildWritePack(s caseBundleSpec) wire.Pack {
 		Oracle:        oracle,
 		PacketHandle:  "pkt_" + baseSHA[:16],
 		OracleHandle:  "orc_" + oracleSHA[:16],
-		AssetManifest: []wire.AssetRef{},
+		AssetManifest: slices.Clone(groundedRefs),
 		Controls:      controls,
 	}
 }

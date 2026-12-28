@@ -14,7 +14,7 @@ import (
 
 const (
 	// GraderRevision pins the WriteBasic shard grader version.
-	GraderRevision = "fari_write_basic_v1"
+	GraderRevision = "fari_write_basic_v2"
 
 	// Supported Q0 case identifiers for this shard (W01-W05 only).
 	CaseIDW01 = "w01"
@@ -132,6 +132,17 @@ func (g basicGrader) Validate(pack wire.Pack) error {
 		return fmt.Errorf("fari_write_basic validate %s: base packet isolation: %w", pack.Case.ID, err)
 	}
 
+	manifestByID := make(map[string]wire.AssetRef, len(pack.AssetManifest))
+	for _, a := range pack.AssetManifest {
+		if _, dup := manifestByID[a.ID]; dup {
+			return fmt.Errorf("fari_write_basic validate %s: duplicate asset_manifest id %q", pack.Case.ID, a.ID)
+		}
+		manifestByID[a.ID] = a
+	}
+	if err := validatePacketAssets("packet", pack.Packet.Assets, manifestByID); err != nil {
+		return fmt.Errorf("fari_write_basic validate %s: %w", pack.Case.ID, err)
+	}
+
 	basePrompt, err := ParsePrompt(pack.Packet.Prompt)
 	if err != nil {
 		return fmt.Errorf("fari_write_basic validate %s: parse prompt: %w", pack.Case.ID, err)
@@ -187,9 +198,19 @@ func (g basicGrader) Validate(pack wire.Pack) error {
 		return fmt.Errorf("fari_write_basic validate %s: control count mismatch", pack.Case.ID)
 	}
 
+	type condVariantPacket struct {
+		controlID string
+		packetSHA string
+		itemKey   string
+		packet    wire.Packet
+	}
 	seenCondKind := make(map[string]bool)
 	witnessedCondCheck := make(map[string]bool)
 	seenItemKeys := map[string]bool{pack.Packet.ItemKey: true}
+	seenSiblingCondSHA := make(map[string]bool)
+	var siblingCtrls []wire.ControlFixture
+	var groundedVariant *condVariantPacket
+	var groundedPlainCtrls []wire.ControlFixture
 	var firstGold *wire.ControlFixture
 	var altControls []wire.ControlFixture
 
@@ -206,14 +227,35 @@ func (g basicGrader) Validate(pack wire.Pack) error {
 		seenCondKind[ctrl.Condition+":"+ctrl.ControlKind] = true
 
 		targetPkt := pack.Packet
-		if ctrl.ControlKind == wire.ControlSibling {
+		switch {
+		case ctrl.ControlKind == wire.ControlSibling:
 			if ctrl.SiblingPacket == nil {
 				return fmt.Errorf("fari_write_basic validate %s: sibling %q missing packet", pack.Case.ID, ctrl.ControlID)
+			}
+			if ctrl.PacketSHA == pack.Case.PacketSHA {
+				return fmt.Errorf("fari_write_basic validate %s: sibling %q identical to base packet", pack.Case.ID, ctrl.ControlID)
+			}
+			if ctrl.SiblingPacket.AnswerKind != pack.Oracle.AnswerKind {
+				return fmt.Errorf("fari_write_basic validate %s: sibling %q answer_kind %q != %q", pack.Case.ID, ctrl.ControlID, ctrl.SiblingPacket.AnswerKind, pack.Oracle.AnswerKind)
+			}
+			if ctrl.Submission.AnswerKind != ctrl.SiblingPacket.AnswerKind {
+				return fmt.Errorf("fari_write_basic validate %s: sibling %q submission answer_kind %q != %q", pack.Case.ID, ctrl.ControlID, ctrl.Submission.AnswerKind, ctrl.SiblingPacket.AnswerKind)
 			}
 			if seenItemKeys[ctrl.SiblingPacket.ItemKey] {
 				return fmt.Errorf("fari_write_basic validate %s: sibling %q reuses item_key", pack.Case.ID, ctrl.ControlID)
 			}
 			seenItemKeys[ctrl.SiblingPacket.ItemKey] = true
+			condSHAKey := ctrl.Condition + "\x00" + ctrl.PacketSHA
+			if seenSiblingCondSHA[condSHAKey] {
+				return fmt.Errorf("fari_write_basic validate %s: duplicate sibling packet_sha %s in condition %q", pack.Case.ID, ctrl.PacketSHA, ctrl.Condition)
+			}
+			seenSiblingCondSHA[condSHAKey] = true
+			if ctrl.ControlID == pack.Case.ID {
+				return fmt.Errorf("fari_write_basic validate %s: sibling %q collides with case_id", pack.Case.ID, ctrl.ControlID)
+			}
+			if err := validatePacketAssets("sibling:"+ctrl.ControlID, ctrl.SiblingPacket.Assets, manifestByID); err != nil {
+				return fmt.Errorf("fari_write_basic validate %s: %w", pack.Case.ID, err)
+			}
 			if err := checkPacketIsolation(*ctrl.SiblingPacket, pack); err != nil {
 				return fmt.Errorf("fari_write_basic validate %s: sibling %q isolation: %w", pack.Case.ID, ctrl.ControlID, err)
 			}
@@ -232,9 +274,58 @@ func (g basicGrader) Validate(pack wire.Pack) error {
 			if ctrl.Invariant && !baseStillPasses {
 				return fmt.Errorf("fari_write_basic validate %s: invariant sibling %q failed compiled base ref", pack.Case.ID, ctrl.ControlID)
 			}
+			siblingCtrls = append(siblingCtrls, ctrl)
 			targetPkt = *ctrl.SiblingPacket
-		} else {
-			if ctrl.SiblingPacket != nil || ctrl.PacketSHA != pack.Case.PacketSHA {
+
+		case ctrl.SiblingPacket != nil:
+			if ctrl.Condition != wire.ConditionGrounded {
+				return fmt.Errorf("fari_write_basic validate %s: non-sibling %q (condition %q) must not attach sibling_packet", pack.Case.ID, ctrl.ControlID, ctrl.Condition)
+			}
+			if ctrl.PacketSHA == pack.Case.PacketSHA {
+				return fmt.Errorf("fari_write_basic validate %s: grounded %q sibling_packet identical to base packet", pack.Case.ID, ctrl.ControlID)
+			}
+			if ctrl.SiblingPacket.AnswerKind != pack.Packet.AnswerKind {
+				return fmt.Errorf("fari_write_basic validate %s: grounded %q sibling_packet.answer_kind %q != %q", pack.Case.ID, ctrl.ControlID, ctrl.SiblingPacket.AnswerKind, pack.Packet.AnswerKind)
+			}
+			if ctrl.Submission.AnswerKind != ctrl.SiblingPacket.AnswerKind {
+				return fmt.Errorf("fari_write_basic validate %s: grounded %q submission.answer_kind %q != %q", pack.Case.ID, ctrl.ControlID, ctrl.Submission.AnswerKind, ctrl.SiblingPacket.AnswerKind)
+			}
+			if len(ctrl.SiblingPacket.Assets) == 0 {
+				return fmt.Errorf("fari_write_basic validate %s: grounded %q sibling_packet must declare at least one asset", pack.Case.ID, ctrl.ControlID)
+			}
+			if ctrl.SiblingPacket.ItemKey == pack.Packet.ItemKey {
+				return fmt.Errorf("fari_write_basic validate %s: grounded %q reuses base item_key %q", pack.Case.ID, ctrl.ControlID, ctrl.SiblingPacket.ItemKey)
+			}
+			if groundedVariant == nil {
+				if err := validatePacketAssets("condition:"+ctrl.Condition+":"+ctrl.ControlID, ctrl.SiblingPacket.Assets, manifestByID); err != nil {
+					return fmt.Errorf("fari_write_basic validate %s: %w", pack.Case.ID, err)
+				}
+				if err := checkPacketIsolation(*ctrl.SiblingPacket, pack); err != nil {
+					return fmt.Errorf("fari_write_basic validate %s: grounded %q isolation: %w", pack.Case.ID, ctrl.ControlID, err)
+				}
+				groundedVariant = &condVariantPacket{
+					controlID: ctrl.ControlID,
+					packetSHA: ctrl.PacketSHA,
+					itemKey:   ctrl.SiblingPacket.ItemKey,
+					packet:    *ctrl.SiblingPacket,
+				}
+			} else if ctrl.PacketSHA != groundedVariant.packetSHA {
+				if ctrl.SiblingPacket.ItemKey == groundedVariant.itemKey {
+					return fmt.Errorf("fari_write_basic validate %s: grounded %q reuses item_key %q with conflicting packet_sha", pack.Case.ID, ctrl.ControlID, ctrl.SiblingPacket.ItemKey)
+				}
+				return fmt.Errorf("fari_write_basic validate %s: grounded %q packet_sha conflicts with %q", pack.Case.ID, ctrl.ControlID, groundedVariant.controlID)
+			} else if ctrl.SiblingPacket.ItemKey != groundedVariant.itemKey {
+				return fmt.Errorf("fari_write_basic validate %s: grounded %q item_key conflicts with %q", pack.Case.ID, ctrl.ControlID, groundedVariant.controlID)
+			}
+			targetPkt = *ctrl.SiblingPacket
+
+		default:
+			if ctrl.Submission.AnswerKind != pack.Packet.AnswerKind {
+				return fmt.Errorf("fari_write_basic validate %s: control %q submission.answer_kind %q != %q", pack.Case.ID, ctrl.ControlID, ctrl.Submission.AnswerKind, pack.Packet.AnswerKind)
+			}
+			if ctrl.Condition == wire.ConditionGrounded {
+				groundedPlainCtrls = append(groundedPlainCtrls, ctrl)
+			} else if ctrl.PacketSHA != pack.Case.PacketSHA {
 				return fmt.Errorf("fari_write_basic validate %s: non-sibling %q packet mismatch", pack.Case.ID, ctrl.ControlID)
 			}
 		}
@@ -266,6 +357,29 @@ func (g basicGrader) Validate(pack wire.Pack) error {
 		}
 	}
 
+	if groundedVariant != nil {
+		if len(groundedPlainCtrls) > 0 {
+			return fmt.Errorf("fari_write_basic validate %s: half-grounded pack: %q attaches sibling_packet while %q does not",
+				pack.Case.ID, groundedVariant.controlID, groundedPlainCtrls[0].ControlID)
+		}
+		for _, sib := range siblingCtrls {
+			if sib.SiblingPacket.ItemKey == groundedVariant.itemKey {
+				return fmt.Errorf("fari_write_basic validate %s: sibling %q reuses grounded condition item_key %q",
+					pack.Case.ID, sib.ControlID, groundedVariant.itemKey)
+			}
+			if sib.PacketSHA == groundedVariant.packetSHA {
+				return fmt.Errorf("fari_write_basic validate %s: sibling %q reuses grounded condition packet_sha %s",
+					pack.Case.ID, sib.ControlID, groundedVariant.packetSHA)
+			}
+		}
+	} else {
+		for _, gc := range groundedPlainCtrls {
+			if gc.PacketSHA != pack.Case.PacketSHA {
+				return fmt.Errorf("fari_write_basic validate %s: grounded %q packet_sha != case.packet_sha", pack.Case.ID, gc.ControlID)
+			}
+		}
+	}
+
 	for _, cond := range []string{wire.ConditionCold, wire.ConditionGrounded} {
 		for _, rk := range []string{wire.ControlGold, wire.ControlValidAlternative, wire.ControlFatalMutant, wire.ControlMutant, wire.ControlSibling} {
 			if !seenCondKind[cond+":"+rk] {
@@ -281,8 +395,12 @@ func (g basicGrader) Validate(pack wire.Pack) error {
 
 	// Verify grading gold without an independent compiler receipt stays unscored (never text-resemblance scored).
 	if firstGold != nil {
+		unscoredPkt := pack.Packet
+		if firstGold.SiblingPacket != nil {
+			unscoredPkt = *firstGold.SiblingPacket
+		}
 		unscoredGrd, err := g.Grade(wire.GradeInput{
-			Packet:     pack.Packet,
+			Packet:     unscoredPkt,
 			Oracle:     pack.Oracle,
 			Submission: firstGold.Submission,
 			Proofs:     []wire.Proof{},
@@ -470,7 +588,7 @@ func (g basicGrader) Grade(in wire.GradeInput) (wire.Grade, error) {
 	var scorePtr *int64
 	var passedPtr *bool
 	adjudication := wire.AdjudicationAuto
-	if unknownExternal {
+	if unknownExternal || refuted > 0 {
 		adjudication = wire.AdjudicationHold
 	}
 
@@ -790,6 +908,24 @@ func validateOracle(orc wire.Oracle) error {
 	for _, chk := range orc.Checks {
 		if chk.Fatal && !fatalSet[chk.ID] {
 			return fmt.Errorf("fatal check %q missing from fatal_ids", chk.ID)
+		}
+	}
+	return nil
+}
+
+func validatePacketAssets(scope string, assets []wire.AssetRef, manifest map[string]wire.AssetRef) error {
+	seen := make(map[string]struct{}, len(assets))
+	for _, a := range assets {
+		if _, dup := seen[a.ID]; dup {
+			return fmt.Errorf("duplicate asset id %q in %s", a.ID, scope)
+		}
+		seen[a.ID] = struct{}{}
+		m, ok := manifest[a.ID]
+		if !ok {
+			return fmt.Errorf("asset %q in %s missing from pack.asset_manifest", a.ID, scope)
+		}
+		if a.SHA256 != m.SHA256 || a.ByteLen != m.ByteLen || a.MediaType != m.MediaType {
+			return fmt.Errorf("asset %q in %s metadata differs from manifest", a.ID, scope)
 		}
 	}
 	return nil
