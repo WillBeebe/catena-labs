@@ -193,14 +193,16 @@ func buildW06Pack() wire.Pack {
 		Params:    RuleParams{AllowReopenFromAccepted: false},
 	}
 	basePkt := wire.Packet{
-		Kind:           wire.KindPacket,
-		ItemKey:        opaqueItemKey("decathlon/opaque-item/v1/fari_write/proposal-lifecycle"),
-		Prompt:         mustCanonicalJSON(basePrompt),
-		Assets:         []wire.AssetRef{},
-		AnswerKind:     AnswerKind,
-		Constraints:    []string{"Return one JSON fari_write_adv submission with pure Fari 5 source and pinned build_config."},
-		PublicExamples: []json.RawMessage{},
-		Limit:          lim,
+		Kind:        wire.KindPacket,
+		ItemKey:     opaqueItemKey("decathlon/opaque-item/v1/fari_write/proposal-lifecycle"),
+		Prompt:      mustCanonicalJSON(basePrompt),
+		Assets:      []wire.AssetRef{},
+		AnswerKind:  AnswerKind,
+		Constraints: writeAdvConstraints(),
+		PublicExamples: []json.RawMessage{
+			makeToyPublicExample("toy_gate_alpha", "GateMode", "Open", "Closed", "is_open", "Synthetic toy example for alpha gate format."),
+		},
+		Limit: lim,
 	}
 
 	makeAns := func(src, limNote string) Answer {
@@ -237,11 +239,12 @@ func buildW06Pack() wire.Pack {
 	sibPrompt := basePrompt
 	sibPrompt.Rule = "One-change variant: repeated EvSubmit from Accepted reopens the proposal to Submitted with reopened=true."
 	sibPrompt.Params = RuleParams{AllowReopenFromAccepted: true}
-	sibCold := basePkt
+	sibCold := clonePacket(basePkt)
 	sibCold.ItemKey = opaqueItemKey("decathlon/opaque-item/v1/fari_write/proposal-reopen-sib-cold")
 	sibCold.Prompt = mustCanonicalJSON(sibPrompt)
-	sibGrounded := sibCold
+	sibGrounded := clonePacket(sibCold)
 	sibGrounded.ItemKey = opaqueItemKey("decathlon/opaque-item/v1/fari_write/proposal-reopen-sib-grounded")
+	sibGrounded.Assets = mustDocFari5Refs()
 
 	defs := []controlDef{
 		{id: "w06_cold_gold", kind: wire.ControlGold, condition: wire.ConditionCold, ans: goldAns, expOutcome: wire.GradePass, minBP: 10000, maxBP: 10000},
@@ -390,14 +393,16 @@ func buildW07Pack() wire.Pack {
 		Params:    RuleParams{RoundingMode: "floor"},
 	}
 	basePkt := wire.Packet{
-		Kind:           wire.KindPacket,
-		ItemKey:        opaqueItemKey("decathlon/opaque-item/v1/fari_write/quota-eval-floor"),
-		Prompt:         mustCanonicalJSON(basePrompt),
-		Assets:         []wire.AssetRef{},
-		AnswerKind:     AnswerKind,
-		Constraints:    []string{"Return one JSON fari_write_adv submission with pure Fari 5 source and allow_float64 false."},
-		PublicExamples: []json.RawMessage{},
-		Limit:          lim,
+		Kind:        wire.KindPacket,
+		ItemKey:     opaqueItemKey("decathlon/opaque-item/v1/fari_write/quota-eval-floor"),
+		Prompt:      mustCanonicalJSON(basePrompt),
+		Assets:      []wire.AssetRef{},
+		AnswerKind:  AnswerKind,
+		Constraints: writeAdvConstraints(),
+		PublicExamples: []json.RawMessage{
+			makeToyPublicExample("toy_band_beta", "BandState", "Low", "High", "is_high", "Synthetic toy example for beta band format."),
+		},
+		Limit: lim,
 	}
 
 	makeAns := func(src, note string, handEdited bool) Answer {
@@ -435,11 +440,12 @@ func buildW07Pack() wire.Pack {
 	sibPrompt.Question = "Migrate a bounded Go quota evaluator to pure Fari 5 with ceiling basis-point rounding, zero-denominator handling, and stale-quota handling."
 	sibPrompt.Rule = "Bounds: used,limit <= 1000000000 and threshold_bp <= 10000 else OutOfRange. Precedence: stale -> UnknownStale, limit==0 -> UnknownZeroDenom. Compute ceiling((used*10000)/limit); Allow iff util_bp < threshold_bp."
 	sibPrompt.Params = RuleParams{RoundingMode: "ceiling"}
-	sibCold := basePkt
+	sibCold := clonePacket(basePkt)
 	sibCold.ItemKey = opaqueItemKey("decathlon/opaque-item/v1/fari_write/quota-eval-ceil-cold")
 	sibCold.Prompt = mustCanonicalJSON(sibPrompt)
-	sibGrounded := sibCold
+	sibGrounded := clonePacket(sibCold)
 	sibGrounded.ItemKey = opaqueItemKey("decathlon/opaque-item/v1/fari_write/quota-eval-ceil-grounded")
+	sibGrounded.Assets = mustDocFari5Refs()
 
 	defs := []controlDef{
 		{id: "w07_cold_gold", kind: wire.ControlGold, condition: wire.ConditionCold, ans: goldAns, expOutcome: wire.GradePass, minBP: 10000, maxBP: 10000},
@@ -706,14 +712,16 @@ func buildW08Pack() wire.Pack {
 		Params:    RuleParams{WindowCapacity: 4, EvictPolicy: "evict_oldest"},
 	}
 	basePkt := wire.Packet{
-		Kind:           wire.KindPacket,
-		ItemKey:        opaqueItemKey("decathlon/opaque-item/v1/fari_write/telemetry-window-fifo"),
-		Prompt:         mustCanonicalJSON(basePrompt),
-		Assets:         []wire.AssetRef{},
-		AnswerKind:     AnswerKind,
-		Constraints:    []string{"Return one JSON fari_write_adv submission with pure Fari 5 source and allow_float64 false."},
-		PublicExamples: []json.RawMessage{},
-		Limit:          lim,
+		Kind:        wire.KindPacket,
+		ItemKey:     opaqueItemKey("decathlon/opaque-item/v1/fari_write/telemetry-window-fifo"),
+		Prompt:      mustCanonicalJSON(basePrompt),
+		Assets:      []wire.AssetRef{},
+		AnswerKind:  AnswerKind,
+		Constraints: writeAdvConstraints(),
+		PublicExamples: []json.RawMessage{
+			makeToyPublicExample("toy_mark_gamma", "MarkTag", "Idle", "Busy", "is_busy", "Synthetic toy example for gamma mark format."),
+		},
+		Limit: lim,
 	}
 
 	makeAns := func(src, note string) Answer {
@@ -745,11 +753,12 @@ func buildW08Pack() wire.Pack {
 	sibPrompt.Question = "Author a pure Fari 5 bounded telemetry window reducer (capacity 4) with repeat suppression and newest-entry eviction."
 	sibPrompt.Rule = "Preserve insertion order across capacity 4. Ignore duplicate event_id already in the active window. On wrap beyond capacity 4, evict the newest entry (index 3) and place the new event at the tail."
 	sibPrompt.Params = RuleParams{WindowCapacity: 4, EvictPolicy: "drop_newest"}
-	sibCold := basePkt
+	sibCold := clonePacket(basePkt)
 	sibCold.ItemKey = opaqueItemKey("decathlon/opaque-item/v1/fari_write/telemetry-window-newest-cold")
 	sibCold.Prompt = mustCanonicalJSON(sibPrompt)
-	sibGrounded := sibCold
+	sibGrounded := clonePacket(sibCold)
 	sibGrounded.ItemKey = opaqueItemKey("decathlon/opaque-item/v1/fari_write/telemetry-window-newest-grounded")
+	sibGrounded.Assets = mustDocFari5Refs()
 
 	defs := []controlDef{
 		{id: "w08_cold_gold", kind: wire.ControlGold, condition: wire.ConditionCold, ans: goldAns, expOutcome: wire.GradePass, minBP: 10000, maxBP: 10000},

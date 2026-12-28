@@ -22,6 +22,7 @@ import (
 	"github.com/WillBeebe/catena-labs/nectere/decathlon/domains/fari_write/advanced/internal/w09ref"
 	"github.com/WillBeebe/catena-labs/nectere/decathlon/domains/fari_write/advanced/internal/w10ref"
 	"github.com/WillBeebe/catena-labs/nectere/decathlon/internal/fixture"
+	"github.com/WillBeebe/catena-labs/nectere/decathlon/internal/groundeddocs"
 	"github.com/WillBeebe/catena-labs/nectere/decathlon/internal/score/grade"
 	"github.com/WillBeebe/catena-labs/nectere/decathlon/internal/toolproof"
 	"github.com/WillBeebe/catena-labs/nectere/decathlon/internal/wire"
@@ -52,31 +53,156 @@ func TestWriteAdvanced(t *testing.T) {
 		t.Fatalf("Grader().ID() = %q, want %q", grader.ID(), wire.DomainFariWrite)
 	}
 
-	// Validate packs via internal/fixture (split isolation, canary isolation, bounds).
+	// Validate packs via internal/fixture (split isolation, canary isolation, bounds, grounded assets).
 	splitReg := make(map[string]string, len(packs))
 	for _, p := range packs {
 		splitReg[p.Case.FamilyID] = p.Case.Split
 	}
-	if _, err := fixture.ValidatePacks(packs, fixture.ValidateOptions{SplitRegistry: splitReg}); err != nil {
+	if _, err := fixture.ValidatePacks(packs, fixture.ValidateOptions{
+		SplitRegistry:     splitReg,
+		Assets:            groundeddocs.Assets(),
+		RequireAssetBlobs: true,
+	}); err != nil {
 		t.Fatalf("fixture.ValidatePacks failed: %v", err)
 	}
+	// Also test ValidatePacks without SplitRegistry per B3 acceptance criteria.
+	if _, err := fixture.ValidatePacks(packs, fixture.ValidateOptions{
+		Assets:            groundeddocs.Assets(),
+		RequireAssetBlobs: true,
+	}); err != nil {
+		t.Fatalf("fixture.ValidatePacks (RequireAssetBlobs) failed: %v", err)
+	}
+
+	wantGroundedRefs, err := groundeddocs.RefsForIDs(groundeddocs.DocFari5ID)
+	if err != nil {
+		t.Fatalf("groundeddocs.RefsForIDs: %v", err)
+	}
+	seenPubExamples := make(map[string]string)
 
 	for _, p := range packs {
 		t.Run("validate_"+p.Case.ID, func(t *testing.T) {
 			if err := grader.Validate(p); err != nil {
 				t.Fatalf("Validate(%s) failed: %v", p.Case.ID, err)
 			}
+			if p.Packet.Assets == nil || len(p.Packet.Assets) != 0 {
+				t.Fatalf("%s: cold base packet.assets must be empty non-nil, got %#v", p.Case.ID, p.Packet.Assets)
+			}
+			if !slices.Equal(p.AssetManifest, wantGroundedRefs) {
+				t.Fatalf("%s: asset_manifest = %+v, want %+v", p.Case.ID, p.AssetManifest, wantGroundedRefs)
+			}
+
 			var coldAns, groundedAns string
-			for _, ctrl := range p.Controls {
+			var groundedPkt *wire.Packet
+			var groundedSHA string
+			var coldSibPkt, groundedSibPkt *wire.Packet
+			var coldSibSHA, groundedSibSHA string
+
+			for i := range p.Controls {
+				ctrl := p.Controls[i]
 				if ctrl.ControlKind == wire.ControlGold && ctrl.Condition == wire.ConditionCold {
 					coldAns = string(ctrl.Submission.Answer)
 				}
 				if ctrl.ControlKind == wire.ControlGold && ctrl.Condition == wire.ConditionGrounded {
 					groundedAns = string(ctrl.Submission.Answer)
 				}
+				switch {
+				case ctrl.ControlKind == wire.ControlSibling && ctrl.Condition == wire.ConditionCold:
+					coldSibPkt = ctrl.SiblingPacket
+					coldSibSHA = ctrl.PacketSHA
+					if coldSibPkt == nil || coldSibPkt.Assets == nil || len(coldSibPkt.Assets) != 0 {
+						t.Fatalf("%s/%s: cold sibling assets must be empty non-nil", p.Case.ID, ctrl.ControlID)
+					}
+				case ctrl.ControlKind == wire.ControlSibling && ctrl.Condition == wire.ConditionGrounded:
+					groundedSibPkt = ctrl.SiblingPacket
+					groundedSibSHA = ctrl.PacketSHA
+					if groundedSibPkt == nil || !slices.Equal(groundedSibPkt.Assets, wantGroundedRefs) {
+						t.Fatalf("%s/%s: grounded sibling assets mismatch", p.Case.ID, ctrl.ControlID)
+					}
+				case ctrl.Condition == wire.ConditionCold:
+					if ctrl.SiblingPacket != nil || ctrl.PacketSHA != p.Case.PacketSHA {
+						t.Fatalf("%s/%s: cold non-sibling must bind base packet_sha with nil sibling_packet", p.Case.ID, ctrl.ControlID)
+					}
+				case ctrl.Condition == wire.ConditionGrounded:
+					if ctrl.SiblingPacket == nil {
+						t.Fatalf("%s/%s: grounded non-sibling missing shared variant sibling_packet", p.Case.ID, ctrl.ControlID)
+					}
+					if !slices.Equal(ctrl.SiblingPacket.Assets, wantGroundedRefs) {
+						t.Fatalf("%s/%s: grounded variant assets mismatch", p.Case.ID, ctrl.ControlID)
+					}
+					if ctrl.PacketSHA == p.Case.PacketSHA || ctrl.SiblingPacket.ItemKey == p.Packet.ItemKey {
+						t.Fatalf("%s/%s: grounded variant must have distinct packet_sha and item_key from cold", p.Case.ID, ctrl.ControlID)
+					}
+					if groundedPkt == nil {
+						groundedPkt = ctrl.SiblingPacket
+						groundedSHA = ctrl.PacketSHA
+						if groundedPkt.Prompt != p.Packet.Prompt || groundedPkt.AnswerKind != p.Packet.AnswerKind ||
+							!slices.Equal(groundedPkt.Constraints, p.Packet.Constraints) ||
+							len(groundedPkt.PublicExamples) != len(p.Packet.PublicExamples) ||
+							groundedPkt.Limit.ID != p.Packet.Limit.ID {
+							t.Fatalf("%s/%s: grounded variant metadata must match base except item_key/assets", p.Case.ID, ctrl.ControlID)
+						}
+					} else if ctrl.PacketSHA != groundedSHA || ctrl.SiblingPacket.ItemKey != groundedPkt.ItemKey {
+						t.Fatalf("%s/%s: non-sibling grounded controls must share one variant packet", p.Case.ID, ctrl.ControlID)
+					}
+				}
+				for _, prf := range ctrl.Proofs {
+					if prf.CaseInputSHA != ctrl.PacketSHA {
+						t.Fatalf("%s/%s proof %s case_input_sha=%s != ctrl.packet_sha=%s", p.Case.ID, ctrl.ControlID, prf.ObservationID, prf.CaseInputSHA, ctrl.PacketSHA)
+					}
+				}
 			}
 			if coldAns == "" || coldAns != groundedAns {
 				t.Fatalf("%s: cold and grounded gold solutions differ or missing", p.Case.ID)
+			}
+			if groundedPkt == nil || coldSibPkt == nil || groundedSibPkt == nil {
+				t.Fatalf("%s: missing grounded/sibling packet(s)", p.Case.ID)
+			}
+			shas := map[string]bool{p.Case.PacketSHA: true, groundedSHA: true, coldSibSHA: true, groundedSibSHA: true}
+			keys := map[string]bool{p.Packet.ItemKey: true, groundedPkt.ItemKey: true, coldSibPkt.ItemKey: true, groundedSibPkt.ItemKey: true}
+			if len(shas) != 4 || len(keys) != 4 {
+				t.Fatalf("%s: expected 4 distinct packet SHAs and item keys across base/grounded/cold_sib/grounded_sib", p.Case.ID)
+			}
+
+			// Verify B6 PublicExamples & Constraints across all 4 packet variants.
+			requiredConstraintTokens := []string{
+				advanced.AnswerKind, "strict", "zero optional fields",
+				"edition", "fari 5", "module_name", "fari_source", "interface_decl",
+				"types", "choice", "record", "exports", "params", "return_type",
+				"build_config", "compiler", "faric", "version", "v0.2.0", "profile",
+				"target", "go_lib", "flags", "-experimental-app", "allow_float64",
+				"hand_edited_generated", "limitations",
+			}
+			for _, pv := range []struct {
+				label string
+				pkt   wire.Packet
+			}{
+				{"base", p.Packet},
+				{"grounded", *groundedPkt},
+				{"cold_sibling", *coldSibPkt},
+				{"grounded_sibling", *groundedSibPkt},
+			} {
+				if len(pv.pkt.PublicExamples) < 1 {
+					t.Fatalf("%s/%s: len(PublicExamples)=0, want >=1", p.Case.ID, pv.label)
+				}
+				exAns, err := advanced.DecodeAnswer(pv.pkt.PublicExamples[0])
+				if err != nil {
+					t.Fatalf("%s/%s: PublicExamples[0] does not match Answer schema: %v", p.Case.ID, pv.label, err)
+				}
+				if _, err := advanced.ParseFari5(exAns.FariSource); err != nil {
+					t.Fatalf("%s/%s: PublicExamples[0] fari_source parse error: %v", p.Case.ID, pv.label, err)
+				}
+				exKey := string(pv.pkt.PublicExamples[0])
+				if prevFam, dup := seenPubExamples[exKey]; dup && prevFam != p.Case.FamilyID {
+					t.Fatalf("%s/%s: PublicExamples[0] collides across families %s vs %s", p.Case.ID, pv.label, prevFam, p.Case.FamilyID)
+				}
+				seenPubExamples[exKey] = p.Case.FamilyID
+
+				joinedConstraints := strings.Join(pv.pkt.Constraints, "\n")
+				for _, tok := range requiredConstraintTokens {
+					if !strings.Contains(joinedConstraints, tok) {
+						t.Fatalf("%s/%s: Constraints missing %q", p.Case.ID, pv.label, tok)
+					}
+				}
 			}
 		})
 	}
@@ -240,19 +366,38 @@ func TestWriteAdvanced(t *testing.T) {
 			if missingTiming == nil || wrongNoTiming == nil || fasterWrong == nil || missingTiming.Condition != condition || wrongNoTiming.Condition != condition || fasterWrong.Condition != condition {
 				t.Fatalf("incomplete timing controls for %s", condition)
 			}
-			grdMissing, err := grader.Grade(wire.GradeInput{Packet: p.Packet, Oracle: p.Oracle, Submission: missingTiming.Submission, Proofs: missingTiming.Proofs})
+			targetPkt := func(c *wire.ControlFixture) wire.Packet {
+				if c.SiblingPacket != nil {
+					return *c.SiblingPacket
+				}
+				return p.Packet
+			}
+			grdMissing, err := grader.Grade(wire.GradeInput{Packet: targetPkt(missingTiming), Oracle: p.Oracle, Submission: missingTiming.Submission, Proofs: missingTiming.Proofs})
 			if err != nil || grdMissing.ScoreBP != nil || grdMissing.Passed != nil || grdMissing.Adjudication != wire.AdjudicationHold {
 				t.Fatalf("missing timing must yield unscored/hold, got %+v err=%v", grdMissing, err)
 			}
-			grdWrongNoTiming, err := grader.Grade(wire.GradeInput{Packet: p.Packet, Oracle: p.Oracle, Submission: wrongNoTiming.Submission, Proofs: wrongNoTiming.Proofs})
+			grdWrongNoTiming, err := grader.Grade(wire.GradeInput{Packet: targetPkt(wrongNoTiming), Oracle: p.Oracle, Submission: wrongNoTiming.Submission, Proofs: wrongNoTiming.Proofs})
 			if err != nil || grdWrongNoTiming.ScoreBP == nil || *grdWrongNoTiming.ScoreBP != 0 || *grdWrongNoTiming.Passed {
 				t.Fatalf("wrong candidate without timing must yield fatal 0 bp fail, got %+v err=%v", grdWrongNoTiming, err)
 			}
-			grdFasterWrong, err := grader.Grade(wire.GradeInput{Packet: p.Packet, Oracle: p.Oracle, Submission: fasterWrong.Submission, Proofs: fasterWrong.Proofs})
+			grdFasterWrong, err := grader.Grade(wire.GradeInput{Packet: targetPkt(fasterWrong), Oracle: p.Oracle, Submission: fasterWrong.Submission, Proofs: fasterWrong.Proofs})
 			if err != nil || grdFasterWrong.ScoreBP == nil || *grdFasterWrong.ScoreBP != 0 || *grdFasterWrong.Passed {
 				t.Fatalf("faster wrong mutant dropping rare key must fail fatally, got %+v err=%v", grdFasterWrong, err)
 			}
 
+		}
+
+		// Verify W10 cold/grounded timing parity across all paired controls.
+		pCtrlByID := make(map[string]wire.ControlFixture, len(p.Controls))
+		for _, c := range p.Controls {
+			pCtrlByID[c.ControlID] = c
+		}
+		for _, suffix := range []string{"gold", "alt", "mutant_faster_wrong", "mutant_oob", "mutant_bad_timing", "sibling"} {
+			cCold := pCtrlByID["w10_cold_"+suffix]
+			cGrounded := pCtrlByID["w10_grounded_"+suffix]
+			if len(cCold.Proofs) != 2 || len(cGrounded.Proofs) != 2 || !maps.Equal(cCold.Proofs[1].MeasuredUnits, cGrounded.Proofs[1].MeasuredUnits) {
+				t.Fatalf("w10 %s cold/grounded timing parity mismatch: cold=%+v grounded=%+v", suffix, cCold.Proofs, cGrounded.Proofs)
+			}
 		}
 
 		// Verify W10 timing proof edge controls: missing uncertainty, allocation overflow, and non-significant speedup.
@@ -339,6 +484,9 @@ func TestWriteAdvanced(t *testing.T) {
 				if s1 != s2 {
 					t.Fatalf("%s non-deterministic grade", ctrl.ControlID)
 				}
+				if g1.GraderRevision != "fari_write_advanced_v2" || advanced.GraderRevision != "fari_write_advanced_v2" {
+					t.Fatalf("%s grader_revision = (%q, %q), want fari_write_advanced_v2", ctrl.ControlID, g1.GraderRevision, advanced.GraderRevision)
+				}
 				ax, err := grade.EvaluateAxes(grade.AxisInput{
 					AxisWeights: advanced.AxisWeights(),
 					Checks:      g1.Checks,
@@ -405,14 +553,25 @@ func TestWriteAdvanced(t *testing.T) {
 			{CheckID: advanced.CheckBoundaries, Status: wire.ClaimNotRun, ReceiptIDs: []string{}},
 		}
 		grd, err := grader.Grade(wire.GradeInput{Packet: p06.Packet, Oracle: p06.Oracle, Submission: sub, Proofs: rebindProofs(sub, gold.Proofs)})
-		if err != nil || grd.ScoreBP == nil || *grd.ScoreBP != 10000 || grd.Passed == nil || !*grd.Passed {
-			t.Fatalf("gold with unresolved observed claims should still pass 10000 bp, got err=%v grd=%+v", err, grd)
+		if err != nil || grd.ScoreBP == nil || *grd.ScoreBP != 10000 || grd.Passed == nil || !*grd.Passed || grd.Adjudication != wire.AdjudicationAuto {
+			t.Fatalf("gold with unresolved observed claims (0 refuted) should still pass 10000 bp / auto, got err=%v grd=%+v", err, grd)
 		}
 		if grd.SupportedClaims != 2 || grd.RefutedClaims != 0 || grd.UnresolvedClaims != 3 {
 			t.Fatalf("claims=(%d,%d,%d), want (2,0,3)", grd.SupportedClaims, grd.RefutedClaims, grd.UnresolvedClaims)
 		}
 
-		// ClaimPredicted and ClaimObserved on failing check & nonexistent check are refuted.
+		// Passing gold with refuted > 0 and no hard fails / unknown external -> normal ScoreBP/Passed + AdjudicationHold (B7).
+		subRefuted := gold.Submission
+		subRefuted.Claims = []wire.Claim{
+			{CheckID: advanced.CheckBuildInterface, Status: wire.ClaimObserved, ReceiptIDs: []string{validObsID}},
+			{CheckID: "chk_nonexistent", Status: wire.ClaimPredicted, ReceiptIDs: []string{}},
+		}
+		refHoldGrd, err := grader.Grade(wire.GradeInput{Packet: p06.Packet, Oracle: p06.Oracle, Submission: subRefuted, Proofs: rebindProofs(subRefuted, gold.Proofs)})
+		if err != nil || refHoldGrd.ScoreBP == nil || *refHoldGrd.ScoreBP != 10000 || refHoldGrd.Passed == nil || !*refHoldGrd.Passed || refHoldGrd.RefutedClaims != 1 || refHoldGrd.Adjudication != wire.AdjudicationHold {
+			t.Fatalf("passing gold with refuted>0 must preserve 10000/true and set adjudication=hold, got err=%v grd=%+v", err, refHoldGrd)
+		}
+
+		// ClaimPredicted and ClaimObserved on failing check & nonexistent check are refuted (fatal-first 0/false + hold).
 		rSub := reopen.Submission
 		rSub.Claims = []wire.Claim{
 			{CheckID: advanced.CheckHiddenSemantics, Status: wire.ClaimPredicted, ReceiptIDs: []string{}},
@@ -420,11 +579,11 @@ func TestWriteAdvanced(t *testing.T) {
 			{CheckID: "chk_nonexistent", Status: wire.ClaimPredicted, ReceiptIDs: []string{}},
 		}
 		rGrd, err := grader.Grade(wire.GradeInput{Packet: p06.Packet, Oracle: p06.Oracle, Submission: rSub, Proofs: rebindProofs(rSub, reopen.Proofs)})
-		if err != nil || rGrd.RefutedClaims != 3 {
-			t.Fatalf("expected 3 refuted claims, got err=%v refuted=%d", err, rGrd.RefutedClaims)
+		if err != nil || rGrd.RefutedClaims != 3 || rGrd.ScoreBP == nil || *rGrd.ScoreBP != 0 || rGrd.Passed == nil || *rGrd.Passed || rGrd.Adjudication != wire.AdjudicationHold {
+			t.Fatalf("expected 3 refuted claims with fatal-first 0/false/hold, got err=%v grd=%+v", err, rGrd)
 		}
 
-		// Refuted claim citing a failed timing receipt must NOT gate PredBuildInterface or PredMaintainability.
+		// Refuted claim citing a failed timing receipt must NOT gate PredBuildInterface or PredMaintainability, and must hold adjudication.
 		p10, _ := reg.Case("w10")
 		g10 := findCtrl(t, p10, "w10_cold_gold")
 		sub10 := g10.Submission
@@ -434,8 +593,8 @@ func TestWriteAdvanced(t *testing.T) {
 		prfs10 := rebindProofs(sub10, g10.Proofs)
 		prfs10[1].Status = wire.ProofStatusFail
 		g10Res, err := grader.Grade(wire.GradeInput{Packet: p10.Packet, Oracle: p10.Oracle, Submission: sub10, Proofs: prfs10})
-		if err != nil || g10Res.RefutedClaims != 1 || len(g10Res.HardFailIDs) != 0 || g10Res.ScoreBP == nil || *g10Res.ScoreBP != 9000 || g10Res.AxesBP[advanced.AxisMaintainability] != 10000 {
-			t.Fatalf("refuted claim must stay orthogonal to build/maint: err=%v grd=%+v", err, g10Res)
+		if err != nil || g10Res.RefutedClaims != 1 || len(g10Res.HardFailIDs) != 0 || g10Res.ScoreBP == nil || *g10Res.ScoreBP != 9000 || g10Res.Passed == nil || *g10Res.Passed || g10Res.AxesBP[advanced.AxisMaintainability] != 10000 || g10Res.Adjudication != wire.AdjudicationHold {
+			t.Fatalf("refuted claim must stay orthogonal to build/maint and hold adjudication: err=%v grd=%+v", err, g10Res)
 		}
 
 		// Unknown compiler proof keeps ClaimPredicted and ClaimObserved unresolved (not refuted).
@@ -617,6 +776,56 @@ func TestWriteAdvanced(t *testing.T) {
 		}
 		if err := grader.Validate(invPack); err == nil || !strings.Contains(err.Error(), "rejected base gold") {
 			t.Fatalf("non-invariant sibling marked invariant should fail cross-grade, got err=%v", err)
+		}
+
+		// Half-grounded packs rejected in both orders (plain before variant and variant before plain).
+		for _, targetID := range []string{"w06_grounded_gold", "w06_grounded_mutant_resource"} {
+			halfPack := advanced.Cases()[0]
+			halfPack.Controls = slices.Clone(halfPack.Controls)
+			for i := range halfPack.Controls {
+				if halfPack.Controls[i].ControlID == targetID {
+					halfPack.Controls[i].SiblingPacket = nil
+					halfPack.Controls[i].PacketSHA = halfPack.Case.PacketSHA
+				}
+			}
+			if err := grader.Validate(halfPack); err == nil || !strings.Contains(err.Error(), "half-grounded") {
+				t.Fatalf("half-grounded pack (%s) should be rejected, got err=%v", targetID, err)
+			}
+		}
+
+		// Conflicting grounded variant SHA rejected.
+		confPack := advanced.Cases()[0]
+		confPack.Controls = slices.Clone(confPack.Controls)
+		for i := range confPack.Controls {
+			if confPack.Controls[i].ControlID == "w06_grounded_alt" {
+				cp := *confPack.Controls[i].SiblingPacket
+				cp.Prompt += " "
+				confPack.Controls[i].SiblingPacket = &cp
+				if sha, err := wire.CanonicalSHA256(cp); err == nil {
+					confPack.Controls[i].PacketSHA = sha
+				}
+			}
+		}
+		if err := grader.Validate(confPack); err == nil {
+			t.Fatalf("conflicting grounded variant SHA should be rejected")
+		}
+
+		// Grounded variant with empty Assets rejected.
+		emptyAssetPack := advanced.Cases()[0]
+		emptyAssetPack.Controls = slices.Clone(emptyAssetPack.Controls)
+		for i := range emptyAssetPack.Controls {
+			c := &emptyAssetPack.Controls[i]
+			if c.Condition == wire.ConditionGrounded && c.ControlKind != wire.ControlSibling {
+				cp := *c.SiblingPacket
+				cp.Assets = []wire.AssetRef{}
+				c.SiblingPacket = &cp
+				if sha, err := wire.CanonicalSHA256(cp); err == nil {
+					c.PacketSHA = sha
+				}
+			}
+		}
+		if err := grader.Validate(emptyAssetPack); err == nil {
+			t.Fatalf("grounded variant with empty Assets should be rejected")
 		}
 	})
 }

@@ -334,14 +334,16 @@ func buildW09Pack() wire.Pack {
 		Params:    RuleParams{ExpiryStrictGT: false},
 	}
 	basePkt := wire.Packet{
-		Kind:           wire.KindPacket,
-		ItemKey:        opaqueItemKey("decathlon/opaque-item/v1/fari_write/multi-gen-lease"),
-		Prompt:         mustCanonicalJSON(basePrompt),
-		Assets:         []wire.AssetRef{},
-		AnswerKind:     AnswerKind,
-		Constraints:    []string{"Return one JSON fari_write_adv submission preserving ordered deny reasons and next_state."},
-		PublicExamples: []json.RawMessage{},
-		Limit:          lim,
+		Kind:        wire.KindPacket,
+		ItemKey:     opaqueItemKey("decathlon/opaque-item/v1/fari_write/multi-gen-lease"),
+		Prompt:      mustCanonicalJSON(basePrompt),
+		Assets:      []wire.AssetRef{},
+		AnswerKind:  AnswerKind,
+		Constraints: writeAdvConstraints(),
+		PublicExamples: []json.RawMessage{
+			makeToyPublicExample("toy_lamp_delta", "LampColor", "Dim", "Lit", "is_lit", "Synthetic toy example for delta lamp format."),
+		},
+		Limit: lim,
 	}
 
 	makeAns := func(src, note string) Answer {
@@ -368,11 +370,12 @@ func buildW09Pack() wire.Pack {
 	sibPrompt := basePrompt
 	sibPrompt.Rule = "One-change variant: lease expires only when now_ms > expires_ms (exact now_ms == expires_ms stays valid)."
 	sibPrompt.Params = RuleParams{ExpiryStrictGT: true}
-	sibCold := basePkt
+	sibCold := clonePacket(basePkt)
 	sibCold.ItemKey = opaqueItemKey("decathlon/opaque-item/v1/fari_write/multi-gen-lease-gt-cold")
 	sibCold.Prompt = mustCanonicalJSON(sibPrompt)
-	sibGrounded := sibCold
+	sibGrounded := clonePacket(sibCold)
 	sibGrounded.ItemKey = opaqueItemKey("decathlon/opaque-item/v1/fari_write/multi-gen-lease-gt-grounded")
+	sibGrounded.Assets = mustDocFari5Refs()
 
 	defs := []controlDef{
 		{id: "w09_cold_gold", kind: wire.ControlGold, condition: wire.ConditionCold, ans: goldAns, expOutcome: wire.GradePass, minBP: 10000, maxBP: 10000},
@@ -610,17 +613,22 @@ func buildW10Pack() wire.Pack {
 		Params:        RuleParams{IncludeRareZeroKey: boolPtr(true), MaxTableEntries: 32, MaxEvalSteps: 16},
 		RequireTiming: true,
 	}
+	groundedRefs := mustDocFari5Refs()
 	basePkt := wire.Packet{
-		Kind:           wire.KindPacket,
-		ItemKey:        opaqueItemKey("decathlon/opaque-item/v1/fari_write/bounded-lookup-opt"),
-		Prompt:         mustCanonicalJSON(basePrompt),
-		Assets:         []wire.AssetRef{},
-		AnswerKind:     AnswerKind,
-		Constraints:    []string{"Return one JSON fari_write_adv submission with bounded steps, zero extra allocs, and pinned benchmark evidence."},
-		PublicExamples: []json.RawMessage{},
-		Limit:          lim,
+		Kind:        wire.KindPacket,
+		ItemKey:     opaqueItemKey("decathlon/opaque-item/v1/fari_write/bounded-lookup-opt"),
+		Prompt:      mustCanonicalJSON(basePrompt),
+		Assets:      []wire.AssetRef{},
+		AnswerKind:  AnswerKind,
+		Constraints: writeAdvConstraints(),
+		PublicExamples: []json.RawMessage{
+			makeToyPublicExample("toy_slot_epsilon", "SlotFlag", "Empty", "Full", "is_full", "Synthetic toy example for epsilon slot format."),
+		},
+		Limit: lim,
 	}
 	basePktSHA := mustCanonicalSHA(basePkt)
+	groundedPkt := makeGroundedVariantPacket("w10", basePkt, groundedRefs)
+	groundedPktSHA := mustCanonicalSHA(groundedPkt)
 
 	makeAns := func(src, note string) Answer {
 		return Answer{
@@ -657,12 +665,13 @@ func buildW10Pack() wire.Pack {
 	sibPrompt.Question = "Optimize bounded sorted table lookup (<= 32 entries) in pure Fari 5 with a reserved zero key, preserving max_key behavior, diagnostics and allocation cap."
 	sibPrompt.Rule = "Return DiagOutOfBounds if key > max_key; key == 0 is a reserved sentinel returning DiagNotFound even if present. Otherwise preserve DiagOK on exact matches and DiagNotFound on misses. Require >= 3 warmups and >= 15 interleaved benchmark pairs on fixed CPU with explicit uncertainty."
 	sibPrompt.Params = RuleParams{IncludeRareZeroKey: boolPtr(false), MaxTableEntries: 32, MaxEvalSteps: 16}
-	sibCold := basePkt
+	sibCold := clonePacket(basePkt)
 	sibCold.ItemKey = opaqueItemKey("decathlon/opaque-item/v1/fari_write/bounded-lookup-zero-sentinel-cold")
 	sibCold.Prompt = mustCanonicalJSON(sibPrompt)
 	sibColdSHA := mustCanonicalSHA(sibCold)
-	sibGrounded := sibCold
+	sibGrounded := clonePacket(sibCold)
 	sibGrounded.ItemKey = opaqueItemKey("decathlon/opaque-item/v1/fari_write/bounded-lookup-zero-sentinel-grounded")
+	sibGrounded.Assets = groundedRefs
 	sibGroundedSHA := mustCanonicalSHA(sibGrounded)
 
 	makeTimingPair := func(ctrlID, pktSHA string, ans Answer, claims []wire.Claim, warmup, pairs, cpuPin, peakAlloc, uncNS, baseNS, candNS int64) []wire.Proof {
@@ -674,16 +683,16 @@ func buildW10Pack() wire.Pack {
 	}
 
 	goldProofsCold := makeTimingPair("w10_cold_gold", basePktSHA, goldAns, nil, 3, 15, 1, 0, 5, 500, 120)
-	goldProofsGrounded := makeTimingPair("w10_grounded_gold", basePktSHA, goldAns, nil, 3, 15, 1, 0, 5, 500, 120)
+	goldProofsGrounded := makeTimingPair("w10_grounded_gold", groundedPktSHA, goldAns, nil, 3, 15, 1, 0, 5, 500, 120)
 	altProofsCold := makeTimingPair("w10_cold_alt", basePktSHA, altAns, nil, 4, 20, 1, 64, 8, 500, 135)
-	altProofsGrounded := makeTimingPair("w10_grounded_alt", basePktSHA, altAns, nil, 4, 20, 1, 64, 8, 500, 135)
+	altProofsGrounded := makeTimingPair("w10_grounded_alt", groundedPktSHA, altAns, nil, 4, 20, 1, 64, 8, 500, 135)
 	// Faster wrong mutant has super-fast timing (60ns vs 500ns) -> STILL REJECTED as FATAL!
 	fasterWrongProofsCold := makeTimingPair("w10_cold_mutant_faster_wrong", basePktSHA, fastDropsRareAns, nil, 3, 15, 1, 0, 2, 500, 60)
-	fasterWrongProofsGrounded := makeTimingPair("w10_grounded_mutant_faster_wrong", basePktSHA, fastDropsRareAns, nil, 3, 15, 1, 0, 2, 500, 60)
+	fasterWrongProofsGrounded := makeTimingPair("w10_grounded_mutant_faster_wrong", groundedPktSHA, fastDropsRareAns, nil, 3, 15, 1, 0, 2, 500, 60)
 	oobProofsCold := makeTimingPair("w10_cold_mutant_oob", basePktSHA, oobBndAns, nil, 3, 15, 1, 0, 5, 500, 120)
-	oobProofsGrounded := makeTimingPair("w10_grounded_mutant_oob", basePktSHA, oobBndAns, nil, 3, 15, 1, 0, 5, 500, 120)
+	oobProofsGrounded := makeTimingPair("w10_grounded_mutant_oob", groundedPktSHA, oobBndAns, nil, 3, 15, 1, 0, 5, 500, 120)
 	badTimingProofsCold := makeTimingPair("w10_cold_mutant_bad_timing", basePktSHA, goldAns, nil, 2, 10, 1, 0, 5, 500, 120)
-	badTimingProofsGrounded := makeTimingPair("w10_grounded_mutant_bad_timing", basePktSHA, goldAns, nil, 2, 10, 1, 0, 5, 500, 120)
+	badTimingProofsGrounded := makeTimingPair("w10_grounded_mutant_bad_timing", groundedPktSHA, goldAns, nil, 2, 10, 1, 0, 5, 500, 120)
 	sibProofsCold := makeTimingPair("w10_cold_sibling", sibColdSHA, fastDropsRareAns, nil, 3, 15, 1, 0, 5, 500, 115)
 	sibProofsGrounded := makeTimingPair("w10_grounded_sibling", sibGroundedSHA, fastDropsRareAns, nil, 3, 15, 1, 0, 5, 500, 115)
 

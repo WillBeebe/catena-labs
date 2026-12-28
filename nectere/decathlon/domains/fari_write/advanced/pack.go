@@ -3,7 +3,10 @@ package advanced
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 
+	"github.com/WillBeebe/catena-labs/nectere/decathlon/internal/groundeddocs"
 	"github.com/WillBeebe/catena-labs/nectere/decathlon/internal/wire"
 )
 
@@ -55,6 +58,104 @@ func opaqueItemKey(seedTag string) string {
 }
 
 func boolPtr(v bool) *bool { return &v }
+
+func mustDocFari5Refs() []wire.AssetRef {
+	refs, err := groundeddocs.RefsForIDs(groundeddocs.DocFari5ID)
+	if err != nil {
+		panic(fmt.Sprintf("fari_write_adv: load groundeddocs %s: %v", groundeddocs.DocFari5ID, err))
+	}
+	return refs
+}
+
+func cloneRawMessages(src []json.RawMessage) []json.RawMessage {
+	if src == nil {
+		return nil
+	}
+	out := make([]json.RawMessage, len(src))
+	for i, raw := range src {
+		out[i] = slices.Clone(raw)
+	}
+	return out
+}
+
+func clonePacket(pkt wire.Packet) wire.Packet {
+	cp := pkt
+	cp.Assets = slices.Clone(pkt.Assets)
+	if cp.Assets == nil {
+		cp.Assets = []wire.AssetRef{}
+	}
+	cp.Constraints = slices.Clone(pkt.Constraints)
+	cp.PublicExamples = cloneRawMessages(pkt.PublicExamples)
+	if pkt.Limit.BucketReservations != nil {
+		cp.Limit.BucketReservations = maps.Clone(pkt.Limit.BucketReservations)
+	}
+	return cp
+}
+
+func makeGroundedVariantPacket(caseID string, basePkt wire.Packet, groundedRefs []wire.AssetRef) wire.Packet {
+	pkt := clonePacket(basePkt)
+	pkt.ItemKey = opaqueItemKey("decathlon/opaque-item/v1/fari_write/" + caseID + "/grounded")
+	pkt.Assets = slices.Clone(groundedRefs)
+	return pkt
+}
+
+func writeAdvConstraints() []string {
+	return []string{
+		`answer_kind: "fari_write_adv" (strict single UTF-8 JSON object; no unknown fields, no duplicate keys, no trailing data, no null values, integer-only numbers; zero optional fields—all listed fields are required).`,
+		`Top-level Answer fields (all required): edition (string, enum ["fari 5"]), module_name (string, must equal prompt.interface.module_name), fari_source (string, pure Fari 5 application with allow_float64 false within prompt.limits), interface_decl (object), build_config (object), hand_edited_generated (bool, enum [false]), limitations (string, non-empty summary).`,
+		`interface_decl object fields (all required): module_name (string), types (non-null array of {name: string, kind: string enum ["choice","record"], members: non-null array of string}), exports (non-null array of {name: string, pure: bool, params: non-null array of {name: string, type: string}, return_type: string}).`,
+		`build_config object fields (all required): compiler (string, enum ["faric"]), version (string, enum ["v0.2.0"]), profile (string, enum ["go"]), target (string, enum ["go_lib"]), flags (non-null array of string including "-experimental-app"), allow_float64 (bool, enum [false]).`,
+	}
+}
+
+func makeToyPublicExample(moduleName, choiceName, v1, v2, fnName, limNote string) json.RawMessage {
+	iface := InterfaceDecl{
+		ModuleName: moduleName,
+		Types: []TypeDecl{
+			{Name: choiceName, Kind: "choice", Members: []string{v1, v2}},
+		},
+		Exports: []ExportFuncDecl{
+			{
+				Name:       fnName,
+				Pure:       true,
+				Params:     []ExportParamDecl{{Name: "x", Type: choiceName}},
+				ReturnType: "Bool",
+			},
+		},
+	}
+	src := fmt.Sprintf(`fari 5
+export application %s
+
+profile
+  name "%s_v1"
+  max_loop_steps 16
+  max_alloc_bytes 256
+  max_call_depth 2
+  allow_float64 false
+end
+
+export choice %s
+  %s
+  %s
+end
+
+export pure fn %s(x: %s) -> Bool
+  match x
+    %s.%s -> false
+    %s.%s -> true
+  end
+end
+`, moduleName, moduleName, choiceName, v1, v2, fnName, choiceName, choiceName, v1, choiceName, v2)
+	return mustRawJSON(Answer{
+		Edition:             "fari 5",
+		ModuleName:          moduleName,
+		FariSource:          src,
+		InterfaceDecl:       iface,
+		BuildConfig:         pinnedBuildConfig(),
+		HandEditedGenerated: false,
+		Limitations:         limNote,
+	})
+}
 
 func pinnedBuildConfig() BuildConfig {
 	return BuildConfig{
@@ -221,6 +322,15 @@ func assembleWriteAdvPack(
 	altAns Answer,
 	defs []controlDef,
 ) wire.Pack {
+	if basePkt.Assets == nil {
+		basePkt.Assets = []wire.AssetRef{}
+	}
+	if len(basePkt.Assets) != 0 {
+		panic(fmt.Sprintf("fari_write_adv: %s base packet must have empty cold assets", caseID))
+	}
+	groundedRefs := mustDocFari5Refs()
+	groundedPkt := makeGroundedVariantPacket(caseID, basePkt, groundedRefs)
+	groundedPktSHA := mustCanonicalSHA(groundedPkt)
 	basePktSHA := mustCanonicalSHA(basePkt)
 	checks := standardWriteAdvChecks()
 	rubricSHA := mustCanonicalSHA(checks)
@@ -232,8 +342,16 @@ func assembleWriteAdvPack(
 	for _, d := range defs {
 		ctrlIDs = append(ctrlIDs, d.id)
 		pktSHA := basePktSHA
-		if d.siblingPkt != nil {
-			pktSHA = mustCanonicalSHA(*d.siblingPkt)
+		var sibPtr *wire.Packet
+		switch {
+		case d.siblingPkt != nil:
+			cp := clonePacket(*d.siblingPkt)
+			sibPtr = &cp
+			pktSHA = mustCanonicalSHA(cp)
+		case d.condition == wire.ConditionGrounded && d.kind != wire.ControlSibling:
+			cp := clonePacket(groundedPkt)
+			sibPtr = &cp
+			pktSHA = groundedPktSHA
 		}
 		sub := makeSub(d.ans, d.claims)
 		proofs := d.proofs
@@ -242,6 +360,11 @@ func assembleWriteAdvPack(
 		}
 		if proofs == nil {
 			proofs = []wire.Proof{}
+		}
+		for _, prf := range proofs {
+			if prf.CaseInputSHA != pktSHA {
+				panic(fmt.Sprintf("fari_write_adv: control %q proof %q case_input_sha %s != expected %s", d.id, prf.ObservationID, prf.CaseInputSHA, pktSHA))
+			}
 		}
 		fatalIDs := d.fatalIDs
 		if fatalIDs == nil {
@@ -256,7 +379,7 @@ func assembleWriteAdvPack(
 			ControlKind:       d.kind,
 			Condition:         d.condition,
 			PacketSHA:         pktSHA,
-			SiblingPacket:     d.siblingPkt,
+			SiblingPacket:     sibPtr,
 			ChangedAssumption: d.changedAssumption,
 			Submission:        sub,
 			Proofs:            proofs,
@@ -319,7 +442,7 @@ func assembleWriteAdvPack(
 		OracleHandle:  "ora_" + caseID,
 		Packet:        basePkt,
 		Oracle:        oracle,
-		AssetManifest: []wire.AssetRef{},
+		AssetManifest: slices.Clone(groundedRefs),
 		Controls:      ctrlFixtures,
 	}
 }
