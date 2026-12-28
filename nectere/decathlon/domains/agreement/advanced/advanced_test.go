@@ -421,6 +421,57 @@ func TestAgreementAdvanced(t *testing.T) {
 			t.Fatalf("predicted refuted claim must yield 7000/false/hold with refuted=1, got score=%v passed=%v refuted=%d adj=%q",
 				predRefutedGrd.ScoreBP, predRefutedGrd.Passed, predRefutedGrd.RefutedClaims, predRefutedGrd.Adjudication)
 		}
+
+		// 9. Passing gold submission with passing proof: refuted observed evidence receipt -> 10000/true/hold;
+		// unresolved-only claim (refuted=0) -> 10000/true/auto.
+		for _, tc := range []struct {
+			name      string
+			claim     wire.Claim
+			wantRef   int64
+			wantUnres int64
+			wantAdjud string
+		}{
+			{
+				name:      "refuted_evidence_receipt",
+				claim:     wire.Claim{CheckID: advanced.CheckEvidence, Status: wire.ClaimObserved, ReceiptIDs: []string{"ev_bogus"}},
+				wantRef:   1,
+				wantUnres: 0,
+				wantAdjud: wire.AdjudicationHold,
+			},
+			{
+				name:      "unresolved_only_receipt",
+				claim:     wire.Claim{CheckID: advanced.CheckInvariant, Status: wire.ClaimObserved, ReceiptIDs: []string{"obs_missing_logger"}},
+				wantRef:   0,
+				wantUnres: 1,
+				wantAdjud: wire.AdjudicationAuto,
+			},
+		} {
+			sub := gold.Submission
+			sub.Claims = []wire.Claim{tc.claim}
+			subSHA, err := wire.CanonicalSHA256(sub)
+			if err != nil {
+				t.Fatal(err)
+			}
+			proofs := slices.Clone(gold.Proofs)
+			for i := range proofs {
+				proofs[i].ArtifactSHA = subSHA
+			}
+			grd, err := grader.Grade(wire.GradeInput{
+				Packet:     p.Packet,
+				Oracle:     p.Oracle,
+				Submission: sub,
+				Proofs:     proofs,
+			})
+			if err != nil {
+				t.Fatalf("grade %s: %v", tc.name, err)
+			}
+			if grd.ScoreBP == nil || *grd.ScoreBP != 10000 || grd.Passed == nil || !*grd.Passed ||
+				grd.RefutedClaims != tc.wantRef || grd.UnresolvedClaims != tc.wantUnres || grd.Adjudication != tc.wantAdjud {
+				t.Fatalf("%s: got score=%v passed=%v refuted=%d unresolved=%d adj=%q, want 10000/true refuted=%d unresolved=%d adj=%q",
+					tc.name, grd.ScoreBP, grd.Passed, grd.RefutedClaims, grd.UnresolvedClaims, grd.Adjudication,
+					tc.wantRef, tc.wantUnres, tc.wantAdjud)
+			}
+		}
 	})
 
 	t.Run("sibling_prompt_binding_and_no_giveaway", func(t *testing.T) {
