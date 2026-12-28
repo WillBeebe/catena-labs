@@ -14,7 +14,7 @@ import (
 
 const (
 	// GraderRevision pins the SystemsAdvanced shard grader version.
-	GraderRevision = "systems_advanced_v1"
+	GraderRevision = "systems_advanced_v2"
 
 	// Case identifiers owned by this shard (S01–S05 belong to systems/basic).
 	CaseIDS06 = "s06"
@@ -481,7 +481,7 @@ func (g advancedGrader) Grade(in wire.GradeInput) (wire.Grade, error) {
 	var scorePtr *int64
 	var passedPtr *bool
 	adjudication := wire.AdjudicationAuto
-	if unknownExternal {
+	if unknownExternal || refuted > 0 {
 		adjudication = wire.AdjudicationHold
 	}
 	switch {

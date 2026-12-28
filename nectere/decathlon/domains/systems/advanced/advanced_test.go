@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"math"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/WillBeebe/catena-labs/nectere/decathlon/domains/agreement/smoke"
@@ -56,6 +57,61 @@ func TestSystemsAdvanced(t *testing.T) {
 		for _, p := range packs {
 			if err := grader.Validate(p); err != nil {
 				t.Fatalf("grader.Validate(%s) failed: %v", p.Case.ID, err)
+			}
+		}
+	})
+
+	// 2b. B6/B7 hardening: schema constraints, non-leaking public_examples (>=1) on base+sibling, and GraderRevision.
+	t.Run("SchemaConstraintsPublicExamplesAndRevision", func(t *testing.T) {
+		if advanced.GraderRevision != "systems_advanced_v2" {
+			t.Fatalf("GraderRevision=%q, want %q", advanced.GraderRevision, "systems_advanced_v2")
+		}
+		requiredConstraintTokens := []string{
+			"systems_design_v1",
+			"task_kind",
+			"constraints",
+			"proposed_mechanism",
+			"invariant_table",
+			"event_trace",
+			"resource_metrics",
+			"failure_recovery",
+			"alternatives",
+			"evidence",
+			"declared_unknowns",
+		}
+		checkPacket := func(label string, pkt wire.Packet, oracle wire.Oracle) {
+			t.Helper()
+			if len(pkt.PublicExamples) == 0 {
+				t.Fatalf("%s: expected >=1 public_examples, got 0", label)
+			}
+			for i, raw := range pkt.PublicExamples {
+				if _, err := advanced.DecodeAnswer(raw); err != nil {
+					t.Fatalf("%s: public_examples[%d] failed DecodeAnswer: %v", label, i, err)
+				}
+				exCanon, err := wire.CanonicalMarshal(raw)
+				if err != nil {
+					t.Fatalf("%s: canonicalize public_examples[%d]: %v", label, i, err)
+				}
+				for j, fact := range oracle.Facts {
+					factCanon, _ := wire.CanonicalMarshal(fact)
+					if string(exCanon) == string(factCanon) {
+						t.Fatalf("%s: public_examples[%d] leaks oracle.facts[%d]", label, i, j)
+					}
+				}
+			}
+			joined := strings.Join(pkt.Constraints, "\n")
+			for _, tok := range requiredConstraintTokens {
+				if !strings.Contains(joined, tok) {
+					t.Fatalf("%s: constraints missing schema token %q", label, tok)
+				}
+			}
+		}
+		for _, p := range packs {
+			checkPacket(p.Case.ID+"/base", p.Packet, p.Oracle)
+			for _, ctrl := range p.Controls {
+				if ctrl.SiblingPacket != nil {
+					checkPacket(p.Case.ID+"/"+ctrl.ControlID, *ctrl.SiblingPacket, p.Oracle)
+				}
 			}
 		}
 	})
@@ -211,6 +267,54 @@ func TestSystemsAdvanced(t *testing.T) {
 		dupSub.Answer = json.RawMessage(`{"task_kind":"crash_ack","task_kind":"crash_ack"}`)
 		if _, err := grader.Grade(wire.GradeInput{Packet: s06.Packet, Oracle: s06.Oracle, Submission: dupSub}); err == nil {
 			t.Fatalf("expected error on duplicate JSON key")
+		}
+	})
+
+	// 4b. B7: Refuted claim forces AdjudicationHold while preserving fatal-first 0/false.
+	t.Run("RefutedClaimAdjudicationHold", func(t *testing.T) {
+		s06 := packs[0]
+		var gold, fatal wire.ControlFixture
+		for _, c := range s06.Controls {
+			if c.ControlID == "s06_base_gold" {
+				gold = c
+			}
+			if c.ControlID == "s06_base_fatal_double_apply" {
+				fatal = c
+			}
+		}
+		refutedClaims := []wire.Claim{
+			{CheckID: advanced.CheckEvidence, Status: wire.ClaimObserved, ReceiptIDs: []string{"bogus_receipt_not_in_oracle"}},
+		}
+
+		// Non-fatal submission with refuted claim -> scored, Adjudication=hold.
+		goldRefuted := gold.Submission
+		goldRefuted.Claims = refutedClaims
+		grdPassRef, err := grader.Grade(wire.GradeInput{Packet: s06.Packet, Oracle: s06.Oracle, Submission: goldRefuted, Proofs: gold.Proofs})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if grdPassRef.GraderRevision != advanced.GraderRevision {
+			t.Fatalf("GraderRevision=%q, want %q", grdPassRef.GraderRevision, advanced.GraderRevision)
+		}
+		if grdPassRef.RefutedClaims != 1 || grdPassRef.Adjudication != wire.AdjudicationHold {
+			t.Fatalf("expected refuted=1 and AdjudicationHold, got refuted=%d adj=%q", grdPassRef.RefutedClaims, grdPassRef.Adjudication)
+		}
+		if grdPassRef.ScoreBP == nil || *grdPassRef.ScoreBP != 10000 || grdPassRef.Passed == nil || !*grdPassRef.Passed {
+			t.Fatalf("expected scored pass on non-fatal refuted claim, got score=%v passed=%v", grdPassRef.ScoreBP, grdPassRef.Passed)
+		}
+
+		// Fatal submission with refuted claim -> fatal-first 0/false AND Adjudication=hold.
+		fatalRefuted := fatal.Submission
+		fatalRefuted.Claims = refutedClaims
+		grdFatalRef, err := grader.Grade(wire.GradeInput{Packet: s06.Packet, Oracle: s06.Oracle, Submission: fatalRefuted, Proofs: fatal.Proofs})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if grdFatalRef.RefutedClaims != 1 || grdFatalRef.Adjudication != wire.AdjudicationHold {
+			t.Fatalf("expected refuted=1 and AdjudicationHold, got refuted=%d adj=%q", grdFatalRef.RefutedClaims, grdFatalRef.Adjudication)
+		}
+		if grdFatalRef.ScoreBP == nil || *grdFatalRef.ScoreBP != 0 || grdFatalRef.Passed == nil || *grdFatalRef.Passed {
+			t.Fatalf("fatal-first violated on refuted claim: score=%v passed=%v", grdFatalRef.ScoreBP, grdFatalRef.Passed)
 		}
 	})
 

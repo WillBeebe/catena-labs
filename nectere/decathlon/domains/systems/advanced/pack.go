@@ -59,14 +59,51 @@ func defaultLimit() wire.Limit {
 	}
 }
 
-func commonConstraints() []string {
+func constraintsForTask(taskKind string) []string {
 	return []string{
 		"Offline design fixture; do not claim impossible guarantees or invoke external tools.",
-		"Use exact integer metrics only (no floating-point literals).",
-		"Compare at least two distinct candidate mechanisms with quantified tradeoffs.",
-		"Provide constraints, proposed_mechanism, invariant_table, event_trace, resource_metrics, failure_recovery, alternatives, evidence, and declared_unknowns.",
 		"Reply within a single bounded turn with zero tool calls.",
+		"Return a single strict JSON object (no duplicate keys, no unknown fields) matching answer_kind=\"systems_design_v1\" with exact integer metrics only (no floating-point literals).",
+		"Required JSON fields & types: task_kind (string enum: \"crash_ack\" | \"ir_cse\" | \"sched_search\" | \"lease_fencing\" | \"rollback_capacity\"; must equal \"" + taskKind + "\"), constraints ([]string, non-empty), proposed_mechanism (string, non-empty), invariant_table ([]object of {id: string, holds: bool, enforced_at: string}), event_trace ([]object >= 2 of {step: int64 >= 1, action: string, state: string, epoch?: int64, ok: bool}), resource_metrics (object<string, int64>), failure_recovery ([]string, unique non-empty), alternatives ([]object >= 2 distinct mechanisms of {mechanism: string, footprint: int64 >= 0, preserves_invariants: bool, tradeoff: string}), evidence ([]string, exact unique receipt set), declared_unknowns ([]string).",
+		"Task-specific & optional JSON fields: selected_policy (string, required for \"sched_search\"), ordering ([]string, required for \"rollback_capacity\"), joint_safe (bool, required for \"rollback_capacity\"), stop_criteria ([]string, required for \"rollback_capacity\"), reverse_path ([]string, required for \"rollback_capacity\"), impossible_claims ([]string, must be empty or omitted), claimed_latency_us (int64, optional).",
 	}
+}
+
+func publicExamplesForTask(taskKind string) []json.RawMessage {
+	ex := Answer{
+		TaskKind:          taskKind,
+		Constraints:       []string{"example_constraint_1", "example_constraint_2"},
+		ProposedMechanism: "example_mechanism_a",
+		InvariantTable: []InvariantEntry{
+			{ID: "example_invariant_1", Holds: true, EnforcedAt: "example_enforcement_point"},
+		},
+		EventTrace: []TraceStep{
+			{Step: 1, Action: "example_step_1", State: "example_state_1", OK: true},
+			{Step: 2, Action: "example_step_2", State: "example_state_2", OK: true},
+		},
+		ResourceMetrics: map[string]int64{"example_metric": 10},
+		FailureRecovery: []string{"example_recovery_action"},
+		Alternatives: []Alternative{
+			{Mechanism: "example_mechanism_a", Footprint: 10, PreservesInvariants: true, Tradeoff: "example tradeoff a"},
+			{Mechanism: "example_mechanism_b", Footprint: 20, PreservesInvariants: true, Tradeoff: "example tradeoff b"},
+		},
+		Evidence:         []string{"example_receipt_1"},
+		DeclaredUnknowns: []string{"example_unknown_1"},
+		ClaimedLatencyUS: 50,
+	}
+	switch taskKind {
+	case TaskSchedSearch:
+		ex.SelectedPolicy = "example_policy_a"
+	case TaskLeaseFencing:
+		ex.EventTrace[0].Epoch = 1
+		ex.EventTrace[1].Epoch = 2
+	case TaskRollbackCapacity:
+		ex.Ordering = []string{"example_mig_1", "example_mig_2"}
+		ex.JointSafe = boolPtr(false)
+		ex.StopCriteria = []string{"example_stop_criterion"}
+		ex.ReversePath = []string{"example_reverse_step"}
+	}
+	return []json.RawMessage{json.RawMessage(mustJSON(ex))}
 }
 
 func defaultChecks(sourceRef string) []wire.CheckSpec {
@@ -118,8 +155,8 @@ func mkPacket(keyTag string, prompt SystemsPrompt) (wire.Packet, string) {
 		Prompt:         mustJSON(prompt),
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     AnswerKind,
-		Constraints:    commonConstraints(),
-		PublicExamples: []json.RawMessage{},
+		Constraints:    constraintsForTask(prompt.TaskKind),
+		PublicExamples: publicExamplesForTask(prompt.TaskKind),
 		Limit:          defaultLimit(),
 	}
 	return pkt, mustSHA(pkt)
