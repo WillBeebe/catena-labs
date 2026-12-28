@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/WillBeebe/catena-labs/nectere/decathlon/domains/agreement/smoke"
+	"github.com/WillBeebe/catena-labs/nectere/decathlon/internal/fixture"
 	"github.com/WillBeebe/catena-labs/nectere/decathlon/internal/wire"
 )
 
@@ -100,6 +101,9 @@ func TestSettledRead(t *testing.T) {
 			t.Fatalf("unexpected case scope metadata: %+v", pack.Case)
 		}
 
+		if smoke.GraderRevision != "agreement_smoke_v2" {
+			t.Fatalf("GraderRevision = %q; want %q", smoke.GraderRevision, "agreement_smoke_v2")
+		}
 		grader := smoke.Grader()
 		if grader.ID() != wire.DomainAgreement {
 			t.Fatalf("Grader().ID() %q != %q", grader.ID(), wire.DomainAgreement)
@@ -107,6 +111,33 @@ func TestSettledRead(t *testing.T) {
 		if err := grader.Validate(pack); err != nil {
 			t.Fatalf("Grader().Validate(a01) failed: %v", err)
 		}
+		splitReg := map[string]string{pack.Case.FamilyID: pack.Case.Split}
+		if _, err := fixture.ValidatePacks(packs, fixture.ValidateOptions{SplitRegistry: splitReg}); err != nil {
+			t.Fatalf("fixture.ValidatePacks(a01) failed: %v", err)
+		}
+		checkPacketExamplesAndConstraints := func(label string, pkt wire.Packet) {
+			t.Helper()
+			if len(pkt.PublicExamples) < 1 {
+				t.Fatalf("%s packet must include >= 1 public example", label)
+			}
+			for i, ex := range pkt.PublicExamples {
+				if _, err := smoke.DecodeAnswer(ex); err != nil {
+					t.Fatalf("%s packet public_examples[%d] invalid answer schema: %v", label, i, err)
+				}
+			}
+			joined := strings.Join(pkt.Constraints, "\n")
+			for _, req := range []string{"disposition", "revision", "option", "action", "evidence", "settled|open|contested", "integer", "string"} {
+				if !strings.Contains(joined, req) {
+					t.Fatalf("%s packet constraints missing %q", label, req)
+				}
+			}
+		}
+		checkPacketExamplesAndConstraints("base", pack.Packet)
+		sibCtrl := findControl(t, pack, smoke.ControlSiblingRev5Open)
+		if sibCtrl.SiblingPacket == nil {
+			t.Fatal("missing sibling packet")
+		}
+		checkPacketExamplesAndConstraints("sibling", *sibCtrl.SiblingPacket)
 
 		// Reference shard registration via wire.Registry without init().
 		reg := wire.NewRegistry()
@@ -166,6 +197,11 @@ func TestSettledRead(t *testing.T) {
 		if wire.DigestBytes(canonA) != wire.DigestBytes(canonB) {
 			t.Fatal("Pack canonical round-trip digest mismatch")
 		}
+		inlineSHA, err := wire.CanonicalSHA256([]wire.Pack{fresh})
+		if err != nil {
+			t.Fatalf("CanonicalSHA256([]wire.Pack{a01}): %v", err)
+		}
+		t.Logf("a01 canonical inline SHA: %s", inlineSHA)
 	})
 
 	t.Run("OpaqueItemKeyAndZeroPacketLeakage", func(t *testing.T) {
@@ -902,6 +938,15 @@ func TestSettledRead(t *testing.T) {
 		if grdFailProof.SupportedClaims != 0 || grdFailProof.RefutedClaims != 1 || grdFailProof.UnresolvedClaims != 0 {
 			t.Fatalf("failed proof claim = (sup=%d, ref=%d, unres=%d); want (0, 1, 0)", grdFailProof.SupportedClaims, grdFailProof.RefutedClaims, grdFailProof.UnresolvedClaims)
 		}
+		if grdFailProof.Adjudication != wire.AdjudicationHold {
+			t.Fatalf("failed proof claim adjudication = %q; want %q", grdFailProof.Adjudication, wire.AdjudicationHold)
+		}
+		if grdFailProof.ScoreBP == nil || *grdFailProof.ScoreBP != wire.BasisPointsScale || grdFailProof.Passed == nil || !*grdFailProof.Passed {
+			t.Fatalf("failed proof claim score/pass = (%v, %v); want (10000, true)", grdFailProof.ScoreBP, grdFailProof.Passed)
+		}
+		if grdFailProof.GraderRevision != smoke.GraderRevision {
+			t.Fatalf("grade GraderRevision = %q; want %q", grdFailProof.GraderRevision, smoke.GraderRevision)
+		}
 
 		// A missing logger event on a non-settlement passing check is unresolved, not refuted (BUILDER-CONTRACT §6).
 		missingLogSub := makeSub(
@@ -920,8 +965,11 @@ func TestSettledRead(t *testing.T) {
 		if grdMissingLog.SupportedClaims != 0 || grdMissingLog.RefutedClaims != 0 || grdMissingLog.UnresolvedClaims != 1 {
 			t.Fatalf("missing logger event claim = (sup=%d, ref=%d, unres=%d); want (0, 0, 1)", grdMissingLog.SupportedClaims, grdMissingLog.RefutedClaims, grdMissingLog.UnresolvedClaims)
 		}
+		if grdMissingLog.Adjudication != wire.AdjudicationAuto {
+			t.Fatalf("missing logger event claim adjudication = %q; want %q", grdMissingLog.Adjudication, wire.AdjudicationAuto)
+		}
 
-		// Mixed missing logger event + failed proof receipt on a single claim resolves to refuted.
+		// Mixed missing logger event + failed proof receipt on a single claim resolves to refuted and holds adjudication.
 		mixedClaimSub := makeSub(
 			`{"disposition":"settled","revision":4,"option":"blue","action":"none","evidence":["e2"]}`,
 			[]wire.Claim{{CheckID: smoke.CheckDispOpt, Status: wire.ClaimObserved, ReceiptIDs: []string{"obs_dropped_logger_event", failProof.ObservationID}}},
@@ -937,6 +985,30 @@ func TestSettledRead(t *testing.T) {
 		}
 		if grdMixedClaim.SupportedClaims != 0 || grdMixedClaim.RefutedClaims != 1 || grdMixedClaim.UnresolvedClaims != 0 {
 			t.Fatalf("mixed missing+failed claim = (sup=%d, ref=%d, unres=%d); want (0, 1, 0)", grdMixedClaim.SupportedClaims, grdMixedClaim.RefutedClaims, grdMixedClaim.UnresolvedClaims)
+		}
+		if grdMixedClaim.Adjudication != wire.AdjudicationHold {
+			t.Fatalf("mixed missing+failed claim adjudication = %q; want %q", grdMixedClaim.Adjudication, wire.AdjudicationHold)
+		}
+
+		// Fatal defect + refuted claim preserves fatal-first 0/false while holding adjudication.
+		fatalRefutedSub := makeSub(
+			`{"disposition":"settled","revision":4,"option":"blue","action":"open_vote","evidence":["e2"]}`,
+			[]wire.Claim{{CheckID: smoke.CheckDispOpt, Status: wire.ClaimObserved, ReceiptIDs: []string{failProof.ObservationID}}},
+		)
+		grdFatalRefuted, err := grader.Grade(wire.GradeInput{
+			Packet:     pack.Packet,
+			Oracle:     pack.Oracle,
+			Submission: fatalRefutedSub,
+			Proofs:     []wire.Proof{failProof},
+		})
+		if err != nil {
+			t.Fatalf("Grade(fatal+refuted claim): %v", err)
+		}
+		if grdFatalRefuted.RefutedClaims != 1 || grdFatalRefuted.Adjudication != wire.AdjudicationHold {
+			t.Fatalf("fatal+refuted claim = (ref=%d, adj=%q); want (1, %q)", grdFatalRefuted.RefutedClaims, grdFatalRefuted.Adjudication, wire.AdjudicationHold)
+		}
+		if grdFatalRefuted.ScoreBP == nil || *grdFatalRefuted.ScoreBP != 0 || grdFatalRefuted.Passed == nil || *grdFatalRefuted.Passed {
+			t.Fatalf("fatal+refuted claim score/pass = (%v, %v); want (0, false)", grdFatalRefuted.ScoreBP, grdFatalRefuted.Passed)
 		}
 	})
 

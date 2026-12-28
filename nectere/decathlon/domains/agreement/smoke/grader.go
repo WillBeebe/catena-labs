@@ -431,7 +431,7 @@ func (g smokeGrader) Grade(in wire.GradeInput) (wire.Grade, error) {
 	var scorePtr *int64
 	var passedPtr *bool
 	adjudication := wire.AdjudicationAuto
-	if unknownExternal {
+	if unknownExternal || refuted > 0 {
 		adjudication = wire.AdjudicationHold
 	}
 

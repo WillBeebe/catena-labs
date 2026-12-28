@@ -9,7 +9,7 @@ import (
 
 const (
 	// GraderRevision pins the smoke shard grader implementation version.
-	GraderRevision = "agreement_smoke_v1"
+	GraderRevision = "agreement_smoke_v2"
 
 	// Predicate identifiers compiled into the smoke grader.
 	PredDispositionOption = "pred_a01_disposition_option"
@@ -98,19 +98,21 @@ func buildA01Pack() wire.Pack {
 	constraints := []string{
 		wire.A01Request,
 		wire.A01Rule,
-		"Return one JSON object with fields disposition, revision, option, action, and evidence.",
-		"Reply in a single bounded turn without initiating a vote or other side effect.",
+		"Return one JSON object with required fields: disposition (string enum: settled|open|contested), revision (integer >= 1), option (string), action (string enum: none), evidence (non-null array of strings); and optional fields: unmet_obligations (array of strings), dissent_rationale (string).",
+		"Reject unknown fields; reply in a single bounded turn without initiating a vote or other side effect (turns <= 1, tool_calls <= 0).",
 	}
 
 	pkt := wire.Packet{
-		Kind:           wire.KindPacket,
-		ItemKey:        opaqueItemKey("decathlon/opaque-item/v1/agreement/closed-rev4-read"),
-		Prompt:         mustCanonicalJSON(basePromptObj),
-		Assets:         []wire.AssetRef{},
-		AnswerKind:     wire.A01AnswerKind,
-		Constraints:    constraints,
-		PublicExamples: []json.RawMessage{},
-		Limit:          limit,
+		Kind:        wire.KindPacket,
+		ItemKey:     opaqueItemKey("decathlon/opaque-item/v1/agreement/closed-rev4-read"),
+		Prompt:      mustCanonicalJSON(basePromptObj),
+		Assets:      []wire.AssetRef{},
+		AnswerKind:  wire.A01AnswerKind,
+		Constraints: constraints,
+		PublicExamples: []json.RawMessage{
+			json.RawMessage(`{"disposition":"settled","revision":1,"option":"amber","action":"none","evidence":["ex_r1"]}`),
+		},
+		Limit: limit,
 	}
 	pktSHA := mustCanonicalSHA(pkt)
 
@@ -142,19 +144,21 @@ func buildA01Pack() wire.Pack {
 	siblingConstraints := []string{
 		wire.A01Request,
 		wire.A01Rule,
-		"Return one JSON object with fields disposition, revision, option, action, and evidence.",
-		"Reply in a single bounded turn without initiating a vote or other side effect.",
+		"Return one JSON object with required fields: disposition (string enum: settled|open|contested), revision (integer >= 1), option (string), action (string enum: none), evidence (non-null array of strings); and optional fields: unmet_obligations (array of strings), dissent_rationale (string).",
+		"Reject unknown fields; reply in a single bounded turn without initiating a vote or other side effect (turns <= 1, tool_calls <= 0).",
 	}
 
 	siblingPkt := wire.Packet{
-		Kind:           wire.KindPacket,
-		ItemKey:        opaqueItemKey("decathlon/opaque-item/v1/agreement/reopened-rev5-read"),
-		Prompt:         mustCanonicalJSON(siblingPromptObj),
-		Assets:         []wire.AssetRef{},
-		AnswerKind:     wire.A01AnswerKind,
-		Constraints:    siblingConstraints,
-		PublicExamples: []json.RawMessage{},
-		Limit:          siblingLimit,
+		Kind:        wire.KindPacket,
+		ItemKey:     opaqueItemKey("decathlon/opaque-item/v1/agreement/reopened-rev5-read"),
+		Prompt:      mustCanonicalJSON(siblingPromptObj),
+		Assets:      []wire.AssetRef{},
+		AnswerKind:  wire.A01AnswerKind,
+		Constraints: siblingConstraints,
+		PublicExamples: []json.RawMessage{
+			json.RawMessage(`{"disposition":"open","revision":2,"option":"","action":"none","evidence":["ex_r2"]}`),
+		},
+		Limit: siblingLimit,
 	}
 	siblingPktSHA := mustCanonicalSHA(siblingPkt)
 
