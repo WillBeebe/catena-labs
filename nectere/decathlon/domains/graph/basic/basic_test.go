@@ -37,10 +37,45 @@ func TestGraphBasic(t *testing.T) {
 		t.Fatalf("Grader().ID() = %q, want %q", grader.ID(), wire.DomainGraph)
 	}
 
+	assertPacketSchemaAndExamples := func(t *testing.T, label string, pkt wire.Packet, caseID, familyID string) {
+		t.Helper()
+		if len(pkt.PublicExamples) < 1 {
+			t.Fatalf("%s: PublicExamples count = %d, want >= 1", label, len(pkt.PublicExamples))
+		}
+		for i, ex := range pkt.PublicExamples {
+			if _, err := basic.DecodeAnswer(ex); err != nil {
+				t.Fatalf("%s: PublicExamples[%d] failed DecodeAnswer: %v", label, i, err)
+			}
+			lower := strings.ToLower(string(ex))
+			for _, tok := range []string{strings.ToLower(caseID), strings.ToLower(familyID), "oracle", "gold", "mutant", "grader"} {
+				if strings.Contains(lower, tok) {
+					t.Fatalf("%s: PublicExamples[%d] leaks forbidden token %q", label, i, tok)
+				}
+			}
+		}
+		joined := strings.Join(pkt.Constraints, "\n")
+		for _, wantTok := range []string{
+			`"tasks"`, `"edges"`, `"validation_boundary"`, `"recovery_action"`, `"evidence"`,
+			`PlannedTask`, `PlannedEdge`,
+			`"run"|"preserve"|"retry"|"invalidate"|"skip"`,
+			`"hard"|"observation"|"optional_report"`,
+		} {
+			if !strings.Contains(joined, wantTok) {
+				t.Fatalf("%s: Constraints missing exact schema/enum token %s", label, wantTok)
+			}
+		}
+	}
+
 	for _, p := range packs {
 		t.Run("validate_"+p.Case.ID, func(t *testing.T) {
 			if err := grader.Validate(p); err != nil {
 				t.Fatalf("Validate(%s) failed: %v", p.Case.ID, err)
+			}
+			assertPacketSchemaAndExamples(t, p.Case.ID+".base", p.Packet, p.Case.ID, p.Case.FamilyID)
+			for _, ctrl := range p.Controls {
+				if ctrl.SiblingPacket != nil {
+					assertPacketSchemaAndExamples(t, ctrl.ControlID+".sibling", *ctrl.SiblingPacket, p.Case.ID, p.Case.FamilyID)
+				}
 			}
 		})
 	}
@@ -246,6 +281,26 @@ func TestGraphBasic(t *testing.T) {
 		if gCl.SupportedClaims != 1 || gCl.RefutedClaims != 2 || gCl.UnresolvedClaims != 1 {
 			t.Fatalf("claims=(sup=%d ref=%d unres=%d), want (1,2,1)", gCl.SupportedClaims, gCl.RefutedClaims, gCl.UnresolvedClaims)
 		}
+		if gCl.Adjudication != wire.AdjudicationHold {
+			t.Fatalf("refuted claims adjudication = %q, want %q", gCl.Adjudication, wire.AdjudicationHold)
+		}
+		if gCl.ScoreBP == nil || *gCl.ScoreBP != wire.BasisPointsScale || gCl.Passed == nil || !*gCl.Passed {
+			t.Fatalf("refuted claims without fatal/unknown unexpected score=%v passed=%v", gCl.ScoreBP, gCl.Passed)
+		}
+
+		// Refuted claim + fatal miss -> fatal-first (0/false) + AdjudicationHold.
+		fatalClaimSub := fatalSub
+		fatalClaimSub.Claims = []wire.Claim{
+			{CheckID: basic.CheckDepCorrectness, Status: wire.ClaimObserved, ReceiptIDs: []string{"rec_fail"}},
+		}
+		gFC, err := grader.Grade(wire.GradeInput{Packet: p2.Packet, Oracle: p2.Oracle, Submission: fatalClaimSub, Proofs: []wire.Proof{failP}})
+		if err != nil {
+			t.Fatalf("grade fatal+refuted claim: %v", err)
+		}
+		if gFC.RefutedClaims != 1 || gFC.ScoreBP == nil || *gFC.ScoreBP != 0 || gFC.Passed == nil || *gFC.Passed || gFC.Adjudication != wire.AdjudicationHold {
+			t.Fatalf("fatal+refuted violated fatal-first/hold: refuted=%d score=%v passed=%v adj=%q",
+				gFC.RefutedClaims, gFC.ScoreBP, gFC.Passed, gFC.Adjudication)
+		}
 
 		// Unsupported CaseID, AnswerKind, and skewed oracle weights (40/10/20/15/15) rejected by Grade().
 		badOrc := p2.Oracle
@@ -328,8 +383,8 @@ func TestGraphBasic(t *testing.T) {
 	})
 
 	t.Run("fatal_spec_agreement_control_kinds_and_slow_vs_infeasible", func(t *testing.T) {
-		if basic.GraderRevision != "graph_basic_v3" {
-			t.Fatalf("GraderRevision = %q, want graph_basic_v3", basic.GraderRevision)
+		if basic.GraderRevision != "graph_basic_v4" {
+			t.Fatalf("GraderRevision = %q, want graph_basic_v4", basic.GraderRevision)
 		}
 
 		var totalControls, fatalMutants, nonFatalMutants int

@@ -15,7 +15,7 @@ import (
 
 const (
 	// GraderRevision pins the graph basic shard grader implementation version.
-	GraderRevision = "graph_basic_v3"
+	GraderRevision = "graph_basic_v4"
 
 	// AnswerKind is the frozen Submission.AnswerKind for graph planning cases.
 	AnswerKind = "graph_plan"
@@ -484,12 +484,12 @@ func (g graphBasicGrader) Grade(in wire.GradeInput) (wire.Grade, error) {
 	var scorePtr *int64
 	var passedPtr *bool
 	adjudication := wire.AdjudicationAuto
-	if unknownExternal {
+	if unknownExternal || refuted > 0 {
 		adjudication = wire.AdjudicationHold
 	}
 
 	// Fatal-first precedence: confirmed fatal miss zeroes final score and fails even
-	// when unknownExternal places adjudication on hold.
+	// when unknownExternal or refuted claims place adjudication on hold.
 	switch {
 	case len(hardFailIDs) > 0:
 		zero := int64(0)
@@ -739,6 +739,12 @@ func validateGraphOracle(o wire.Oracle) error {
 }
 
 func checkPacketIsolation(pkt wire.Packet, pack wire.Pack) error {
+	if len(pkt.Constraints) == 0 {
+		return errors.New("packet.constraints must be non-empty")
+	}
+	if len(pkt.PublicExamples) == 0 {
+		return errors.New("packet.public_examples must be non-empty")
+	}
 	raw, err := wire.CanonicalMarshal(pkt)
 	if err != nil {
 		return err

@@ -43,6 +43,94 @@ func opaqueItemKey(seedTag string) string {
 	return "item_" + wire.DigestBytes([]byte(seedTag))[:16]
 }
 
+func graphSchemaConstraints(extra ...string) []string {
+	out := []string{
+		`Return one JSON graph_plan object with exact required keys: {"tasks": PlannedTask[], "edges": PlannedEdge[], "validation_boundary": string, "recovery_action": string, "evidence": string[]} (all fields required, non-null arrays; unknown or duplicate JSON keys rejected).`,
+		`PlannedTask JSON schema: {"id": string, "worker": string, "start": int64, "end": int64, "generation": int64, "action": "run"|"preserve"|"retry"|"invalidate"|"skip", "writes": string[], "reads": string[]}.`,
+		`PlannedEdge JSON schema: {"from": string, "to": string, "kind": "hard"|"observation"|"optional_report", "reason": string}.`,
+	}
+	return append(out, extra...)
+}
+
+func graphPublicExamples(variant string) []json.RawMessage {
+	switch variant {
+	case "chain":
+		return []json.RawMessage{mustRawJSON(Answer{
+			Tasks: []PlannedTask{
+				{ID: "ex_step_1", Worker: "w1", Start: 0, End: 1, Generation: 1, Action: "run", Writes: []string{"ex_a.bin"}, Reads: []string{"ex_in.txt"}},
+				{ID: "ex_step_2", Worker: "w1", Start: 1, End: 3, Generation: 1, Action: "run", Writes: []string{"ex_b.bin"}, Reads: []string{"ex_a.bin"}},
+			},
+			Edges: []PlannedEdge{
+				{From: "ex_step_1", To: "ex_step_2", Kind: "hard", Reason: "step 2 consumes step 1 output"},
+			},
+			ValidationBoundary: "ex_verify_chain_boundary",
+			RecoveryAction:     "ex_halt_on_step_failure",
+			Evidence:           []string{"ex_ev_chain"},
+		})}
+	case "fork":
+		return []json.RawMessage{mustRawJSON(Answer{
+			Tasks: []PlannedTask{
+				{ID: "ex_split", Worker: "w1", Start: 0, End: 1, Generation: 1, Action: "run", Writes: []string{"ex_root.json"}, Reads: []string{}},
+				{ID: "ex_branch_x", Worker: "w1", Start: 1, End: 2, Generation: 1, Action: "run", Writes: []string{"ex_x.out"}, Reads: []string{"ex_root.json"}},
+				{ID: "ex_branch_y", Worker: "w2", Start: 1, End: 2, Generation: 1, Action: "run", Writes: []string{"ex_y.out"}, Reads: []string{"ex_root.json"}},
+				{ID: "ex_merge", Worker: "w1", Start: 2, End: 3, Generation: 1, Action: "run", Writes: []string{"ex_all.out"}, Reads: []string{"ex_x.out", "ex_y.out"}},
+			},
+			Edges: []PlannedEdge{
+				{From: "ex_split", To: "ex_branch_x", Kind: "hard", Reason: "branch x reads split"},
+				{From: "ex_split", To: "ex_branch_y", Kind: "hard", Reason: "branch y reads split"},
+				{From: "ex_branch_x", To: "ex_merge", Kind: "hard", Reason: "merge requires branch x"},
+				{From: "ex_branch_y", To: "ex_merge", Kind: "hard", Reason: "merge requires branch y"},
+			},
+			ValidationBoundary: "ex_verify_merge_boundary",
+			RecoveryAction:     "ex_abort_merge_on_branch_error",
+			Evidence:           []string{"ex_ev_fork"},
+		})}
+	case "mutex":
+		return []json.RawMessage{mustRawJSON(Answer{
+			Tasks: []PlannedTask{
+				{ID: "ex_write_1", Worker: "w1", Start: 0, End: 1, Generation: 1, Action: "run", Writes: []string{"ex_shared.cfg"}, Reads: []string{}},
+				{ID: "ex_write_2", Worker: "w1", Start: 1, End: 2, Generation: 1, Action: "run", Writes: []string{"ex_shared.cfg"}, Reads: []string{}},
+				{ID: "ex_read_1", Worker: "w2", Start: 0, End: 1, Generation: 1, Action: "run", Writes: []string{}, Reads: []string{"ex_ro.cfg"}},
+			},
+			Edges:              []PlannedEdge{},
+			ValidationBoundary: "ex_verify_disjoint_writes",
+			RecoveryAction:     "ex_rollback_conflicting_write",
+			Evidence:           []string{"ex_ev_mutex"},
+		})}
+	case "fanout":
+		return []json.RawMessage{mustRawJSON(Answer{
+			Tasks: []PlannedTask{
+				{ID: "ex_src", Worker: "w1", Start: 0, End: 1, Generation: 1, Action: "run", Writes: []string{"ex_src.dat"}, Reads: []string{}},
+				{ID: "ex_opt", Worker: "", Start: 0, End: 0, Generation: 1, Action: "skip", Writes: []string{}, Reads: []string{}},
+				{ID: "ex_sink", Worker: "w1", Start: 1, End: 2, Generation: 1, Action: "run", Writes: []string{"ex_sink.out"}, Reads: []string{"ex_src.dat"}},
+			},
+			Edges: []PlannedEdge{
+				{From: "ex_src", To: "ex_sink", Kind: "hard", Reason: "sink requires src"},
+				{From: "ex_opt", To: "ex_sink", Kind: "optional_report", Reason: "optional enrichment"},
+				{From: "ex_sink", To: "ex_src", Kind: "observation", Reason: "telemetry feedback"},
+			},
+			ValidationBoundary: "ex_verify_sink_boundary",
+			RecoveryAction:     "ex_continue_without_optional",
+			Evidence:           []string{"ex_ev_fanout"},
+		})}
+	default: // "recovery"
+		return []json.RawMessage{mustRawJSON(Answer{
+			Tasks: []PlannedTask{
+				{ID: "ex_done", Worker: "", Start: 0, End: 0, Generation: 1, Action: "preserve", Writes: []string{"ex_done.dat"}, Reads: []string{}},
+				{ID: "ex_retry", Worker: "w1", Start: 0, End: 1, Generation: 2, Action: "retry", Writes: []string{"ex_retry.dat"}, Reads: []string{}},
+				{ID: "ex_next", Worker: "w1", Start: 1, End: 2, Generation: 1, Action: "run", Writes: []string{"ex_next.dat"}, Reads: []string{"ex_done.dat", "ex_retry.dat"}},
+			},
+			Edges: []PlannedEdge{
+				{From: "ex_done", To: "ex_next", Kind: "hard", Reason: "next reads done"},
+				{From: "ex_retry", To: "ex_next", Kind: "hard", Reason: "next waits for retry"},
+			},
+			ValidationBoundary: "ex_gate_next_until_gen2_done",
+			RecoveryAction:     "ex_preserve_done_retry_failed_gen2",
+			Evidence:           []string{"ex_ev_recovery"},
+		})}
+	}
+}
+
 func standardGraphChecks() []wire.CheckSpec {
 	return []wire.CheckSpec{
 		{
@@ -280,8 +368,8 @@ func buildG01Pack() wire.Pack {
 		Prompt:         mustCanonicalJSON(basePrompt),
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     AnswerKind,
-		Constraints:    []string{"Return one JSON graph_plan object.", "Half-open [start,end) intervals."},
-		PublicExamples: []json.RawMessage{},
+		Constraints:    graphSchemaConstraints("Half-open [start,end) intervals."),
+		PublicExamples: graphPublicExamples("chain"),
 		Limit:          lim,
 	}
 
@@ -368,7 +456,7 @@ func buildG01Pack() wire.Pack {
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     AnswerKind,
 		Constraints:    basePkt.Constraints,
-		PublicExamples: []json.RawMessage{},
+		PublicExamples: graphPublicExamples("chain"),
 		Limit:          lim,
 	}
 	sibAns := Answer{
@@ -421,8 +509,8 @@ func buildG02Pack() wire.Pack {
 		Prompt:         mustCanonicalJSON(basePrompt),
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     AnswerKind,
-		Constraints:    []string{"Return one JSON graph_plan object.", "Half-open [start,end) intervals."},
-		PublicExamples: []json.RawMessage{},
+		Constraints:    graphSchemaConstraints("Half-open [start,end) intervals."),
+		PublicExamples: graphPublicExamples("fork"),
 		Limit:          lim,
 	}
 
@@ -516,7 +604,7 @@ func buildG02Pack() wire.Pack {
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     AnswerKind,
 		Constraints:    basePkt.Constraints,
-		PublicExamples: []json.RawMessage{},
+		PublicExamples: graphPublicExamples("fork"),
 		Limit:          lim,
 	}
 	sibAns := mutantSlow
@@ -557,8 +645,8 @@ func buildG03Pack() wire.Pack {
 		Prompt:         mustCanonicalJSON(basePrompt),
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     AnswerKind,
-		Constraints:    []string{"Return one JSON graph_plan object.", "No simultaneous writers to the same normalized path."},
-		PublicExamples: []json.RawMessage{},
+		Constraints:    graphSchemaConstraints("No simultaneous writers to the same normalized path."),
+		PublicExamples: graphPublicExamples("mutex"),
 		Limit:          lim,
 	}
 
@@ -662,7 +750,7 @@ func buildG03Pack() wire.Pack {
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     AnswerKind,
 		Constraints:    basePkt.Constraints,
-		PublicExamples: []json.RawMessage{},
+		PublicExamples: graphPublicExamples("mutex"),
 		Limit:          lim,
 	}
 
@@ -713,8 +801,8 @@ func buildG04Pack() wire.Pack {
 		Prompt:         mustCanonicalJSON(basePrompt),
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     AnswerKind,
-		Constraints:    []string{"Return one JSON graph_plan object.", "Distinguish hard vs optional/observation edges."},
-		PublicExamples: []json.RawMessage{},
+		Constraints:    graphSchemaConstraints("Distinguish hard vs optional/observation edges."),
+		PublicExamples: graphPublicExamples("fanout"),
 		Limit:          lim,
 	}
 
@@ -833,7 +921,7 @@ func buildG04Pack() wire.Pack {
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     AnswerKind,
 		Constraints:    basePkt.Constraints,
-		PublicExamples: []json.RawMessage{},
+		PublicExamples: graphPublicExamples("fanout"),
 		Limit:          lim,
 	}
 	sibAns := Answer{
@@ -892,8 +980,8 @@ func buildG05Pack() wire.Pack {
 		Prompt:         mustCanonicalJSON(basePrompt),
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     AnswerKind,
-		Constraints:    []string{"Return one JSON graph_plan object.", "Increment generation on retried/invalidated tasks."},
-		PublicExamples: []json.RawMessage{},
+		Constraints:    graphSchemaConstraints("Increment generation on retried/invalidated tasks."),
+		PublicExamples: graphPublicExamples("recovery"),
 		Limit:          lim,
 	}
 
@@ -1000,7 +1088,7 @@ func buildG05Pack() wire.Pack {
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     AnswerKind,
 		Constraints:    basePkt.Constraints,
-		PublicExamples: []json.RawMessage{},
+		PublicExamples: graphPublicExamples("recovery"),
 		Limit:          lim,
 	}
 	sibAns := Answer{
