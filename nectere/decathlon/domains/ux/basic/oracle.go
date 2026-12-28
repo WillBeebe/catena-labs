@@ -19,7 +19,7 @@ import (
 
 const (
 	// GraderRevision pins the ux/basic shard grader implementation version.
-	GraderRevision = "ux_basic_v2"
+	GraderRevision = "ux_basic_v3"
 
 	// AnswerKind is the frozen Submission.AnswerKind for U01–U05.
 	AnswerKind = "ux_surface"
@@ -37,7 +37,7 @@ const (
 	AxisClarityDensity  = "clarity_density"
 	AxisInteraction     = "interaction"
 	AxisAccessibility   = "accessibility"
-	AxisResponsivePerf  = "responsive_perf"
+	AxisResponsivePerf  = "responsive_performance"
 
 	WeightVisualHierarchy int64 = 25
 	WeightTaskCompletion  int64 = 25

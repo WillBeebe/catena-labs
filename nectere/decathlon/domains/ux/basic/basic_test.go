@@ -122,6 +122,27 @@ func TestUXBasic(t *testing.T) {
 			if err := grader.Validate(p); err != nil {
 				t.Fatalf("grader.Validate(%s) failed: %v", p.Case.ID, err)
 			}
+			checkPacket := func(label string, pkt wire.Packet) {
+				if len(pkt.PublicExamples) < 1 {
+					t.Fatalf("%s %s missing PublicExamples", p.Case.ID, label)
+				}
+				var exAns basic.UXSurfaceAnswer
+				if err := wire.DecodeStrictValue(pkt.PublicExamples[0], &exAns); err != nil {
+					t.Fatalf("%s %s PublicExamples[0] decode failed: %v", p.Case.ID, label, err)
+				}
+				joined := strings.Join(pkt.Constraints, "\n")
+				for _, tok := range []string{"fari_edition", "fari_source", "no_bespoke_js", "no_hand_css", "keyboard_order", "journey", "side_effect"} {
+					if !strings.Contains(joined, tok) {
+						t.Fatalf("%s %s Constraints missing schema field %q", p.Case.ID, label, tok)
+					}
+				}
+			}
+			checkPacket("base", p.Packet)
+			for _, ctrl := range p.Controls {
+				if ctrl.SiblingPacket != nil {
+					checkPacket("sibling:"+ctrl.ControlID, *ctrl.SiblingPacket)
+				}
+			}
 		}
 
 		// Negative control: leaking authoring ID into Packet.ItemKey must be rejected.
@@ -506,8 +527,8 @@ func forEachProofPermutation(proofs []wire.Proof, fn func(permIdx int, perm []wi
 }
 
 func TestUXBasicProofOrderInvariance(t *testing.T) {
-	if basic.GraderRevision != "ux_basic_v2" {
-		t.Fatalf("GraderRevision = %q, want %q", basic.GraderRevision, "ux_basic_v2")
+	if basic.GraderRevision != "ux_basic_v3" {
+		t.Fatalf("GraderRevision = %q, want %q", basic.GraderRevision, "ux_basic_v3")
 	}
 	packs := basic.Cases()
 	grader := basic.Grader()
@@ -678,5 +699,58 @@ func TestUXBasicProofOrderInvariance(t *testing.T) {
 				t.Fatalf("checked %d perms, want %d", count, tc.wantPerms)
 			}
 		})
+	}
+}
+
+func TestUXBasicAxisNamingAndRefutedHold(t *testing.T) {
+	if basic.AxisResponsivePerf != "responsive_performance" {
+		t.Fatalf("AxisResponsivePerf = %q, want %q", basic.AxisResponsivePerf, "responsive_performance")
+	}
+	packs := basic.Cases()
+	grader := basic.Grader()
+	u01 := packs[0]
+	gold := findControl(t, u01, "u01_base_gold")
+
+	// Verify graded AxesBP uses "responsive_performance" and not "responsive_perf".
+	grd, err := grader.Grade(wire.GradeInput{
+		Packet:     u01.Packet,
+		Oracle:     u01.Oracle,
+		Submission: gold.Submission,
+		Proofs:     gold.Proofs,
+	})
+	if err != nil {
+		t.Fatalf("grade gold: %v", err)
+	}
+	if _, ok := grd.AxesBP["responsive_performance"]; !ok {
+		t.Fatalf("AxesBP missing responsive_performance: %+v", grd.AxesBP)
+	}
+	if _, ok := grd.AxesBP["responsive_perf"]; ok {
+		t.Fatalf("AxesBP still contains legacy responsive_perf: %+v", grd.AxesBP)
+	}
+
+	// Refuted claim (with valid proofs, unknownExternal=false) must hold adjudication.
+	visWitness := findControl(t, u01, "u01_base_witness_visual")
+	subWithRefuted := visWitness.Submission
+	subWithRefuted.Claims = []wire.Claim{
+		{
+			CheckID:    basic.CheckVisualHierarchy,
+			Status:     wire.ClaimObserved,
+			ReceiptIDs: []string{visWitness.Proofs[0].ObservationID},
+		},
+	}
+	refutedGrd, err := grader.Grade(wire.GradeInput{
+		Packet:     u01.Packet,
+		Oracle:     u01.Oracle,
+		Submission: subWithRefuted,
+		Proofs:     rebindProofs(visWitness.Proofs, u01.Case.PacketSHA),
+	})
+	if err != nil {
+		t.Fatalf("grade refuted claim: %v", err)
+	}
+	if refutedGrd.RefutedClaims == 0 {
+		t.Fatalf("expected RefutedClaims > 0, got %d", refutedGrd.RefutedClaims)
+	}
+	if refutedGrd.Adjudication != wire.AdjudicationHold {
+		t.Fatalf("Adjudication = %q, want %q when RefutedClaims=%d", refutedGrd.Adjudication, wire.AdjudicationHold, refutedGrd.RefutedClaims)
 	}
 }

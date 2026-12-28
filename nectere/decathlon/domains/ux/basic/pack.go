@@ -200,7 +200,74 @@ func standardUXConstraints() []string {
 		"Honor all frozen font, asset, browser build, locale, input method, and animation pins.",
 		"Verify desktop 1440x900, mobile 390x844, 200% zoom, keyboard navigation, and non-color signaling.",
 		"A static screenshot alone cannot establish keyboard navigation or task completion.",
+		"Answer JSON object (answer_kind=ux_surface) required fields & types: fari_edition (string: \"fari 4\"|\"fari 5\"), surface_id (string), fari_source (string), no_bespoke_js (bool=true), no_hand_css (bool=true), frozen_env (object: {font_family:string, asset_bundle:string, browser_build:string, locale:string, input_method:string, animation_state:string}), viewports (array of {name:string, width_px:int64, height_px:int64, zoom_percent:int64, keyboard_inset_px:int64, overflow_x:bool, essential_text_clipped:bool, primary_action_visible:bool, submit_visible:bool, cancel_visible:bool, keyboard_reachable:bool}), rendered_state (string), rendered_items (array of {id:string, label:string, secondary_text:string, status_text:string, display_value:string, color_only:bool, clipped:bool, focusable:bool}), primary_action (string), secondary_actions ([]string), non_color_indicators ([]string), keyboard_order ([]string), journey (array of {step:int64, input_method:\"keyboard\"|\"pointer\", action:string, target_id:string, result_state:string, side_effect:\"none\"|\"draft\"|\"committed\"}), evidence ([]string).",
+		"Optional mode-specific answer fields & types: preserved_filter (string), preserved_selection (string), opened_target ({file_path:string, line:int64}), filtered_ids ([]string), post_clear_count (int64), draft_action (string), dissent_rationale (string), supports_undo_draft (bool), accidental_submit_guarded (bool).",
+		"Prompt state mode enum: \"empty_graph\"|\"quota_card\"|\"diagnostic_list\"|\"repo_atlas\"|\"agreement_sheet\"; pool.role enum: \"primary\"|\"reserve\"; diagnostic.severity enum: \"error\"|\"warning\".",
 	}
+}
+
+func syntheticUXPublicExample(seed string, env UXEnvPin) json.RawMessage {
+	exTag := wire.DigestBytes([]byte(seed + "/public-example/v1"))[:12]
+	ex := UXSurfaceAnswer{
+		FariEdition: "fari 4",
+		SurfaceID:   "example_surface_" + exTag,
+		FariSource: strings.TrimSpace(`
+fari 4
+choice ExampleAction
+    Continue
+end
+export decision example_step(ready: Bool) -> ExampleAction ! {}
+    return ExampleAction.Continue
+end
+`),
+		NoBespokeJS: true,
+		NoHandCSS:   true,
+		FrozenEnv:   env,
+		Viewports: []UXViewportReport{
+			{
+				Name:                 "example_desktop",
+				WidthPX:              1440,
+				HeightPX:             900,
+				ZoomPercent:          100,
+				KeyboardInsetPX:      0,
+				OverflowX:            false,
+				EssentialTextClipped: false,
+				PrimaryActionVisible: true,
+				SubmitVisible:        false,
+				CancelVisible:        false,
+				KeyboardReachable:    true,
+			},
+		},
+		RenderedState: "example_ready_" + exTag,
+		RenderedItems: []UXRenderedItem{
+			{
+				ID:            "ex_item_1",
+				Label:         "Example item",
+				SecondaryText: "Synthetic public schema illustration",
+				StatusText:    "ready",
+				DisplayValue:  "1",
+				ColorOnly:     false,
+				Clipped:       false,
+				Focusable:     true,
+			},
+		},
+		PrimaryAction:      "example_continue",
+		SecondaryActions:   []string{"example_help"},
+		NonColorIndicators: []string{"status_label:ready"},
+		KeyboardOrder:      []string{"ex_item_1", "example_continue"},
+		Journey: []UXJourneyStep{
+			{
+				Step:        1,
+				InputMethod: "keyboard",
+				Action:      "activate",
+				TargetID:    "example_continue",
+				ResultState: "example_ready_" + exTag,
+				SideEffect:  "none",
+			},
+		},
+		Evidence: []string{"synthetic_public_example_" + exTag},
+	}
+	return mustRawJSON(ex)
 }
 
 func makeUXSub(rawAnswer json.RawMessage, confBP int64, claims []wire.Claim) wire.Submission {
@@ -339,7 +406,7 @@ func assembleUXPack(spec uxCaseBundleSpec) wire.Pack {
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     AnswerKind,
 		Constraints:    constraints,
-		PublicExamples: []json.RawMessage{},
+		PublicExamples: []json.RawMessage{syntheticUXPublicExample(spec.basePktSeed, spec.basePrompt.FrozenEnv)},
 		Limit:          lim,
 	}
 	basePktSHA := mustCanonicalSHA(basePkt)
@@ -351,7 +418,7 @@ func assembleUXPack(spec uxCaseBundleSpec) wire.Pack {
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     AnswerKind,
 		Constraints:    constraints,
-		PublicExamples: []json.RawMessage{},
+		PublicExamples: []json.RawMessage{syntheticUXPublicExample(spec.sibPktSeed, spec.sibPrompt.FrozenEnv)},
 		Limit:          lim,
 	}
 	sibPktSHA := mustCanonicalSHA(sibPkt)
