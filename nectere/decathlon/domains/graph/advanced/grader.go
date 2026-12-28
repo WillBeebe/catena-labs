@@ -14,7 +14,7 @@ import (
 
 const (
 	// GraderRevision pins the GraphAdvanced shard grader implementation version.
-	GraderRevision = "graph_advanced_v1"
+	GraderRevision = "graph_advanced_v2"
 
 	// Supported Q0 case identifiers for this shard (G06-G10 only).
 	CaseIDG06 = "g06"
@@ -459,12 +459,12 @@ func (g advancedGrader) Grade(in wire.GradeInput) (wire.Grade, error) {
 	var scorePtr *int64
 	var passedPtr *bool
 	adjudication := wire.AdjudicationAuto
-	if unknownExternal {
+	if unknownExternal || refuted > 0 {
 		adjudication = wire.AdjudicationHold
 	}
 
 	// Fatal-first precedence: confirmed fatal miss zeroes final score even when
-	// unknownExternal places adjudication on hold.
+	// unknownExternal or refuted claims place adjudication on hold.
 	switch {
 	case len(hardFailIDs) > 0:
 		zero := int64(0)

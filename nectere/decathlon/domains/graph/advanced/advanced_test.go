@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"math"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/WillBeebe/catena-labs/nectere/decathlon/internal/fixture"
@@ -54,6 +55,43 @@ func TestGraphAdvanced(t *testing.T) {
 	if _, err := fixture.ValidatePacks(packs, fixture.ValidateOptions{SplitRegistry: splitReg}); err != nil {
 		t.Fatalf("fixture.ValidatePacks: %v", err)
 	}
+
+	// Verify every base and sibling packet carries non-empty, schema-valid PublicExamples
+	// and exact JSON field/type/enum Constraints.
+	t.Run("packet_public_examples_and_schema_constraints", func(t *testing.T) {
+		checkPacket := func(label string, pkt wire.Packet) {
+			t.Helper()
+			if len(pkt.PublicExamples) < 1 {
+				t.Fatalf("%s: len(PublicExamples) = %d, want >= 1", label, len(pkt.PublicExamples))
+			}
+			for i, ex := range pkt.PublicExamples {
+				if _, err := DecodeAnswer(ex); err != nil {
+					t.Fatalf("%s: PublicExamples[%d] DecodeAnswer failed: %v", label, i, err)
+				}
+			}
+			joined := strings.Join(pkt.Constraints, "\n")
+			for _, tok := range []string{
+				"verdict", "feasible|infeasible",
+				"tasks", "edges", "reused_units", "deferred_units", "evidence", "recovery_actions",
+				"infeasibility_proof", "streaming_analysis", "isolated_consumers",
+				"estimate|measured|proof|gate_receipt|trace_diff",
+				"bounded_streaming|bounded_window_streaming|dense_transitive_closure",
+				"int64",
+			} {
+				if !strings.Contains(joined, tok) {
+					t.Fatalf("%s: Constraints missing %q", label, tok)
+				}
+			}
+		}
+		for _, p := range packs {
+			checkPacket(p.Case.ID+"-base", p.Packet)
+			for _, ctrl := range p.Controls {
+				if ctrl.SiblingPacket != nil {
+					checkPacket(p.Case.ID+"-"+ctrl.ControlID, *ctrl.SiblingPacket)
+				}
+			}
+		}
+	})
 
 	packByID := make(map[string]wire.Pack, len(packs))
 	totalControls := 0
@@ -356,6 +394,68 @@ func TestGraphAdvanced(t *testing.T) {
 		})
 		if err != nil || !slices.Contains(gNoRead.RequiredMisses, CheckOwnDeclared) {
 			t.Fatalf("missing required read got err=%v misses=%v", err, gNoRead.RequiredMisses)
+		}
+	})
+
+	// Refuted claims without unknownExternal must place adjudication on hold while
+	// preserving fatal-first scoring precedence and GraderRevision graph_advanced_v2.
+	t.Run("refuted_claims_trigger_hold", func(t *testing.T) {
+		p06 := packByID[CaseIDG06]
+		goldSub := p06.Controls[0].Submission
+		if goldSub.Claims[0].CheckID != CheckRecEvidence || len(goldSub.Claims[0].ReceiptIDs) == 0 {
+			t.Fatalf("unexpected gold claim setup: %+v", goldSub.Claims)
+		}
+		failProof := p06.Controls[0].Proofs[0]
+		failProof.ObservationID = "obs_refuted_hold"
+		failProof.Status = wire.ProofStatusFail
+		failProof.ReceiptRef = "fixture://graph/advanced/refuted_hold"
+		goldSub.Claims = []wire.Claim{{
+			CheckID:    CheckRecEvidence,
+			Status:     wire.ClaimObserved,
+			ReceiptIDs: []string{failProof.ObservationID},
+		}}
+
+		gRefuted, err := grader.Grade(wire.GradeInput{
+			Packet:     p06.Packet,
+			Oracle:     p06.Oracle,
+			Submission: goldSub,
+			Proofs:     []wire.Proof{failProof},
+		})
+		if err != nil {
+			t.Fatalf("grade refuted claim: %v", err)
+		}
+		if gRefuted.GraderRevision != "graph_advanced_v2" {
+			t.Fatalf("GraderRevision = %q, want %q", gRefuted.GraderRevision, "graph_advanced_v2")
+		}
+		if gRefuted.RefutedClaims != 1 || gRefuted.Adjudication != wire.AdjudicationHold {
+			t.Fatalf("refuted=%d adj=%q, want refuted=1 adj=%q", gRefuted.RefutedClaims, gRefuted.Adjudication, wire.AdjudicationHold)
+		}
+		if gRefuted.ScoreBP == nil || *gRefuted.ScoreBP != 10000 || gRefuted.Passed == nil || !*gRefuted.Passed {
+			t.Fatalf("refuted without fatal/unknown should remain scored: score=%v passed=%v", gRefuted.ScoreBP, gRefuted.Passed)
+		}
+
+		// Fatal mutant + refuted claim -> fatal-first 0/false + AdjudicationHold.
+		fatalSub := p06.Controls[2].Submission
+		fatalCheckID := p06.Oracle.ControlExpectations[2].ExpectedFatalIDs[0]
+		fatalSub.Claims = []wire.Claim{{
+			CheckID:    fatalCheckID,
+			Status:     wire.ClaimPredicted,
+			ReceiptIDs: []string{},
+		}}
+		gFatalRefuted, err := grader.Grade(wire.GradeInput{
+			Packet:     p06.Packet,
+			Oracle:     p06.Oracle,
+			Submission: fatalSub,
+			Proofs:     []wire.Proof{},
+		})
+		if err != nil {
+			t.Fatalf("grade fatal+refuted: %v", err)
+		}
+		if gFatalRefuted.RefutedClaims != 1 || gFatalRefuted.Adjudication != wire.AdjudicationHold {
+			t.Fatalf("fatal+refuted: refuted=%d adj=%q, want refuted=1 adj=%q", gFatalRefuted.RefutedClaims, gFatalRefuted.Adjudication, wire.AdjudicationHold)
+		}
+		if gFatalRefuted.ScoreBP == nil || *gFatalRefuted.ScoreBP != 0 || gFatalRefuted.Passed == nil || *gFatalRefuted.Passed {
+			t.Fatalf("fatal+refuted must preserve fatal-first 0/false: score=%v passed=%v", gFatalRefuted.ScoreBP, gFatalRefuted.Passed)
 		}
 	})
 }

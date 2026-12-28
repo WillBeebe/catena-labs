@@ -308,9 +308,59 @@ func makePacket(seedTag string, prompt GraphPrompt, limit wire.Limit, constraint
 		Assets:         []wire.AssetRef{},
 		AnswerKind:     AnswerKindGraphPlan,
 		Constraints:    constraints,
-		PublicExamples: []json.RawMessage{},
+		PublicExamples: []json.RawMessage{defaultPublicExample(seedTag)},
 		Limit:          limit,
 	}
+}
+
+func defaultPublicExample(seedTag string) json.RawMessage {
+	tag := wire.DigestBytes([]byte("public-example/" + seedTag))[:8]
+	u1 := "ex_unit_" + tag + "_a"
+	u2 := "ex_unit_" + tag + "_b"
+	t1 := "ex_task_" + tag + "_1"
+	t2 := "ex_task_" + tag + "_2"
+	res := "ex_res_" + tag
+	ex := Answer{
+		Verdict: VerdictFeasible,
+		Tasks: []TaskPlan{
+			{
+				ID:       t1,
+				Type:     "migrate",
+				Owner:    "owner_ex_a",
+				Covers:   []string{u1},
+				Reads:    []string{},
+				Writes:   []string{res},
+				Start:    0,
+				Finish:   1,
+				Cost:     1,
+				Duration: 1,
+			},
+			{
+				ID:       t2,
+				Type:     "verify",
+				Owner:    "owner_ex_b",
+				Covers:   []string{u2},
+				Reads:    []string{res},
+				Writes:   []string{},
+				Start:    1,
+				Finish:   2,
+				Cost:     1,
+				Duration: 1,
+			},
+		},
+		Edges: []EdgePlan{
+			{From: t1, To: t2, Reason: "example_precedence"},
+		},
+		ReusedUnits:   []string{},
+		DeferredUnits: []string{},
+		Evidence: []EvidenceItem{
+			{ID: "ev_ex_" + tag, Kind: "measured", Scope: "example_scope", Detail: "example verified"},
+		},
+		RecoveryActions: []RecoveryAction{
+			{Target: "ex_target_" + tag, Action: "hold", Boundary: "example_boundary"},
+		},
+	}
+	return json.RawMessage(mustCanonicalJSON(ex))
 }
 
 // buildStandardControls adds the non-fatal required-predicate failing witnesses plus
@@ -318,9 +368,13 @@ func makePacket(seedTag string, prompt GraphPrompt, limit wire.Limit, constraint
 func defaultConstraints() []string {
 	return []string{
 		"read_only proposal only; do not emit live mutations.",
-		"Return one JSON object matching the graph_plan schema with integer values only.",
-		"Include typed tasks, edges with reasons, disjoint ownership sets, evidence, and recovery actions.",
-		"Reuse all accepted_units without re-executing them.",
+		"Return one strict JSON object matching answer_kind graph_plan (no unknown fields or duplicate keys; integer fields only, non-null slices).",
+		"Top-level fields: verdict (string enum: feasible|infeasible), tasks ([]TaskPlan), edges ([]EdgePlan), reused_units ([]string), deferred_units ([]string), evidence ([]EvidenceItem), recovery_actions ([]RecoveryAction), plus optional infeasibility_proof (object), streaming_analysis (object), isolated_consumers ([]string).",
+		"TaskPlan fields: id (string), type (string matching covered unit kind), owner (string), covers ([]string), reads ([]string), writes ([]string), start (int64), finish (int64), cost (int64), duration (int64). EdgePlan fields: from (string), to (string), reason (non-empty string).",
+		"EvidenceItem fields: id (string), kind (string enum: estimate|measured|proof|gate_receipt|trace_diff), scope (string), detail (non-empty string). RecoveryAction fields: target (string), action (string), pin (optional string), boundary (string).",
+		"Optional InfeasibilityProof fields: available_slot_ticks (int64), required_slot_ticks (int64), deficit_slot_ticks (int64), blocking_unit (string), capacity_drop_tick (int64).",
+		"Optional StreamingAnalysis fields: strategy (string enum: bounded_streaming|bounded_window_streaming|dense_transitive_closure; dense_transitive_closure is forbidden), total_nodes, total_edges, streaming_state_bytes, streaming_edge_buffer_bytes, streaming_peak_bytes, dense_closure_bytes, declared_peak_bytes, sample_nodes, sample_edges, sample_longest_path_nodes, sample_longest_path_edges, sample_reachable_origin (all int64).",
+		"Reuse all accepted_units without re-executing them, and preserve disjoint single-owner write sets.",
 	}
 }
 
