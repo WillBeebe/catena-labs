@@ -522,7 +522,7 @@ func TestSmokeCLI(t *testing.T) {
 		if code != ExitOK {
 			t.Fatalf("report exit=%d, want 0; stderr=%s", code, errOut)
 		}
-		if !strings.Contains(out, "recommendation=hold:synthetic planned=8 scored=8 passed=3 failed=5") {
+		if !strings.Contains(out, "recommendation=hold:synthetic planned=8 scored=7 passed=3 failed=4 excluded=1") {
 			t.Fatalf("unexpected report output: %s", out)
 		}
 

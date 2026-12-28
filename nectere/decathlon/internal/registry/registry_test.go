@@ -121,7 +121,7 @@ func TestCoverage70(t *testing.T) {
 			}
 			seen := 0
 			for _, c := range p.Controls {
-				if c.SiblingPacket == nil {
+				if c.ControlKind != wire.ControlSibling || c.SiblingPacket == nil {
 					continue
 				}
 				seen++

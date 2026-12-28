@@ -265,6 +265,7 @@ func TestVerifyCoverageGroundedItemKeys(t *testing.T) {
 		allAssets := groundeddocs.Assets()
 		reg := wire.NewRegistry()
 		splitReg := make(map[string]string, 20)
+		var rawFariPacks []wire.Pack
 		var fariPacks []wire.Pack
 		cat, _, err := registry.NewQ0()
 		if err != nil {
@@ -274,11 +275,23 @@ func TestVerifyCoverageGroundedItemKeys(t *testing.T) {
 			if orig.Case.Domain != wire.DomainFariRead && orig.Case.Domain != wire.DomainFariWrite {
 				continue
 			}
+			rawFariPacks = append(rawFariPacks, clonePack(t, orig))
 			p := clonePack(t, orig)
-			p.AssetManifest = append(slices.Clone(p.AssetManifest), allRefs...)
+			seenManifest := make(map[string]struct{}, len(p.AssetManifest))
+			for _, ref := range p.AssetManifest {
+				seenManifest[ref.ID] = struct{}{}
+			}
+			manifest := slices.Clone(p.AssetManifest)
+			for _, ref := range allRefs {
+				if _, exists := seenManifest[ref.ID]; !exists {
+					seenManifest[ref.ID] = struct{}{}
+					manifest = append(manifest, ref)
+				}
+			}
+			p.AssetManifest = manifest
 			gPkt := p.Packet
 			gPkt.ItemKey = fmt.Sprintf("item_q0_grounded_check_%02d", i)
-			gPkt.Assets = append(slices.Clone(p.Packet.Assets), allRefs...)
+			gPkt.Assets = slices.Clone(allRefs)
 			gPkt.Constraints = slices.Clone(p.Packet.Constraints)
 			gPkt.PublicExamples = slices.Clone(p.Packet.PublicExamples)
 			gSHA, err := wire.CanonicalSHA256(gPkt)
@@ -302,7 +315,10 @@ func TestVerifyCoverageGroundedItemKeys(t *testing.T) {
 		if len(fariPacks) != 20 {
 			t.Fatalf("expected 20 Q0 Fari packs, got %d", len(fariPacks))
 		}
-		if _, err := fixture.ValidatePacks(fariPacks, fixture.ValidateOptions{Assets: allAssets, SplitRegistry: splitReg}); err != nil {
+		if _, err := fixture.ValidatePacks(rawFariPacks, fixture.ValidateOptions{Assets: allAssets, SplitRegistry: splitReg, RequireAssetBlobs: true}); err != nil {
+			t.Fatalf("ValidatePacks rejected built-in NewQ0 Fari packs: %v", err)
+		}
+		if _, err := fixture.ValidatePacks(fariPacks, fixture.ValidateOptions{Assets: allAssets, SplitRegistry: splitReg, RequireAssetBlobs: true}); err != nil {
 			t.Fatalf("ValidatePacks rejected embedded groundeddocs on Q0 Fari packs: %v", err)
 		}
 		if _, err := registry.VerifyCoverage(reg, registry.CoverageOptions{ExpectedRoots: 20, ExpectedCaseConditions: 40, RequireUniqueControlIDs: true, RequireCoreControlKinds: true}); err != nil {

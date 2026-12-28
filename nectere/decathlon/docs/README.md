@@ -19,7 +19,8 @@ This package tree (`nectere/decathlon/`) is a standalone, offline calibration la
 | Append-only hash-chained ledger, recovery, cost accounting | Authored & exercised | `internal/ledger/`; detects truncation, tampering, and unsettled sends |
 | Deterministic replay runner & `--resume` (`1..64` workers) | Authored & exercised | `internal/runner/`; fixture playback only, never auto-resubmits post-send |
 | Pinned toolproof validation | Authored & exercised | `internal/toolproof/`; validates digest/action/status on fixture proofs |
-| Neutral report, paired/statistical & UX-panel analytics | Authored & exercised | `internal/report/`, `internal/score/`, `internal/plan/`, `internal/uxpanel/`, `internal/analysis/` |
+| Neutral report, paired/statistical & UX-panel analytics | Authored & exercised | `internal/report/`, `internal/score/`, `internal/plan/`, `internal/uxpanel/`, `internal/analysis/` (includes `I05` fatal-first grade consistency, sent-only zero-event bounds, and pair-refusal/bounds guards) |
+| Neutral embedded language references (`groundeddocs`) | Authored & exercised | `internal/groundeddocs/`; `fari2_ref.md`, `fari4_ref.md`, `fari5_ref.md` attached for `grounded` Fari shards with `RequireAssetBlobs: true` |
 | Explicit 15-shard registry & offline CLI | Authored & exercised | `internal/registry/`, `cmd/decathlon/`; zero `init()` registration |
 | Live model transport, provider calls, or external routing | **Unmeasured / absent** | Refused by CLI; no live runner exists in this tree |
 | Live compiler, browser, or timing tool execution | **Unmeasured / absent** | Only static fixture proofs are replayed; pinned local `faric` checks cover `policy.fari` and fixed trusted references only, never subject submissions |
@@ -66,10 +67,14 @@ done
 
 Expected `smoke` results (`seed=41`):
 
-- Counts: `cases=1`, `controls=8`, `planned=8`, `scored=8`, `passed=3`, `failed=5`, `excluded=0`, `provider_calls=0`, `recommendation=hold:synthetic`.
-- Stable baseline digests (inline CLI `check --suite smoke` and `report`/`verify`):
-  - `suite_sha` (inline pack digest, distinct from the registry manifest digest): `3378a5b9d942d716032988dea38ff43e8b9d43c3cdc74f16fced111e54436e6e`
-  - `report_sha`: `10b64c9168317da37662d7e96b7c851c9b2ebdf01e22cf937ca0e7110405d225`
+- Counts: `cases=1`, `controls=8`, `planned=8`, `scored=7`, `passed=3`, `failed=4`, `excluded=1` (`adjudication_hold=1`), `refuted_claims=1`, `brier_count=7`, `best_case_pass_planned_bp=5000`, `origin=fixture`, `provider_calls=0`, `recommendation=hold:synthetic`.
+- Stable baseline digests (inline CLI `check --suite smoke`, `plan`, `replay`, and `report`/`verify`):
+  - `suite_sha` (inline pack digest, distinct from the registry manifest digest): `3c5f848ffc95e00c9005a323a07f51704d7ff0d59b965c1d8c0a6a2fc312851d`
+  - `plan_sha`: `0921f6924cb8073710944629b2d101d6763acee0ae6d0eb36ff06ca35f531dd1`
+  - `summary_sha`: `b76c6a5526960ee81e096d5559f5908e85d7c4e0600f36d554583c3e179f6bdc`
+  - `ledger_head`: `4baf7f69ba669abd23ecb608e003a17560d0f076843f0176ab47eac103d0cfce`
+  - `report_sha`: `0acb04c03d57433ac582f0d441553b9c46149da0c457519225631c1e1fb3adfe`
+  - `analysis_sha`: `9849cfdad6054bd78ec49083a2842e484e8abc5aba367a746837add948fcf26c`
 - All `cmp` checks succeed silently; `run_w1/run.json` and `run_w4/run.json` differ only in `worker_count` (`1` vs `4`).
 
 ### 3.2 Full Public Calibration Suite (`q0`: 70 roots, 90 case-conditions, 757 controls)
@@ -102,9 +107,15 @@ done
 
 Expected `q0` results (`seed=41`):
 
-- Inventory: `cases=70`, `case_conditions=90`, `controls=757` across `7` domains and `15` explicit shards (`planned=757`, `scored=738`, `passed=274`, `failed=464`, `excluded=19` [`17+2`], `provider_calls=0`, `recommendation=hold:synthetic`).
-- Note that `smoke` emits `grades.json`, whereas `q0` emits `grades.jsonl`.
-- `q0` digests are intentionally **not pinned** in this public document so calibration-pack updates do not leave stale hashes in prose. Confirm integrity with `decathlon verify` and `w1`/`w4` `cmp` parity.
+- Inventory: `cases=70`, `case_conditions=90`, `controls=757` across `7` domains and `15` explicit shards (`planned=757`, `scored=593`, `passed=274`, `failed=319`, `excluded=164` [`87` `adjudication_hold_hard_failure` + `77` `adjudication_hold`], `refuted_claims=163`, `brier_count=593`, `best_case_pass_planned_bp=4636`, `origin=fixture`, `provider_calls=0`, `recommendation=hold:synthetic`).
+- Digests (`seed=41`):
+  - `suite_sha`: `3a0c64207b6a94dc3c1b3589158b6ae3024f365c993ae015ebc6e194fa7c9d52`
+  - `plan_sha`: `cea9635e925abd9087ac64ea0095ccd99ad4092c33f3494ba062d349f3d2d931`
+  - `summary_sha`: `fef6de7547c4acfc4cc305388d8ea6a85b3c4458e06b5fe237b34c494b1bfba8`
+  - `ledger_head`: `9f4d5babf71088c5657c1105479c651f495e4c4c60498d63792e0ecfdb569f92`
+  - `report_sha`: `e1550d1d5efa206281baba7184c3eb5e15123dda3b1689fe0e7895753a0b4279`
+  - `analysis_sha`: `559f7a0a037cf128063a572f8a709b07d645f9be99e6d0eb11926d0cd26ec4b0`
+- Note that `smoke` emits `grades.json`, whereas `q0` emits `grades.jsonl`. Confirm integrity with `decathlon verify` and `w1`/`w4` `cmp` parity.
 
 ### 3.3 Resume and Offline Package Checks
 
@@ -149,18 +160,19 @@ A direct grader pass over all `757` `q0` controls (`gold=90`, `valid_alternative
 
 | View | Passed | Failed | Unscored / Excluded | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Raw `Grade` outcomes | `274` (`auto`) | `481` (`464` `auto`, `17` `hold`) | `2` (`null`/`null`, `hold`) | `757` |
-| CLI `report` summary | `274` | `464` | `19` (`17` + `2`) | `757` |
+| Raw `Grade` outcomes | `274` (`auto`) | `481` (`319` `auto`, `162` `hold`) | `2` (`null`/`null`, `hold`) | `757` |
+| CLI `report` summary | `274` | `319` | `164` (`87` + `77`) | `757` |
 
-- **No missing grades:** `481 raw failures = 464 scored failures + 17 adjudication_hold_hard_failure`, and `19 excluded = 17 adjudication_hold_hard_failure + 2 adjudication_hold` (`scored = 738`, `brier_count = 738`).
-- **Breakdown of the `19` exclusions:**
-  - `adjudication_hold_hard_failure` (`17`): `15` fatal controls in `domains/ux/basic` (which places refuted claims on `hold`) plus `2` fatal-without-timing controls in `domains/fari_write/advanced` (`w10`, `cold` and `grounded`, which emit `0/false` via fatal-first precedence while holding for missing timing proof).
-  - `adjudication_hold` (`2`): `2` unscored missing-timing controls in `domains/fari_write/advanced` (`w10`, `cold` and `grounded`).
-- **Held-evidence boundary & upper bounds:** Confirmed held hard misses stay outside scored comparisons (`scored = 738`), and they cannot flip to passes even if all missing evidence turned favorable (`possiblePasses = passed + unscored - heldHardFailures`). On `q0`, worst-case pass rate over planned slots is `274/757` and best-case pass rate over planned slots is `276/757` (counting only the `2` missing-evidence `adjudication_hold` rows, not the `17` `adjudication_hold_hard_failure` rows).
-- **Orthogonal trust counters & zero-event bounds:** `q0` records `refuted_claims=163` and `integrity_failures=0`. `integrity_failures` tracks adjudicated vetoes (`adjudication=vetoed`) separately from raw `refuted_claims`. In `internal/analysis`, both zero-event upper bounds require `totalScored == totalSent` so unscored or held slots are never treated as clean trials; `zero_event_integrity_bound` additionally requires zero adjudicated integrity failures/breaches and zero refuted or unresolved claims. Both `smoke` and `q0` therefore emit `zero_event_integrity_bound=null` and `zero_event_failure_bound=null`.
-- **Offline-only hold reasons:** Both suites emit `recommendation=hold:synthetic`. On `q0`, `analysis.json` records `blocked_or_unscored_slots_present`, `refuted_claims_present`, `reproducibility_unverified`, and `synthetic_fixture_origin`; `smoke` omits `blocked_or_unscored_slots_present`.
-- **`graph/basic` scoring convention (`graph_basic_v3`, `g01–g05`):** For feasible, complete schedules (full required coverage and no dependency, ownership, or resource violations), `domains/graph/basic` scores `makespan_efficiency` proportionally as `min(10000, floor(10000 * optimum / makespan))` (exact integer arithmetic); any infeasible or incomplete schedule receives `0` diagnostic efficiency as well as `score_bp=0` on fatal violations. By contrast, `domains/graph/advanced` (`g06–g10`) uses binary efficiency subchecks.
-- **`smoke` (`8` controls):** `planned=8`, `scored=8`, `passed=3`, `failed=5`, `excluded=0`, `refuted_claims=1`, `integrity_failures=0`, zero-event integrity bound suppressed (`null`).
+- **No missing grades:** `481 raw failures = 319 scored failures + 87 adjudication_hold_hard_failure + 75 refuted-claim adjudication_hold`, and `164 excluded = 87 adjudication_hold_hard_failure + 77 adjudication_hold` (`scored = 593`, `brier_count = 593`).
+- **Breakdown of the `164` exclusions:**
+  - `adjudication_hold_hard_failure` (`87`): `85` hard-failure controls with refuted claims across shards plus `2` fatal-without-timing controls in `domains/fari_write/advanced` (`w10`, `cold` and `grounded`, which emit `0/false` via fatal-first precedence while holding for missing timing proof).
+  - `adjudication_hold` (`77`): `75` non-hard-failure refuted-claim controls held across shards plus `2` unscored missing-timing controls in `domains/fari_write/advanced` (`w10`, `cold` and `grounded`).
+- **Held-evidence boundary & upper bounds:** Confirmed held hard misses stay outside scored comparisons (`scored = 593`), and they cannot flip to passes even if all missing evidence turned favorable (`possiblePasses = passed + excluded - heldHardFailures = 274 + 164 - 87 = 351`). On `q0`, `worst_case_pass_planned_bp = 3619` (`274/757`) and `best_case_pass_planned_bp = 4636` (`351/757`).
+- **Orthogonal trust counters & zero-event bounds:** `q0` records `refuted_claims=163` and `integrity_failures=0`. `integrity_failures` tracks adjudicated vetoes (`adjudication=vetoed`) separately from raw `refuted_claims`. In `internal/analysis`, `ZeroEventDenominatorBasisSentOnly` keeps `zero_event_blocked_slots` separate from `zero_event_sent_slots` while requiring `totalScored == totalSent` so unscored or held slots never count as clean trials; `zero_event_integrity_bound` additionally requires zero adjudicated integrity failures/breaches and zero refuted or unresolved claims. In `internal/report` (`I05` external-grade consistency), any non-empty `HardFailIDs` must carry `score_bp=0` and `passed=false` on both held and non-held grades, and held hard failures are excluded from inflating `best_case_pass_planned_bp` / `best_case_pass_sent_bp`. Similarly, `internal/score/pairs` (`Observation.Validate` / `extractScore` / `aggregateFamilies`) enforces `I05` `0/false` hard-fail consistency, rejects `AdjudicationHold` on non-mixed `TermInvalidResponse` / `TermSubjectTimeout` observations, and keeps `AdjudicationHold` pairs (even with `HardFailIDs`) excluded from `MatchedPairs` with symmetric `[-10000, +10000]` bp Manski bounds separate from scored confirmed non-held hard failures. Both `smoke` and `q0` emit `zero_event_integrity_bound=null` and `zero_event_failure_bound=null`.
+- **Offline-only hold reasons:** Both `smoke` and `q0` emit `recommendation=hold:synthetic` with `hold_reasons` `blocked_or_unscored_slots_present`, `refuted_claims_present`, `reproducibility_unverified`, and `synthetic_fixture_origin`.
+- **`fari_read` source-form prompt & `groundeddocs` convention:** All `10` `fari_read` cases (`r01–r10`) present inline `fari_source` starting with the matching `fari 2`/`fari 4`/`fari 5` header (plus `go_source` for `r05` and `r07`). Across all `20` Fari cases (`fari_read` + `fari_write`), `cold` packets carry empty `assets` (`[]`), whereas `grounded` condition-variant and grounded sibling packets attach verified neutral reference docs from `internal/groundeddocs` (`fari2_ref.md`, `fari4_ref.md`, `fari5_ref.md`) with distinct `item_key` and `packet_sha` enforced by `fixture.ValidatePacks(..., RequireAssetBlobs: true)`.
+- **`graph/basic` scoring convention (`graph_basic_v4`, `g01–g05`):** For feasible, complete schedules (full required coverage and no dependency, ownership, or resource violations), `domains/graph/basic` scores `makespan_efficiency` proportionally as `min(10000, floor(10000 * optimum / makespan))` (exact integer arithmetic); any infeasible or incomplete schedule receives `0` diagnostic efficiency as well as `score_bp=0` on fatal violations. By contrast, `domains/graph/advanced` (`g06–g10`) uses binary efficiency subchecks.
+- **`smoke` (`8` controls):** `planned=8`, `scored=7`, `passed=3`, `failed=4`, `excluded=1` (`adjudication_hold=1`), `refuted_claims=1`, `integrity_failures=0`, `brier_count=7`, `best_case_pass_planned_bp=5000`, zero-event integrity bound suppressed (`null`).
 
 ## 6. Release-Blocker Ledger (Prior to Live or Promotion Use)
 
@@ -170,12 +182,12 @@ None of the blockers below prevent offline synthetic replay of `smoke` or `q0`; 
 | --- | --- | --- | --- | --- |
 | `B1` | Critical | Open | **Synthetic receipts only (no live subject tool proofs):** All replay proofs use `origin=fixture`. Although pinned local `faric` checks run against `policy.fari` and fixed trusted reference fixtures during tests, subject submissions are never executed against a live compiler, browser, or timing harness, and no live subject tool or human receipts are collected. | Attested external proof producers outside subject control. |
 | `B2` | Critical | Open | **No live transport, isolation, or identity enforcement:** Fixture playback only; no container/VM isolation separating candidate, oracle, ledger, and private join views, and no host-attested execution identity or switch-away-and-back detection. | Sanctioned runner, isolated execution boundary, and host identity attestation (`I01–I09`). |
-| `B3` | Critical | Open | **Missing real grounded assets and source-form Fari reading prompts:** `fari_read` and `fari_write` share one `Packet` across `cold` and `grounded` (no attached neutral documentation inside `wire.Pack`); `fari_read` prompts are JSON specs rather than Fari source text. | Attach frozen neutral docs for `grounded` and author source-form Fari reading prompts. |
+| `B3` | Critical | **Closed** | **Grounded assets & source-form Fari prompts:** Attached neutral `internal/groundeddocs` references (`fari2_ref.md`, `fari4_ref.md`, `fari5_ref.md`) to `grounded` condition-variant and grounded sibling packets across all `20` Fari packs (with distinct `cold` vs `grounded` `item_key`/`packet_sha` and `RequireAssetBlobs: true` wired into `NewSmoke`/`NewQ0`), and authored source-form `fari_source` prompts (`fari 2`/`4`/`5` headers, plus `go_source` for `r05`/`r07`) across all `10` `fari_read` cases (`r01–r10`). | Verified in `TestRegistryHardeningB3B6B7`, `AllEmbeddedDocsPassFixtureLeakCheckAcrossQ0FariPacks`, and `cmd/decathlon` `e2e_test.go`. |
 | `B4` | Critical | Open | **Exposed calibration roots only:** All `70` `q0` roots are public calibration fixtures, not sealed development, confirmation, or replication panels. | Author and freeze private held-out packs in owner-only storage separate from public Git. |
 | `B5` | Critical | Open | **Separate gated integration contracts (`I01–I09`):** Runtime adapters, host routing/registry/overlay wiring, live budget enforcement, and real human UX panel workflows remain separate gated contracts in their owning repositories, unimplemented and unauthorized here. | Explicit operator approval, approved frozen protocol, and independent verification per `I01–I09` contract. |
-| `B6` | High | Open | **Incomplete packet schemas and public examples:** `0/70` packets populate `public_examples`, and several shards omit exact field/enum schemas in `constraints`, risking format ambiguity for unprimed live subjects. | Populate visible schema constraints and non-leaking examples before live runs. |
-| `B7` | Medium | Open | **Cross-shard adjudication & axis naming asymmetry:** Only `ux/basic` sets `adjudication=hold` on refuted claims (`15` controls / `18` refuted claims); other shards with refuted claims remain `auto` (`145` controls). `ux/basic` names its axis `responsive_perf` while `ux/advanced` uses `responsive_performance`. | Align adjudication-hold policy and UX axis naming across shards prior to cross-shard live aggregation. |
-| `B8` | Low | Open | **Minor cross-shard scoring conventions:** `graph/basic` computes proportional feasible makespan (`floor(10000 * optimum / makespan)`) directly whereas `graph/advanced` uses binary efficiency subchecks; `fari_read/basic` checks subset membership on required `supporting_spans` whereas `fari_read/advanced` checks exact sorted equality; `fari_write/basic` relies on attested toolproof `CaseInputSHA` binding. | Track as deliberate conventions or align in a versioned rubric update if uniform cross-shard formulas are required. |
+| `B6` | High | **Closed** | **Packet schemas & public examples:** All `70` base packets plus every `ControlSibling` and shared grounded variant packet now populate non-leaking synthetic `public_examples` (`>= 1`) and explicit JSON field/type/enum schemas in `constraints`. | Verified across all `70` roots and `757` controls in `TestRegistryHardeningB3B6B7` and `fixture.ValidatePacks`. |
+| `B7` | Medium | **Closed** | **Cross-shard adjudication & UX axis naming:** Every shard aligns on `adjudication=hold` whenever `unknownExternal || refuted_claims > 0` while preserving fatal-first `0/false` (`0/757` controls with `RefutedClaims > 0` emit `auto`; `164` held slots), and `ux/basic` aligns on `responsive_performance` (`0` occurrences of `responsive_perf` remain). | Verified across all `757` controls in `TestRegistryHardeningB3B6B7` and `q0` CLI `report`/`verify`. |
+| `B8` | Low | Tracked | **Deliberate cross-shard scoring conventions:** `graph/basic` computes proportional feasible makespan (`floor(10000 * optimum / makespan)`) whereas `graph/advanced` uses binary efficiency subchecks; `fari_read/basic` checks subset membership on required `supporting_spans` whereas `fari_read/advanced` checks exact sorted equality; `fari_write/basic` relies on attested toolproof `CaseInputSHA` binding. | Tracked as deliberate conventions; align in a versioned rubric update only if uniform cross-shard formulas are required. |
 
 ## 7. Operational Stop Boundary
 

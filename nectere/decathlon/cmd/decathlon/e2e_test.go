@@ -66,7 +66,7 @@ func TestEndToEnd(t *testing.T) {
 	// validation on every CLI subcommand invocation inside the test.
 	sharedReg := NewRegistry()
 
-	const wantQ0SuiteSHA = "f4c44a453ae83b27ccd4d942e39429e8795411d34b461365c97c5b38ebfef467"
+	const wantQ0SuiteSHA = "3a0c64207b6a94dc3c1b3589158b6ae3024f365c993ae015ebc6e194fa7c9d52"
 	planDir := filepath.Join(tmpRoot, "q0_plan")
 	run1Dir := filepath.Join(tmpRoot, "q0_run_w1")
 	run4Dir := filepath.Join(tmpRoot, "q0_run_w4")
@@ -135,6 +135,51 @@ func TestEndToEnd(t *testing.T) {
 		}
 		t.Logf("q0 plan: slots=%d packets=%d packets_jsonl_bytes=%d plan_slots_file=%q plan_sha=%s",
 			len(bundle.Plan.Slots), len(bundle.Packets), pktInfo.Size(), bundle.Manifest.PlanSlotsFile, bundle.Plan.PlanSHA)
+
+		// Verify plan emits distinct cold and grounded PacketSHAs in packets.jsonl for all 20 Fari cases.
+		q0Cat, _, err := sharedReg.Catalog("q0")
+		if err != nil {
+			t.Fatalf("sharedReg.Catalog(q0): %v", err)
+		}
+		coldSHAs := make(map[string]map[string]bool, 20)
+		groundedSHAs := make(map[string]map[string]bool, 20)
+		for _, sl := range bundle.Plan.Slots {
+			pk, ok := q0Cat.Registry.Case(sl.CaseID)
+			if !ok {
+				t.Fatalf("unknown case %q in plan slot %s", sl.CaseID, sl.SlotID)
+			}
+			if pk.Case.Domain != wire.DomainFariRead && pk.Case.Domain != wire.DomainFariWrite {
+				continue
+			}
+			if _, ok := bundle.Packets[sl.PacketSHA]; !ok {
+				t.Fatalf("missing packet %s in packets.jsonl for %s/%s", sl.PacketSHA, sl.CaseID, sl.SlotID)
+			}
+			if sl.Condition == wire.ConditionCold {
+				if coldSHAs[sl.CaseID] == nil {
+					coldSHAs[sl.CaseID] = make(map[string]bool)
+				}
+				coldSHAs[sl.CaseID][sl.PacketSHA] = true
+			} else if sl.Condition == wire.ConditionGrounded {
+				if groundedSHAs[sl.CaseID] == nil {
+					groundedSHAs[sl.CaseID] = make(map[string]bool)
+				}
+				groundedSHAs[sl.CaseID][sl.PacketSHA] = true
+			}
+		}
+		if len(coldSHAs) != 20 || len(groundedSHAs) != 20 {
+			t.Fatalf("expected 20 Fari cases with both cold (%d) and grounded (%d) packets", len(coldSHAs), len(groundedSHAs))
+		}
+		for cid, cSet := range coldSHAs {
+			gSet := groundedSHAs[cid]
+			if len(cSet) == 0 || len(gSet) == 0 {
+				t.Fatalf("%s: empty cold (%d) or grounded (%d) PacketSHA set", cid, len(cSet), len(gSet))
+			}
+			for sha := range cSet {
+				if gSet[sha] {
+					t.Fatalf("%s: cold and grounded share PacketSHA %s", cid, sha)
+				}
+			}
+		}
 	})
 
 	// 3. replay q0 with --workers 1 and --workers 4 (byte-identical journal, run_slots.jsonl, SummarySHA)
@@ -416,7 +461,7 @@ func TestEndToEnd(t *testing.T) {
 		if an.Integrity.RefutedClaims == 0 || an.Integrity.ZeroEventIntegrityBound != nil {
 			t.Fatal("contradicted fixture claims must preclude a zero-event integrity bound")
 		}
-		if ex := an.Coverage.Overall.Exclusions; ex["adjudication_hold"] != 2 || ex["adjudication_hold_hard_failure"] != 17 {
+		if ex := an.Coverage.Overall.Exclusions; ex["adjudication_hold"] != 77 || ex["adjudication_hold_hard_failure"] != 87 {
 			t.Fatalf("missing timing and held hard failures must be counted separately: %v", ex)
 		}
 		var exclSum int64
@@ -538,8 +583,9 @@ func TestEndToEnd(t *testing.T) {
 			}
 		}
 
-		// Build a sealed smoke run where slot 0 has ProofStatusUnknown on a gold-passing slot ->
-		// must be accounted as unscored/excluded with explicit exclusion reason and verify cleanly.
+		// Build a sealed smoke run where a01_base_gold has ProofStatusUnknown on a gold-passing slot ->
+		// must be accounted as an additional unscored/excluded slot (on top of smoke's baseline
+		// refuted-claim hold) with explicit exclusion reason and verify cleanly.
 		exclRunDir := filepath.Join(tmpRoot, "sm_run_excl")
 		exclRepDir := filepath.Join(tmpRoot, "sm_rep_excl")
 		if err := os.MkdirAll(exclRunDir, 0o700); err != nil {
@@ -618,8 +664,8 @@ func TestEndToEnd(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if exclAn.Coverage.Overall.Excluded != 1 || exclAn.Coverage.Overall.Unscored != 1 || len(exclAn.Coverage.Overall.Exclusions) == 0 {
-			t.Fatalf("expected 1 explicit unscored exclusion, got %+v", exclAn.Coverage.Overall)
+		if exclAn.Coverage.Overall.Planned != 8 || exclAn.Coverage.Overall.Scored != 6 || exclAn.Coverage.Overall.Passed != 2 || exclAn.Coverage.Overall.Failed != 4 || exclAn.Coverage.Overall.Excluded != 2 || exclAn.Coverage.Overall.Unscored != 2 || exclAn.Coverage.Overall.Exclusions["adjudication_hold"] != 2 {
+			t.Fatalf("expected 1 baseline hold + 1 injected ProofStatusUnknown exclusion (excluded=2, unscored=2, scored=6, passed=2, failed=4), got %+v", exclAn.Coverage.Overall)
 		}
 		if code, _, errOut := runWithReg(sharedReg, "verify", "--run", exclRunDir, "--report", exclRepDir); code != ExitOK {
 			t.Fatalf("excl verify exit=%d; stderr=%s", code, errOut)

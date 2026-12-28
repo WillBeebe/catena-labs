@@ -29,6 +29,7 @@ import (
 	uxadv "github.com/WillBeebe/catena-labs/nectere/decathlon/domains/ux/advanced"
 	uxbasic "github.com/WillBeebe/catena-labs/nectere/decathlon/domains/ux/basic"
 	"github.com/WillBeebe/catena-labs/nectere/decathlon/internal/fixture"
+	"github.com/WillBeebe/catena-labs/nectere/decathlon/internal/groundeddocs"
 	"github.com/WillBeebe/catena-labs/nectere/decathlon/internal/wire"
 )
 
@@ -46,8 +47,8 @@ const (
 	SmokeCaseID = "a01"
 
 	// FrozenD10SmokeInlineSHA is the pinned D10 inline canonical SHA-256 of the
-	// single-pack A01 smoke slice.
-	FrozenD10SmokeInlineSHA = "3378a5b9d942d716032988dea38ff43e8b9d43c3cdc74f16fced111e54436e6e"
+	// B6+B7 hardened single-pack A01 smoke slice.
+	FrozenD10SmokeInlineSHA = "3c5f848ffc95e00c9005a323a07f51704d7ff0d59b965c1d8c0a6a2fc312851d"
 
 	// ExpectedQ0ShardCount is the exact number of explicit shards in SuiteQ0 (1 smoke + 14 Wave 5).
 	ExpectedQ0ShardCount = 15
@@ -235,9 +236,13 @@ func SuiteNames() []string {
 	return []string{SuiteQ0, SuiteSmoke}
 }
 
-// NewSmoke constructs and validates the frozen D06/D10 smoke suite (A01 only).
+// NewSmoke constructs and validates the frozen D06/D10 smoke suite (A01 only),
+// enforcing groundeddocs external asset availability when referenced.
 func NewSmoke() (*Catalog, error) {
-	cat, err := Build(SuiteSmoke, SmokeShards())
+	cat, err := buildWithOptions(SuiteSmoke, SmokeShards(), fixture.ValidateOptions{
+		Assets:            groundeddocs.Assets(),
+		RequireAssetBlobs: true,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -252,13 +257,17 @@ func NewSmoke() (*Catalog, error) {
 }
 
 // NewQ0 constructs, cross-validates, and verifies the full 70-root Q0 suite,
-// including the frozen D06/D10 A01 smoke pack and all 14 Wave 5 shards.
+// including the frozen D06/D10 A01 smoke pack, all 14 Wave 5 shards, and
+// embedded groundeddocs asset verification.
 func NewQ0() (*Catalog, CoverageReport, error) {
 	specs := Q0Shards()
 	if len(specs) != ExpectedQ0ShardCount {
 		return nil, CoverageReport{}, fmt.Errorf("%w: expected %d Q0 shards, got %d", ErrCoverageMismatch, ExpectedQ0ShardCount, len(specs))
 	}
-	cat, err := Build(SuiteQ0, specs)
+	cat, err := buildWithOptions(SuiteQ0, specs, fixture.ValidateOptions{
+		Assets:            groundeddocs.Assets(),
+		RequireAssetBlobs: true,
+	})
 	if err != nil {
 		return nil, CoverageReport{}, err
 	}
@@ -297,6 +306,10 @@ func verifyFrozenSmokeA01(a01 wire.Pack) error {
 // wire.Registry, enforcing unique shard IDs, domain agreement, unique case and
 // family IDs, and cross-pack fixture/lineage invariants via fixture.ValidatePacks.
 func Build(suite string, specs []ShardSpec) (*Catalog, error) {
+	return buildWithOptions(suite, specs, fixture.ValidateOptions{})
+}
+
+func buildWithOptions(suite string, specs []ShardSpec, opts fixture.ValidateOptions) (*Catalog, error) {
 	if strings.TrimSpace(suite) == "" {
 		return nil, fmt.Errorf("%w: empty suite name", ErrInvalidShard)
 	}
@@ -384,7 +397,8 @@ func Build(suite string, specs []ShardSpec) (*Catalog, error) {
 	for _, p := range allPacks {
 		splitReg[p.Case.FamilyID] = p.Case.Split
 	}
-	if _, err := fixture.ValidatePacks(allPacks, fixture.ValidateOptions{SplitRegistry: splitReg}); err != nil {
+	opts.SplitRegistry = splitReg
+	if _, err := fixture.ValidatePacks(allPacks, opts); err != nil {
 		return nil, fmt.Errorf("registry suite %q fixture validation: %w", suite, err)
 	}
 
