@@ -28,6 +28,12 @@ Per the Cogitamus Pkg 13 Ship Accord (`gate-prereg-freeze-v3`), keep `live-cpu-l
 | `nectere/context-elasticity/` | Context-elasticity experiment notes. |
 | `nectere/cogito-continuum/` | Cogito Continuum voice lab, clips/recordings, roundtable discussion & world/personal memory, lookahead, scale, and speakers suite. |
 
+### Across the Catena repositories
+
+| Directory | Description |
+| --- | --- |
+| `proving/miner/` | Finds fix commits whose own Go tests truly fail before the change and pass after it, with three runs per side. `macos.sb` sandboxes old test suites on a Mac. |
+
 ## Build & Verification
 
 Run with `GOWORK=off` and Go 1.27+:
