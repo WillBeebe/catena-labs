@@ -30,8 +30,8 @@ This package tree (`nectere/decathlon/`) is a standalone, offline calibration la
 
 ## 2. Prerequisites and Private Output Directories
 
-- Run from the `catena-labs` module root using Go 1.27+ (`go.mod` pins `go 1.27.0` and `github.com/WillBeebe/fari/wire v0.3.2`).
-- Always export offline module flags (`export GOWORK=off GOPROXY=off`) and pass `-mod=readonly`. Because `GOPROXY=off` forbids network fetches, the pinned Go module dependencies in `go.mod` (including `github.com/WillBeebe/fari/wire v0.3.2`) must already be present in the local Go module cache (`GOMODCACHE`).
+- Run from the `catena-labs` module root using Go 1.27+ (`go.mod` pins `go 1.27.0` and `github.com/WillBeebe/fari/wire v0.4.0`).
+- Always export offline module flags (`export GOWORK=off GOPROXY=off`) and pass `-mod=readonly`. Because `GOPROXY=off` forbids network fetches, the pinned Go module dependencies in `go.mod` (including `github.com/WillBeebe/fari/wire v0.4.0`) must already be present in the local Go module cache (`GOMODCACHE`).
 - Keep all generated artifacts in a **fresh, owner-only (`0700`) private directory outside Git** with **no symlinks** in any path component or leaf. The CLI creates output directories with mode `0700` and files with mode `0600`, rejects symlinked or group/world-accessible inputs, refuses to overwrite non-empty `--out` directories (except `replay --resume` with an identical plan digest), and validates `--run` before creating `--out` on `report`.
 - On platforms where `/tmp` is a symlink, pass a canonical non-symlink private base directory to `mktemp -d`.
 
@@ -109,7 +109,7 @@ Expected `q0` results (`seed=41`):
 
 - Inventory: `cases=70`, `case_conditions=90`, `controls=757` across `7` domains and `15` explicit shards (`planned=757`, `scored=593`, `passed=274`, `failed=319`, `excluded=164` [`87` `adjudication_hold_hard_failure` + `77` `adjudication_hold`], `refuted_claims=163`, `brier_count=593`, `best_case_pass_planned_bp=4636`, `origin=fixture`, `provider_calls=0`, `recommendation=hold:synthetic`).
 - Digests (`seed=41`):
-  - `suite_sha`: `ad16b726dc00579e9d59cda9756ae6b9109cc7e00a165844ee422bf6e1d42144`
+  - `suite_sha`: `47e6401b942474c3d06bdbbf205274ddf983da417983bb604ebd54890e1e2e7b`
   - `plan_sha`: `cea9635e925abd9087ac64ea0095ccd99ad4092c33f3494ba062d349f3d2d931`
   - `summary_sha`: `fef6de7547c4acfc4cc305388d8ea6a85b3c4458e06b5fe237b34c494b1bfba8`
   - `ledger_head`: `9f4d5babf71088c5657c1105479c651f495e4c4c60498d63792e0ecfdb569f92`
