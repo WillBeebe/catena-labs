@@ -66,7 +66,7 @@ func TestEndToEnd(t *testing.T) {
 	// validation on every CLI subcommand invocation inside the test.
 	sharedReg := NewRegistry()
 
-	const wantQ0SuiteSHA = "3a0c64207b6a94dc3c1b3589158b6ae3024f365c993ae015ebc6e194fa7c9d52"
+	const wantQ0SuiteSHA = "ad16b726dc00579e9d59cda9756ae6b9109cc7e00a165844ee422bf6e1d42144"
 	planDir := filepath.Join(tmpRoot, "q0_plan")
 	run1Dir := filepath.Join(tmpRoot, "q0_run_w1")
 	run4Dir := filepath.Join(tmpRoot, "q0_run_w4")

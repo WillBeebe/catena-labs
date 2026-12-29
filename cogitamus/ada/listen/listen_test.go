@@ -82,8 +82,8 @@ func runPinnedFaricGoLib(t *testing.T, pkgName, sourcePath string) []byte {
 
 func TestFariPolicySHA256Pin(t *testing.T) {
 	const (
-		wantCompilerModLine   = "github.com/WillBeebe/fari/wire v0.3.1"
-		wantCompilerSumLine   = "github.com/WillBeebe/fari/wire v0.3.1 h1:0UTa2HECCSYPfk+f5w2H2XQMFSaVGpnB7EMiyibeZZc="
+		wantCompilerModLine   = "github.com/WillBeebe/fari/wire v0.3.2"
+		wantCompilerSumLine   = "github.com/WillBeebe/fari/wire v0.3.2 h1:0LNOaNOLYSOeiYC+IRVn+ri9xFqDiarajWpxcsSfuNg="
 		wantSourceDigest      = "f61e230043dd2de6449c99beb8104e32ea11e62de7c99778d1e5b05bca058dd0"
 		wantInterfaceDigest   = "715c2302eef6cc83e7e1a1ea2f081f3d0bfa94200b2ee7f0214b5cda33b0b967"
 		wantPlanDigest        = "f5f700de1ca26f3d183feae893c0085ff9b98516e9627b4b99506e27b08a1fbd"

@@ -4,11 +4,11 @@ go 1.26.0
 
 require (
 	github.com/WillBeebe/ada-conversation v0.2.0
-	github.com/WillBeebe/cogitamus v0.3.1
+	github.com/WillBeebe/cogitamus v0.3.2
 	github.com/WillBeebe/comlink v1.8.1
-	github.com/WillBeebe/fari/wire v0.3.1
+	github.com/WillBeebe/fari/wire v0.3.2
 	github.com/WillBeebe/memoria v0.3.1
-	github.com/WillBeebe/nectere/v2 v2.8.1
+	github.com/WillBeebe/nectere/v2 v2.8.2
 	github.com/WillBeebe/nexum/v3 v3.12.1
 )
 
