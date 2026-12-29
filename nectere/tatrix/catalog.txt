@@ -1,0 +1,144 @@
+#verify|Verification|review queue saturation|unfamiliar specialist mix|Witness independence, acceptance, rework and p95
+exp-dual-google-verify-std|Dual verification|Two distinct Google checkpoints on eligible standard work|Reserve the second opinion for ambiguous results|Limit the second review to disputed evidence|wtu_consumed_est
+exp-free-flash-precheck|Flash precheck|Screen eligible reports before witness review|Run deterministic completeness checks first|Screen only missing-evidence cases|wtu_consumed_est
+quorum|Quorum timing|Start independent witnesses together|Stagger invitations by expected queue delay|Use parallel invitations only on the critical path|review_wait_ms
+dissent|Dissent routing|Route disagreement by failure taxonomy|Use a fixed escalation order|Route only unresolved disagreements|unresolved_dissent_rate
+proof|Proof packets|Attach minimal reproducible evidence bundles|Send a typed evidence index|Drop unchanged excerpts with a resolvable reference|review_tokens
+reviewload|Review load|Assign by estimated remaining review time|Choose the shortest eligible queue|Estimate only the busiest queues|review_p95_ms
+reviewcache|Review reuse|Reuse verified build evidence for identical inputs|Reuse only the build manifest|Restrict reuse to one revision|redundant_builds
+blind|Blind review|Collect sealed first impressions before discussion|Separate evidence extraction from judgment|Seal only the first vote|correlated_miss_rate
+#review|Evidence|many repair cycles|new build systems|No task acceptance by advisors or lost evidence
+rework|Rework prediction|Use calibrated Rework v2 advice|Show a deterministic risk checklist|Advise only on the highest risk band|log_loss
+critic|Evidence critic|Run the advisory evidence panel|Use a structured checklist reader|Run the panel on ambiguous receipts only|log_loss
+receipt|Receipt alignment|Map clauses to individual receipts|Match typed obligations exactly|Align only unresolved clauses|false_match_rate
+coverage|Coverage gaps|Score uncovered acceptance criteria|Require a clause inventory|Inspect changed clauses only|missed_clause_rate
+negative|Negative controls|Insert known-bad examples into replay|Use withheld contradictory fixtures|Keep one fixture per failure mode|miss_rate
+abstain|Calibrated abstention|Abstain under distribution shift|Abstain on unknown provenance|Scope detection to novel domains|unsafe_advice_rate
+trace|Trace compression|Collapse identical evidence chains|Provide indexed trace pointers|Collapse repeated task-local spans only|evidence_bytes
+repairhint|Repair hints|Suggest the smallest failed obligation|Return a failing-test locator|Emit one hint per rework cycle|repair_turns
+#reason|Deliberation|tight probe budgets|misleading evidence|Preserve blockers, authority and the live depth limit
+depth|Adaptive depth|Challenge only uncertain proposals|Use a fixed single-pass rule with blocker checks|Probe only a zero-claim wake|wasted_wakes
+inquiry|Inline inquiry|Share a bounded read budget across searches|Give every reader equal reads|Allow one transfer between readers|route_error_rate
+stop|Stopping cues|Stop at a repeated candidate digest|Stop after no new evidence|Track the last two candidates only|redundant_rounds
+counter|Counterexamples|Search explicitly for a disconfirming case|Check a fixed set of invariants|Check only the weakest premise|wrong_commits
+fork|Reasoning forks|Run two independent solution sketches|Compare a plan against a deterministic prior|Fork only irreversible choices|failed_plans
+calibrate|Confidence|Calibrate by specialist and task type|Use a pooled confidence table|Calibrate only near the decision boundary|brier_score
+probe|Probe order|Rank probes by information per millisecond|Use the lowest-cost probe first|Score only two probes|time_to_blocker_ms
+reflect|Reflection|Write a structured uncertainty note|Carry forward the last unresolved question|Retain only the highest risk item|repeated_errors
+#memory|Memoria|cold specialist starts|abrupt domain change|Respect room boundaries, expiry and local takeover
+starter|Starter Memoria|Use trained specialist priors|Use a recent-local baseline|Seed only the first decision|cold_log_loss
+forget|Forgetting|Decay stale experience continuously|Bound memory by a rolling window|Decay only changed domains|shift_log_loss
+transfer|Transfer|Share compatible specialist features|Use local counts with pooled smoothing|Share one duration feature|cold_brier
+retrieve|Recall|Retrieve by artifact and intent|Retrieve by exact artifact identity|Return the best matching record only|irrelevant_recall_rate
+veto|Local veto|Detect disagreement with recent local records|Use a minimum observation cutoff|Veto only high-impact advice|negative_transfer_rate
+compress|Memory budget|Summarize prior outcomes as sufficient statistics|Keep a bounded exemplar set|Summarize the oldest records only|resident_bytes
+expiry|Snapshot aging|Expire by observed prediction drift|Expire by elapsed time|Check drift only at epoch changes|stale_advice_rate
+contrast|Contrastive recall|Retrieve a matching failure beside a success|Recall a single boundary example|Use contrasts only for uncertain tasks|repeat_failure_rate
+#context|Context|long logs and fan-in|late hidden constraints|Zero lost pins, broken tool pairs or missed constraints
+context|Elastic context|Run the eight-arm taper, context and admission study|Use deterministic admission alone|Remove the weakest component from the best arm|tokens_per_accepted_root
+pinset|Pinned constraints|Reconstruct pinned requirements every turn|Use a persistent ordered header|Refresh only on changed pins|context_tokens
+dedupe|Repeated reads|Deduplicate unchanged artifacts by digest|Use revision-aware references|Deduplicate repeated logs only|repeat_tokens
+compact|Compaction|Compact after a verified milestone|Compact at a fixed context threshold|Compact completed branches only|processed_tokens
+restore|Restoration|Restore original spans on relevance change|Allow explicit retrieval by evidence ID|Restore the smallest enclosing tool group|restore_latency_ms
+admit|Admission|Estimate marginal relevance before inclusion|Use size-bounded excerpts with pointers|Score large outputs only|admitted_tokens
+prefix|Stable prefix|Separate invariant context from volatile deltas|Keep a canonical task header|Stabilize the instructions only|prefill_tokens
+handoff|Context handoff|Build a typed dependency capsule|Use a bounded recent-turn window|Include only unresolved dependencies|handoff_tokens
+#routing|Model routing|quota pressure|unseen model family|Honor explicit pins, verifier reserves and upward escalation
+taper|Effort taper|Adapt effort to remaining difficulty|Use a fixed milestone schedule|Permit one downward switch|cost_per_accepted_root
+cachecost|Cache-aware routing|Price cache loss before switching|Prefer the current eligible model|Apply cache pricing on long prefixes only|net_cost_usd
+tier|Tier fit|Use per-domain difficulty estimates|Use the task cost tier|Estimate only uncertain standard tasks|rework_cost_usd
+reserve|Critical reserve|Reserve capacity by critical path|Use a fixed eligible reserve|Reserve only the next critical task|critical_wait_ms
+fallback|Fallback choice|Rank allowed substitutes by expected completion|Use a stable ordered list|Compare only two permitted alternatives|fallback_latency_ms
+coldstart|Cold start|Use a latency prior for new workers|Choose by observed queue depth|Apply priors only before first assignment|startup_ms
+override|Escalation|Escalate after evidence of stalled progress|Escalate after a bounded retry count|Check stalls on failed turns only|failed_turns
+fit|Capability fit|Match typed tool needs to model capabilities|Filter by a conservative capability table|Rank only models passing every hard requirement|capability_misses
+#topology|DAG design|wide fan-out|deep serial dependencies|Preserve signed dependencies, churn limits and task ownership
+topology|Topology matrix|Compare flat, fractal and reducer layouts to T4|Use a bounded two-level split|Remove the least useful hierarchy level|seconds_per_accepted_root
+surgery|DAG surgery|Compare DDP and reflex-guided edits against A0|Use difficulty priors without edits|Allow one bounded edit per blocked branch|p95_duration_ms
+split|Split point|Split on dependency separators|Split by owned paths|Split the largest bottleneck only|blocked_worker_ms
+join|Fan-in|Aggregate independent partial outputs by contract|Use a fixed binary reducer tree|Reduce only oversized artifacts|join_latency_ms
+width|Fan-out|Size fan-out by available eligible slots|Use a fixed small frontier|Resize at phase changes only|idle_slot_ms
+cut|Graph cut|Place tightly coupled work together|Group by repository|Co-locate only shared writers|cross_host_bytes
+reuse|Plan reuse|Reuse validated subgraphs with matching interfaces|Reuse a fixed task skeleton|Reuse read-only nodes only|planning_ms
+spec|Speculation|Speculate on reversible independent reads|Prefetch only declared inputs|Allow one speculative read|critical_path_ms
+#schedule|Scheduling|burst arrivals|heterogeneous workers|No starvation, lease overlap or lost work
+slack|Slack ordering|Prioritize low-slack tasks|Use longest remaining chain|Recompute slack at joins only|makespan_ms
+fair|Fairness|Age waiting tasks by cohort|Use weighted round robin|Age only the oldest decile|queue_p99_ms
+steal|Work stealing|Offer idle slots eligible unclaimed work|Use centralized pull|Steal within a host only|idle_slot_ms
+batch|Dispatch batching|Batch ready notifications by burst|Use a fixed dispatch interval|Batch identical destinations only|dispatch_overhead_ms
+lease|Lease sizing|Size leases by predicted task duration|Use a tier-specific fixed duration|Adapt leases after one expiry|false_expiries
+wake|Wake coalescing|Merge redundant capacity wakes|Deduplicate by task generation|Merge within one event batch|empty_wakes
+hedge|Straggler hedge|Race a late read-only task on spare capacity|Reassign after explicit release|Hedge only critical-path reads|tail_completion_ms
+backfill|Backfill|Fit short tasks into expected idle gaps|Fill gaps FIFO|Backfill one queue position|unused_slot_ms
+#mesh|Mesh|high link latency|asymmetric peer availability|Placement rules and delivery receipts remain mandatory
+locality|Peer locality|Score eligible hosts by artifact proximity|Prefer the local eligible host|Score large inputs only|transfer_ms
+relay|Relay path|Select among approved routes by observed delay|Use a fixed preferred relay|Reconsider only on degradation|delivery_p95_ms
+chunk|Chunk size|Adapt chunk size to link conditions|Use a fixed payload budget|Adapt large transfers only|transfer_overhead_bytes
+prefetch|Peer prefetch|Pre-position pinned inputs on an eligible peer|Fetch on first claim|Stage only shared dependencies|claim_to_start_ms
+ack|Acknowledgments|Coalesce ordered acknowledgments|Acknowledge each batch boundary|Coalesce consecutive IDs only|ack_bytes
+place|Placement|Optimize transfer plus wait time|Use the first compatible free slot|Score the best two eligible peers|remote_finish_ms
+gossip|Discovery|Sample a rotating eligible peer set|Use a fixed small neighborhood|Rotate one peer per epoch|discovery_messages
+handover|Peer handoff|Preflight destination capacity before transfer|Use retry on unavailable peers|Preflight only large handoffs|failed_handoffs
+#continuity|Continuity|network partitions|restart across revisions|No duplicate effects, stale leases or lost obligations
+continuity|Partition recovery|Replay the recall bridge on partition traces|Resume from the last verified checkpoint|Replay only unsettled obligations|unrecovered_roots
+checkpoint|Checkpoint timing|Checkpoint at dependency joins|Use periodic checkpoints|Checkpoint high-cost joins only|replayed_work_ms
+journal|Journal recovery|Rebuild from a verified compacted prefix|Use the full ordered journal|Compact completed branches only|rebuild_ms
+fence|Generation checks|Reject stale work before expensive replay|Validate again at commit only|Precheck only replayed inputs|discarded_cpu_ms
+reconnect|Reconnect|Request only missing sequence ranges|Replay the last bounded window|Request contiguous gaps only|replayed_bytes
+resume|Resume order|Restore critical dependencies first|Use original creation order|Prioritize the oldest critical root|resume_p95_ms
+orphan|Orphan handling|Use receipt-aware orphan reconciliation|Use explicit owner release|Reconcile only expired owner records|orphan_age_ms
+snapshot|Snapshot strategy|Store incremental immutable checkpoints|Write periodic full snapshots|Delta-encode large sections only|snapshot_write_bytes
+#council|Coordination|many simultaneous questions|misleading consensus|No self-approval, extra authority or correlated voting
+consilium|Consilium|Invite a challenger on uncertain discovery|Use a responsive solo reader|Challenge only a novel route|missed_incidents
+invite|Invitations|Invite the most complementary expert|Rotate through eligible specialists|Invite one expert only|redundant_opinions
+rounds|Round budget|Stop when independent judgments stabilize|Use a fixed two-round limit|Allow one counterproposal|rounds_per_decision
+merge|Synthesis|Combine evidence by disputed claim|Use a structured majority summary|Synthesize disputed claims only|unresolved_claims
+minority|Minority reports|Carry forward the strongest dissent|Store an indexed dissent pointer|Carry one unresolved objection|missed_objections
+intent|Intent sharing|Share a typed goal and constraints|Send an immutable goal reference|Publish deltas only|coordination_tokens
+silence|Selective updates|Notify only impacted roles|Use a digest on each phase boundary|Notify only blocked dependents|interruptions
+councilcost|Consultation cost|Estimate benefit before inviting a second reader|Use a fixed uncertainty cutoff|Score only expensive decisions|cost_per_correct_route
+#tools|Tool use|large outputs|ambiguous tool results|No skipped validation, hidden failures or repeated side effects
+select|Tool selection|Rank tools by typed preconditions|Use a deterministic tool map|Rank ambiguous intents only|failed_tool_calls
+parallel|Read batching|Batch independent input reads|Use a bounded sequential queue|Batch same-directory reads only|tool_wait_ms
+build|Build selection|Select affected targets plus mandatory gates|Use a pinned target inventory|Optimize only optional smoke checks|build_ms
+log|Log windows|Extract error neighborhoods with source pointers|Keep a fixed bounded tail|Extract the first distinct failure|log_tokens
+retry|Retry planning|Classify transient tool failures before retry|Use a bounded idempotent retry policy|Retry one known transient class|wasted_retries
+schema|Schema hints|Expose minimal typed parameter examples|Use schema descriptions alone|Show examples for rejected calls only|invalid_calls
+patch|Patch isolation|Group edits by dependent symbol|Group edits by file ownership|Isolate only shared files|merge_conflicts
+sandbox|Workspace reuse|Reuse clean read-only build artifacts by input digest|Start from a reproducible fresh build|Reuse compiler outputs only|setup_ms
+#planning|Planning|large ambiguous goals|requirements change mid-run|Keep acceptance criteria and human intent intact
+cogitamus|Plan decoding|Use in-process Cogitamus proposals|Use a deterministic template|Decode uncertain dependencies only|invalid_edges
+clarify|Clarification|Ask the highest-value unresolved question|Apply a fixed ambiguity checklist|Ask only about irreversible choices|avoidable_rework
+contract|Task contracts|Generate executable acceptance checklists|Use typed required-output fields|Generate checks for risky outputs only|missed_requirements
+estimate|Difficulty prior|Fit a per-domain graph difficulty prior|Use dependency depth alone|Score only high-fan-out parents|duration_error_ms
+revise|Plan revisions|Replan the affected dependency cut|Apply a local amendment|Recompute the direct children only|plan_churn
+counterplan|Plan diversity|Compare two structurally different valid plans|Compare with a known template|Generate an alternative for the bottleneck only|regret_ms
+traceplan|Intent trace|Link each task to a source requirement|Create a coverage matrix before execution|Track changed requirements only|unowned_requirements
+stages|Milestone sizing|Optimize checkpoint boundaries by risk|Use a fixed phase template|Adapt at major joins only|late_defects
+#resources|Resource use|near capacity|metering model changes|Keep hard quotas, accounting and cost ceilings intact
+meter|Cost metering|Reconcile predicted and measured work per root|Use a fixed per-call estimate|Reconcile outliers only|cost_estimate_error
+kv|Cache residency|Retain prefixes by expected reuse value|Use least-recently-used eviction|Retain common headers only|cache_misses
+turncap|Turn caps|Adapt advisory turn budgets to task shape|Use the t09 turn-cap grid|Adapt long-running readers only|turns_per_success
+batchsize|Batch sizing|Adapt local batching to pending deadlines|Use fixed local batches|Batch background work only|deadline_misses
+memorycap|Memory pressure|Evict rebuildable views by recovery cost|Use size-first eviction|Evict cold large views only|peak_rss_bytes
+cancel|Cancellation|Stop superseded read-only work at checkpoints|Wait for the next safe boundary|Check long-running branches only|wasted_cpu_ms
+compression|Payload compression|Compress large structured artifacts|Use compact typed encoding|Compress repetitive sections only|wire_bytes
+forecast|Capacity forecast|Forecast near-term eligible throughput|Use a short moving average|Forecast the busiest pool only|capacity_error
+#observability|Telemetry|delayed outcomes|mixed runtime epochs|Never discard safety events or mix evidence cohorts
+gaps|Gap detection|Track missing terminal generations incrementally|Reconcile counters at closeout|Index pending units only|undetected_gaps
+late|Late attribution|Bind outcomes to original stage receipts|Match against a frozen assignment index|Index only stage boundaries|misattributed_units
+alert|Alert precision|Group alerts by shared evidence|Use a fixed incident window|Group exact duplicates only|false_alerts
+replay|Replay parity|Compare intermediate decisions on replay|Compare terminal outputs plus invariants|Check only divergence boundaries|unexplained_deltas
+skew|Clock skew|Order by causal event sequence|Use coordinator timestamps|Sequence cross-host dependencies only|ordering_errors
+sample|Trace budget|Retain high-value diagnostic spans with known weights|Use stratified uniform sampling|Sample verbose debug spans only|trace_bytes
+ledger|Value attribution|Deduplicate overlapping savings by root|Report isolated effects only|Merge exact exposure matches only|double_counted_cost
+coverageobs|Signal coverage|Check required telemetry at enrollment|Audit before evaluation|Check changed schemas early|unscorable_roots
+#frontier|Frontier|scarce local inference|unfamiliar workloads|Offline research only; no latent authority or provider calls
+latent|Latent hint|Test a same-family advisory hidden-state probe|Use observable task statistics|Read one local layer only|prediction_error
+kvref|Local handoff|Reuse compatible same-host KV references|Replay a pinned discrete prefix|Reuse shared prompt sections only|prefill_ms
+stream|Stream correction|Prewarm a common prefix for corrections|Reserve one foreground slot|Prewarm stable headers only|correction_latency_ms
+mixture|Expert mixture|Blend calibrated specialist predictions|Choose one compatible expert|Blend only the two best fits|forecast_log_loss
+selfmap|Self-model|Predict which plans will need help|Use a simple size heuristic|Predict only before expensive stages|missed_interventions
+peerlearn|Peer learning|Aggregate compatible synthetic outcomes across peers|Train local priors separately|Aggregate coarse counts only|cold_error_rate
+reversal|Reversibility|Prefer equally capable reversible plans|Use a fixed rollback checklist|Score only expensive-to-undo steps|rollback_cost
+research|Experiment selection|Rank proposals by expected information per unit cost|Use a balanced round-robin queue|Score the top uncertainty band only|regret_per_budget

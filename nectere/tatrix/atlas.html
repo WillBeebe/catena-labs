@@ -1,0 +1,4212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Night atlas · Nectere Tatrix</title>
+<meta name="description" content="Zoomable radial explorer for Nectere's 3,140-node Ada Tatrix experiment atlas.">
+<script type="text/plain" id="catalog">
+#verify|Verification|review queue saturation|unfamiliar specialist mix|Witness independence, acceptance, rework and p95
+exp-dual-google-verify-std|Dual verification|Two distinct Google checkpoints on eligible standard work|Reserve the second opinion for ambiguous results|Limit the second review to disputed evidence|wtu_consumed_est
+exp-free-flash-precheck|Flash precheck|Screen eligible reports before witness review|Run deterministic completeness checks first|Screen only missing-evidence cases|wtu_consumed_est
+quorum|Quorum timing|Start independent witnesses together|Stagger invitations by expected queue delay|Use parallel invitations only on the critical path|review_wait_ms
+dissent|Dissent routing|Route disagreement by failure taxonomy|Use a fixed escalation order|Route only unresolved disagreements|unresolved_dissent_rate
+proof|Proof packets|Attach minimal reproducible evidence bundles|Send a typed evidence index|Drop unchanged excerpts with a resolvable reference|review_tokens
+reviewload|Review load|Assign by estimated remaining review time|Choose the shortest eligible queue|Estimate only the busiest queues|review_p95_ms
+reviewcache|Review reuse|Reuse verified build evidence for identical inputs|Reuse only the build manifest|Restrict reuse to one revision|redundant_builds
+blind|Blind review|Collect sealed first impressions before discussion|Separate evidence extraction from judgment|Seal only the first vote|correlated_miss_rate
+#review|Evidence|many repair cycles|new build systems|No task acceptance by advisors or lost evidence
+rework|Rework prediction|Use calibrated Rework v2 advice|Show a deterministic risk checklist|Advise only on the highest risk band|log_loss
+critic|Evidence critic|Run the advisory evidence panel|Use a structured checklist reader|Run the panel on ambiguous receipts only|log_loss
+receipt|Receipt alignment|Map clauses to individual receipts|Match typed obligations exactly|Align only unresolved clauses|false_match_rate
+coverage|Coverage gaps|Score uncovered acceptance criteria|Require a clause inventory|Inspect changed clauses only|missed_clause_rate
+negative|Negative controls|Insert known-bad examples into replay|Use withheld contradictory fixtures|Keep one fixture per failure mode|miss_rate
+abstain|Calibrated abstention|Abstain under distribution shift|Abstain on unknown provenance|Scope detection to novel domains|unsafe_advice_rate
+trace|Trace compression|Collapse identical evidence chains|Provide indexed trace pointers|Collapse repeated task-local spans only|evidence_bytes
+repairhint|Repair hints|Suggest the smallest failed obligation|Return a failing-test locator|Emit one hint per rework cycle|repair_turns
+#reason|Deliberation|tight probe budgets|misleading evidence|Preserve blockers, authority and the live depth limit
+depth|Adaptive depth|Challenge only uncertain proposals|Use a fixed single-pass rule with blocker checks|Probe only a zero-claim wake|wasted_wakes
+inquiry|Inline inquiry|Share a bounded read budget across searches|Give every reader equal reads|Allow one transfer between readers|route_error_rate
+stop|Stopping cues|Stop at a repeated candidate digest|Stop after no new evidence|Track the last two candidates only|redundant_rounds
+counter|Counterexamples|Search explicitly for a disconfirming case|Check a fixed set of invariants|Check only the weakest premise|wrong_commits
+fork|Reasoning forks|Run two independent solution sketches|Compare a plan against a deterministic prior|Fork only irreversible choices|failed_plans
+calibrate|Confidence|Calibrate by specialist and task type|Use a pooled confidence table|Calibrate only near the decision boundary|brier_score
+probe|Probe order|Rank probes by information per millisecond|Use the lowest-cost probe first|Score only two probes|time_to_blocker_ms
+reflect|Reflection|Write a structured uncertainty note|Carry forward the last unresolved question|Retain only the highest risk item|repeated_errors
+#memory|Memoria|cold specialist starts|abrupt domain change|Respect room boundaries, expiry and local takeover
+starter|Starter Memoria|Use trained specialist priors|Use a recent-local baseline|Seed only the first decision|cold_log_loss
+forget|Forgetting|Decay stale experience continuously|Bound memory by a rolling window|Decay only changed domains|shift_log_loss
+transfer|Transfer|Share compatible specialist features|Use local counts with pooled smoothing|Share one duration feature|cold_brier
+retrieve|Recall|Retrieve by artifact and intent|Retrieve by exact artifact identity|Return the best matching record only|irrelevant_recall_rate
+veto|Local veto|Detect disagreement with recent local records|Use a minimum observation cutoff|Veto only high-impact advice|negative_transfer_rate
+compress|Memory budget|Summarize prior outcomes as sufficient statistics|Keep a bounded exemplar set|Summarize the oldest records only|resident_bytes
+expiry|Snapshot aging|Expire by observed prediction drift|Expire by elapsed time|Check drift only at epoch changes|stale_advice_rate
+contrast|Contrastive recall|Retrieve a matching failure beside a success|Recall a single boundary example|Use contrasts only for uncertain tasks|repeat_failure_rate
+#context|Context|long logs and fan-in|late hidden constraints|Zero lost pins, broken tool pairs or missed constraints
+context|Elastic context|Run the eight-arm taper, context and admission study|Use deterministic admission alone|Remove the weakest component from the best arm|tokens_per_accepted_root
+pinset|Pinned constraints|Reconstruct pinned requirements every turn|Use a persistent ordered header|Refresh only on changed pins|context_tokens
+dedupe|Repeated reads|Deduplicate unchanged artifacts by digest|Use revision-aware references|Deduplicate repeated logs only|repeat_tokens
+compact|Compaction|Compact after a verified milestone|Compact at a fixed context threshold|Compact completed branches only|processed_tokens
+restore|Restoration|Restore original spans on relevance change|Allow explicit retrieval by evidence ID|Restore the smallest enclosing tool group|restore_latency_ms
+admit|Admission|Estimate marginal relevance before inclusion|Use size-bounded excerpts with pointers|Score large outputs only|admitted_tokens
+prefix|Stable prefix|Separate invariant context from volatile deltas|Keep a canonical task header|Stabilize the instructions only|prefill_tokens
+handoff|Context handoff|Build a typed dependency capsule|Use a bounded recent-turn window|Include only unresolved dependencies|handoff_tokens
+#routing|Model routing|quota pressure|unseen model family|Honor explicit pins, verifier reserves and upward escalation
+taper|Effort taper|Adapt effort to remaining difficulty|Use a fixed milestone schedule|Permit one downward switch|cost_per_accepted_root
+cachecost|Cache-aware routing|Price cache loss before switching|Prefer the current eligible model|Apply cache pricing on long prefixes only|net_cost_usd
+tier|Tier fit|Use per-domain difficulty estimates|Use the task cost tier|Estimate only uncertain standard tasks|rework_cost_usd
+reserve|Critical reserve|Reserve capacity by critical path|Use a fixed eligible reserve|Reserve only the next critical task|critical_wait_ms
+fallback|Fallback choice|Rank allowed substitutes by expected completion|Use a stable ordered list|Compare only two permitted alternatives|fallback_latency_ms
+coldstart|Cold start|Use a latency prior for new workers|Choose by observed queue depth|Apply priors only before first assignment|startup_ms
+override|Escalation|Escalate after evidence of stalled progress|Escalate after a bounded retry count|Check stalls on failed turns only|failed_turns
+fit|Capability fit|Match typed tool needs to model capabilities|Filter by a conservative capability table|Rank only models passing every hard requirement|capability_misses
+#topology|DAG design|wide fan-out|deep serial dependencies|Preserve signed dependencies, churn limits and task ownership
+topology|Topology matrix|Compare flat, fractal and reducer layouts to T4|Use a bounded two-level split|Remove the least useful hierarchy level|seconds_per_accepted_root
+surgery|DAG surgery|Compare DDP and reflex-guided edits against A0|Use difficulty priors without edits|Allow one bounded edit per blocked branch|p95_duration_ms
+split|Split point|Split on dependency separators|Split by owned paths|Split the largest bottleneck only|blocked_worker_ms
+join|Fan-in|Aggregate independent partial outputs by contract|Use a fixed binary reducer tree|Reduce only oversized artifacts|join_latency_ms
+width|Fan-out|Size fan-out by available eligible slots|Use a fixed small frontier|Resize at phase changes only|idle_slot_ms
+cut|Graph cut|Place tightly coupled work together|Group by repository|Co-locate only shared writers|cross_host_bytes
+reuse|Plan reuse|Reuse validated subgraphs with matching interfaces|Reuse a fixed task skeleton|Reuse read-only nodes only|planning_ms
+spec|Speculation|Speculate on reversible independent reads|Prefetch only declared inputs|Allow one speculative read|critical_path_ms
+#schedule|Scheduling|burst arrivals|heterogeneous workers|No starvation, lease overlap or lost work
+slack|Slack ordering|Prioritize low-slack tasks|Use longest remaining chain|Recompute slack at joins only|makespan_ms
+fair|Fairness|Age waiting tasks by cohort|Use weighted round robin|Age only the oldest decile|queue_p99_ms
+steal|Work stealing|Offer idle slots eligible unclaimed work|Use centralized pull|Steal within a host only|idle_slot_ms
+batch|Dispatch batching|Batch ready notifications by burst|Use a fixed dispatch interval|Batch identical destinations only|dispatch_overhead_ms
+lease|Lease sizing|Size leases by predicted task duration|Use a tier-specific fixed duration|Adapt leases after one expiry|false_expiries
+wake|Wake coalescing|Merge redundant capacity wakes|Deduplicate by task generation|Merge within one event batch|empty_wakes
+hedge|Straggler hedge|Race a late read-only task on spare capacity|Reassign after explicit release|Hedge only critical-path reads|tail_completion_ms
+backfill|Backfill|Fit short tasks into expected idle gaps|Fill gaps FIFO|Backfill one queue position|unused_slot_ms
+#mesh|Mesh|high link latency|asymmetric peer availability|Placement rules and delivery receipts remain mandatory
+locality|Peer locality|Score eligible hosts by artifact proximity|Prefer the local eligible host|Score large inputs only|transfer_ms
+relay|Relay path|Select among approved routes by observed delay|Use a fixed preferred relay|Reconsider only on degradation|delivery_p95_ms
+chunk|Chunk size|Adapt chunk size to link conditions|Use a fixed payload budget|Adapt large transfers only|transfer_overhead_bytes
+prefetch|Peer prefetch|Pre-position pinned inputs on an eligible peer|Fetch on first claim|Stage only shared dependencies|claim_to_start_ms
+ack|Acknowledgments|Coalesce ordered acknowledgments|Acknowledge each batch boundary|Coalesce consecutive IDs only|ack_bytes
+place|Placement|Optimize transfer plus wait time|Use the first compatible free slot|Score the best two eligible peers|remote_finish_ms
+gossip|Discovery|Sample a rotating eligible peer set|Use a fixed small neighborhood|Rotate one peer per epoch|discovery_messages
+handover|Peer handoff|Preflight destination capacity before transfer|Use retry on unavailable peers|Preflight only large handoffs|failed_handoffs
+#continuity|Continuity|network partitions|restart across revisions|No duplicate effects, stale leases or lost obligations
+continuity|Partition recovery|Replay the recall bridge on partition traces|Resume from the last verified checkpoint|Replay only unsettled obligations|unrecovered_roots
+checkpoint|Checkpoint timing|Checkpoint at dependency joins|Use periodic checkpoints|Checkpoint high-cost joins only|replayed_work_ms
+journal|Journal recovery|Rebuild from a verified compacted prefix|Use the full ordered journal|Compact completed branches only|rebuild_ms
+fence|Generation checks|Reject stale work before expensive replay|Validate again at commit only|Precheck only replayed inputs|discarded_cpu_ms
+reconnect|Reconnect|Request only missing sequence ranges|Replay the last bounded window|Request contiguous gaps only|replayed_bytes
+resume|Resume order|Restore critical dependencies first|Use original creation order|Prioritize the oldest critical root|resume_p95_ms
+orphan|Orphan handling|Use receipt-aware orphan reconciliation|Use explicit owner release|Reconcile only expired owner records|orphan_age_ms
+snapshot|Snapshot strategy|Store incremental immutable checkpoints|Write periodic full snapshots|Delta-encode large sections only|snapshot_write_bytes
+#council|Coordination|many simultaneous questions|misleading consensus|No self-approval, extra authority or correlated voting
+consilium|Consilium|Invite a challenger on uncertain discovery|Use a responsive solo reader|Challenge only a novel route|missed_incidents
+invite|Invitations|Invite the most complementary expert|Rotate through eligible specialists|Invite one expert only|redundant_opinions
+rounds|Round budget|Stop when independent judgments stabilize|Use a fixed two-round limit|Allow one counterproposal|rounds_per_decision
+merge|Synthesis|Combine evidence by disputed claim|Use a structured majority summary|Synthesize disputed claims only|unresolved_claims
+minority|Minority reports|Carry forward the strongest dissent|Store an indexed dissent pointer|Carry one unresolved objection|missed_objections
+intent|Intent sharing|Share a typed goal and constraints|Send an immutable goal reference|Publish deltas only|coordination_tokens
+silence|Selective updates|Notify only impacted roles|Use a digest on each phase boundary|Notify only blocked dependents|interruptions
+councilcost|Consultation cost|Estimate benefit before inviting a second reader|Use a fixed uncertainty cutoff|Score only expensive decisions|cost_per_correct_route
+#tools|Tool use|large outputs|ambiguous tool results|No skipped validation, hidden failures or repeated side effects
+select|Tool selection|Rank tools by typed preconditions|Use a deterministic tool map|Rank ambiguous intents only|failed_tool_calls
+parallel|Read batching|Batch independent input reads|Use a bounded sequential queue|Batch same-directory reads only|tool_wait_ms
+build|Build selection|Select affected targets plus mandatory gates|Use a pinned target inventory|Optimize only optional smoke checks|build_ms
+log|Log windows|Extract error neighborhoods with source pointers|Keep a fixed bounded tail|Extract the first distinct failure|log_tokens
+retry|Retry planning|Classify transient tool failures before retry|Use a bounded idempotent retry policy|Retry one known transient class|wasted_retries
+schema|Schema hints|Expose minimal typed parameter examples|Use schema descriptions alone|Show examples for rejected calls only|invalid_calls
+patch|Patch isolation|Group edits by dependent symbol|Group edits by file ownership|Isolate only shared files|merge_conflicts
+sandbox|Workspace reuse|Reuse clean read-only build artifacts by input digest|Start from a reproducible fresh build|Reuse compiler outputs only|setup_ms
+#planning|Planning|large ambiguous goals|requirements change mid-run|Keep acceptance criteria and human intent intact
+cogitamus|Plan decoding|Use in-process Cogitamus proposals|Use a deterministic template|Decode uncertain dependencies only|invalid_edges
+clarify|Clarification|Ask the highest-value unresolved question|Apply a fixed ambiguity checklist|Ask only about irreversible choices|avoidable_rework
+contract|Task contracts|Generate executable acceptance checklists|Use typed required-output fields|Generate checks for risky outputs only|missed_requirements
+estimate|Difficulty prior|Fit a per-domain graph difficulty prior|Use dependency depth alone|Score only high-fan-out parents|duration_error_ms
+revise|Plan revisions|Replan the affected dependency cut|Apply a local amendment|Recompute the direct children only|plan_churn
+counterplan|Plan diversity|Compare two structurally different valid plans|Compare with a known template|Generate an alternative for the bottleneck only|regret_ms
+traceplan|Intent trace|Link each task to a source requirement|Create a coverage matrix before execution|Track changed requirements only|unowned_requirements
+stages|Milestone sizing|Optimize checkpoint boundaries by risk|Use a fixed phase template|Adapt at major joins only|late_defects
+#resources|Resource use|near capacity|metering model changes|Keep hard quotas, accounting and cost ceilings intact
+meter|Cost metering|Reconcile predicted and measured work per root|Use a fixed per-call estimate|Reconcile outliers only|cost_estimate_error
+kv|Cache residency|Retain prefixes by expected reuse value|Use least-recently-used eviction|Retain common headers only|cache_misses
+turncap|Turn caps|Adapt advisory turn budgets to task shape|Use the t09 turn-cap grid|Adapt long-running readers only|turns_per_success
+batchsize|Batch sizing|Adapt local batching to pending deadlines|Use fixed local batches|Batch background work only|deadline_misses
+memorycap|Memory pressure|Evict rebuildable views by recovery cost|Use size-first eviction|Evict cold large views only|peak_rss_bytes
+cancel|Cancellation|Stop superseded read-only work at checkpoints|Wait for the next safe boundary|Check long-running branches only|wasted_cpu_ms
+compression|Payload compression|Compress large structured artifacts|Use compact typed encoding|Compress repetitive sections only|wire_bytes
+forecast|Capacity forecast|Forecast near-term eligible throughput|Use a short moving average|Forecast the busiest pool only|capacity_error
+#observability|Telemetry|delayed outcomes|mixed runtime epochs|Never discard safety events or mix evidence cohorts
+gaps|Gap detection|Track missing terminal generations incrementally|Reconcile counters at closeout|Index pending units only|undetected_gaps
+late|Late attribution|Bind outcomes to original stage receipts|Match against a frozen assignment index|Index only stage boundaries|misattributed_units
+alert|Alert precision|Group alerts by shared evidence|Use a fixed incident window|Group exact duplicates only|false_alerts
+replay|Replay parity|Compare intermediate decisions on replay|Compare terminal outputs plus invariants|Check only divergence boundaries|unexplained_deltas
+skew|Clock skew|Order by causal event sequence|Use coordinator timestamps|Sequence cross-host dependencies only|ordering_errors
+sample|Trace budget|Retain high-value diagnostic spans with known weights|Use stratified uniform sampling|Sample verbose debug spans only|trace_bytes
+ledger|Value attribution|Deduplicate overlapping savings by root|Report isolated effects only|Merge exact exposure matches only|double_counted_cost
+coverageobs|Signal coverage|Check required telemetry at enrollment|Audit before evaluation|Check changed schemas early|unscorable_roots
+#frontier|Frontier|scarce local inference|unfamiliar workloads|Offline research only; no latent authority or provider calls
+latent|Latent hint|Test a same-family advisory hidden-state probe|Use observable task statistics|Read one local layer only|prediction_error
+kvref|Local handoff|Reuse compatible same-host KV references|Replay a pinned discrete prefix|Reuse shared prompt sections only|prefill_ms
+stream|Stream correction|Prewarm a common prefix for corrections|Reserve one foreground slot|Prewarm stable headers only|correction_latency_ms
+mixture|Expert mixture|Blend calibrated specialist predictions|Choose one compatible expert|Blend only the two best fits|forecast_log_loss
+selfmap|Self-model|Predict which plans will need help|Use a simple size heuristic|Predict only before expensive stages|missed_interventions
+peerlearn|Peer learning|Aggregate compatible synthetic outcomes across peers|Train local priors separately|Aggregate coarse counts only|cold_error_rate
+reversal|Reversibility|Prefer equally capable reversible plans|Use a fixed rollback checklist|Score only expensive-to-undo steps|rollback_cost
+research|Experiment selection|Rank proposals by expected information per unit cost|Use a balanced round-robin queue|Score the top uncertainty band only|regret_per_budget
+</script>
+<style>
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+
+body {
+  margin: 0;
+  background: var(--background, #f4f2ec);
+  color: var(--foreground, #152b32);
+  font: 14px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+button, input, select { font: inherit; color: inherit; }
+button, select { cursor: pointer; }
+button { background: none; border: 0; padding: 0; }
+button:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 2px solid #e69d45;
+  outline-offset: 2px;
+}
+
+main {
+  max-width: 1480px;
+  margin: 0 auto;
+  padding: 16px clamp(12px, 2vw, 28px) 28px;
+}
+
+/* Header */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.emblem {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  color: var(--foreground, #152b32);
+}
+.kicker {
+  font: 12px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted-foreground, #4d606a);
+}
+h1 {
+  margin: 1px 0 0;
+  font: 400 clamp(24px, 2.5vw, 34px)/1.08 Georgia, "Times New Roman", serif;
+  letter-spacing: -0.025em;
+}
+.top-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.summary-line {
+  font-size: 13px;
+  color: var(--muted-foreground, #4d606a);
+  font-variant-numeric: tabular-nums;
+}
+.search-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border, #cfd7d6);
+  background: var(--card, #ffffff);
+  color: var(--foreground, #152b32);
+  font-size: 13px;
+  font-weight: 500;
+}
+.search-btn:hover { background: var(--secondary, #eceae3); }
+.search-btn kbd {
+  font: 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--border, #cfd7d6);
+  color: var(--muted-foreground, #4d606a);
+}
+
+/* Main Stage */
+.stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 368px;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid var(--border, #cfd7d6);
+  background: var(--card, #ffffff);
+  box-shadow: 0 1px 3px rgba(10, 27, 41, 0.05);
+}
+
+/* Sky Canvas Pane */
+.sky {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: radial-gradient(ellipse at 48% 48%, #153141 0%, #091c2d 56%, #06121d 100%);
+  color: #edf5f9;
+  isolation: isolate;
+}
+.skybar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px 8px;
+  min-height: 54px;
+  z-index: 2;
+  flex-wrap: wrap;
+}
+.nav-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.zoom-out-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #f4f9fc;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.zoom-out-btn:hover { background: rgba(255, 255, 255, 0.18); }
+
+.crumbs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  color: #a9c2d0;
+  flex-wrap: wrap;
+}
+.crumbs button {
+  min-height: 32px;
+  padding: 0 6px;
+  border-radius: 6px;
+  color: #c2d7e3;
+}
+.crumbs button:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
+}
+.crumbs .sep { color: #678394; user-select: none; }
+.crumbs .current {
+  color: #ffd591;
+  font-weight: 500;
+  padding: 0 4px;
+}
+.crumbs .prompt { color: #b7cedb; }
+
+.sky-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+.depth-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.depth-dots i {
+  display: block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(183, 206, 219, 0.3);
+}
+.depth-dots i.on {
+  background: #ffd591;
+  width: 14px;
+  border-radius: 999px;
+}
+.depth-dots i.past {
+  background: rgba(255, 213, 145, 0.65);
+}
+.mode-chip {
+  font: 12px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #b7cedb;
+  white-space: nowrap;
+}
+.mode-chip.sim { color: #ffd591; }
+.mode-chip.live { color: #74e3be; }
+.mode-chip.live-dry { color: #9be2ff; }
+.mode-chip.stale { color: #d7b97c; }
+
+.map {
+  position: relative;
+  width: 100%;
+  height: min(740px, calc(100vh - 208px));
+  min-height: 520px;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+canvas#sky {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+#overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+#overlay.fading { opacity: 0; }
+#overlay button { pointer-events: auto; }
+
+/* Overlay Controls */
+.center-hub {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 170px;
+  min-height: 110px;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  color: #f3e0be;
+  padding: 10px;
+}
+.center-hub.passive { pointer-events: none; cursor: default; }
+.center-hub:not(.passive):hover { background: rgba(255, 214, 145, 0.08); }
+.center-hub .hub-top {
+  font: 12px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #b2cad7;
+}
+.center-hub .hub-main {
+  font: 400 clamp(20px, 2.2vw, 30px)/1.12 Georgia, serif;
+  letter-spacing: -0.02em;
+  margin: 2px 0;
+}
+.center-hub .hub-sub {
+  font-size: 12px;
+  color: #a9c4d2;
+}
+
+.orbit-btn {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  min-width: 40px;
+  min-height: 40px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  text-align: center;
+  color: #e2ecf2;
+  font-size: clamp(12px, 1vw, 14px);
+  font-weight: 500;
+  line-height: 1.15;
+  white-space: nowrap;
+  text-shadow: 0 1px 6px #04101a, 0 0 12px #04101a;
+}
+.orbit-btn strong {
+  display: block;
+  font: 12px/1.25 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.06em;
+  color: #93b1c2;
+}
+.orbit-btn:hover, .orbit-btn.hot, .orbit-btn:focus-visible { color: #ffd591; }
+.orbit-btn:hover strong, .orbit-btn.hot strong { color: #ffd591; }
+.orbit-btn.pilot-mark strong { color: #ffd591; }
+.compact .orbit-btn span { display: none; }
+.compact .orbit-btn strong { font-size: 13px; color: #e2ecf2; }
+
+.study-btn {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  max-width: 138px;
+  min-width: 42px;
+  min-height: 42px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  text-align: center;
+  color: #e9f2f7;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
+  text-shadow: 0 1px 6px #04101a, 0 0 14px #04101a;
+}
+.study-btn small {
+  display: block;
+  font: 12px/1.25 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #9cb9c9;
+  margin-top: 1px;
+}
+.study-btn.is-pilot small { color: #ffd591; }
+.study-btn:hover, .study-btn.hot { color: #ffd591; }
+.study-btn:hover small, .study-btn.hot small { color: #ffd591; }
+.compact .study-btn { max-width: 46px; }
+.compact .study-btn .study-name { display: none; }
+
+.star-hit {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+}
+.star-hit:hover { background: rgba(255, 255, 255, 0.1); }
+.star-hit[aria-pressed="true"] { background: rgba(255, 213, 145, 0.12); }
+
+.pair-pill {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(242, 169, 132, 0.16);
+  border: 1px solid rgba(242, 169, 132, 0.5);
+  color: #ffd0b5;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-shadow: 0 1px 4px #04101a;
+}
+.pair-pill:hover, .pair-pill.hot {
+  background: rgba(242, 169, 132, 0.28);
+  color: #fff0e6;
+}
+
+.cond-btn {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  min-height: 36px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(10, 28, 43, 0.82);
+  border: 1px solid rgba(168, 200, 218, 0.28);
+  color: #e6f2f8;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.25;
+  text-align: center;
+  max-width: 196px;
+  white-space: normal;
+}
+.cond-btn:hover, .cond-btn.hot {
+  border-color: #ffd591;
+  color: #ffd591;
+  background: rgba(20, 46, 66, 0.92);
+}
+.cond-btn span { display: block; color: #9ec0d2; font-weight: 400; font-size: 12px; }
+.cond-btn:hover span, .cond-btn.hot span { color: #f6d39a; }
+
+.branch-node-btn {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 36px;
+  max-width: 176px;
+  padding: 4px 10px;
+  border-radius: 9px;
+  color: #eef6fa;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
+  text-shadow: 0 1px 6px #04101a, 0 0 14px #04101a;
+}
+.branch-node-btn.align-left {
+  transform: translate(calc(-100% - 18px), -50%);
+  align-items: flex-end;
+  text-align: right;
+}
+.branch-node-btn.align-right {
+  transform: translate(18px, -50%);
+  align-items: flex-start;
+  text-align: left;
+}
+.branch-node-btn.align-top {
+  transform: translate(-50%, calc(-100% - 18px));
+  align-items: center;
+  text-align: center;
+}
+.branch-node-btn.align-bottom {
+  transform: translate(-50%, 18px);
+  align-items: center;
+  text-align: center;
+}
+.branch-node-btn small {
+  display: block;
+  margin-top: 2px;
+  font: 12px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #a9c4d4;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.branch-node-btn[data-st="pass"] small { color: #8cf0cc; }
+.branch-node-btn[data-st="fail"] small { color: #ffb9ad; }
+.branch-node-btn[data-st="hold"] small,
+.branch-node-btn[data-st="locked"] small { color: #ffd992; }
+.branch-node-btn[data-st="skip"] { color: #94aebf; }
+.branch-node-btn[data-st="live-graduated"] small { color: #8cf0cc; }
+.branch-node-btn[data-st="live-running"] small { color: #9be2ff; }
+.branch-node-btn[data-st="live-baking"] small { color: #ffe09c; }
+.branch-node-btn[data-st="live-rolled-back"] small { color: #ffb9ad; }
+.branch-node-btn[data-st="live-pruned"] { color: #94aebf; }
+.branch-node-btn[data-st="live-pruned"] small { color: #9bb0bf; }
+.branch-node-btn[data-st="live-held"] small { color: #ffd47a; }
+.branch-node-btn[aria-pressed="true"] { background: rgba(255, 255, 255, 0.08); }
+.branch-node-btn:hover { color: #ffd591; }
+
+.live-pip {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  vertical-align: middle;
+  margin-left: 4px;
+}
+.live-pip.graduated { background: #6fe3bd; }
+.live-pip.running { background: #7cd8ff; }
+.live-pip.baking { background: #f8cf8c; }
+.live-pip.rolled-back { background: #f0877a; }
+.live-pip.held { background: #f2b84b; }
+.live-pip.pruned { background: #738999; }
+.live-pip.added { background: transparent; border: 1.5px solid #8fead0; }
+
+.freeze-tag {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 68px;
+  padding-top: 38px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 500;
+  color: #ffd591;
+  text-shadow: 0 1px 6px #04101a;
+  border-radius: 10px;
+}
+.freeze-tag:hover { background: rgba(255, 213, 145, 0.08); }
+
+/* Subtle Floating Hover Tooltip */
+.sky-tip {
+  position: absolute;
+  left: 18px;
+  bottom: 52px;
+  z-index: 3;
+  max-width: 290px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(7, 20, 32, 0.9);
+  border: 1px solid rgba(183, 206, 219, 0.22);
+  color: #eef6fa;
+  font-size: 13px;
+  line-height: 1.3;
+  pointer-events: none;
+}
+.sky-tip small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: #a9c4d4;
+}
+
+/* Sky Footer */
+.skyfoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 18px 14px;
+  min-height: 48px;
+  z-index: 2;
+  font-size: 12px;
+  color: #b2cad7;
+}
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.dot.freeze { background: #f8cf8c; }
+.dot.dev { background: #c4e4fa; }
+.dot.holdout { background: #6fe3bd; }
+.dot.combine { background: #f2a984; border-radius: 2px; transform: rotate(45deg); }
+.dot.live-graduated { background: #6fe3bd; }
+.dot.live-running { background: #7cd8ff; }
+.dot.live-baking { background: #f8cf8c; }
+.dot.live-rolled-back { background: #f0877a; }
+.dot.live-pruned { background: #738999; }
+.dot.live-held { background: #f2b84b; }
+.dot.live-added { background: transparent; border: 1.8px solid #6fe3bd; width: 9px; height: 9px; }
+.sky-hint { color: #9ab5c5; }
+
+.stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  flex-wrap: wrap;
+}
+.step-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.step-bars {
+  display: inline-flex;
+  gap: 4px;
+}
+.step-bars i {
+  display: block;
+  width: 18px;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(183, 206, 219, 0.25);
+}
+.step-bars i.on { background: #74e3be; }
+.step-text { font-size: 13px; color: #eef6fa; }
+.step-btns { display: inline-flex; gap: 6px; }
+.step-btns button {
+  min-height: 32px;
+  padding: 0 11px;
+  border-radius: 7px;
+  border: 1px solid rgba(183, 206, 219, 0.32);
+  color: #edf5f9;
+  font-size: 12px;
+  font-weight: 500;
+}
+.step-btns button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.12); }
+.step-btns button:disabled { opacity: 0.4; cursor: default; }
+.step-btns button.primary {
+  background: #e1f0ec;
+  color: #0b2d30;
+  border-color: transparent;
+}
+.step-btns button.primary:hover { background: #ffffff; }
+
+/* Simplified Contextual Right Panel */
+.inspector {
+  border-left: 1px solid var(--border, #cfd7d6);
+  padding: 20px 22px 18px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  background: var(--card, #ffffff);
+  overflow-y: auto;
+  max-height: min(842px, calc(100vh - 106px));
+}
+.eyebrow {
+  font: 12px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted-foreground, #4d606a);
+}
+.inspector h2 {
+  margin: 4px 0 0;
+  font: 400 clamp(24px, 2vw, 30px)/1.12 Georgia, "Times New Roman", serif;
+  letter-spacing: -0.02em;
+}
+.inspector p { margin: 0; color: var(--muted-foreground, #4d606a); }
+.inspector p.lead { color: var(--foreground, #152b32); font-size: 14px; line-height: 1.5; }
+.meta-sub { font-size: 13px; color: var(--muted-foreground, #4d606a); margin-top: 4px; }
+.code-id {
+  display: inline-block;
+  margin-top: 6px;
+  font: 12px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--muted-foreground, #4d606a);
+  overflow-wrap: anywhere;
+}
+.section-label {
+  font: 12px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted-foreground, #4d606a);
+  margin-bottom: 6px;
+}
+.divider {
+  border-top: 1px solid var(--border, #d8dfde);
+  padding-top: 14px;
+}
+
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  font-size: 13px;
+  color: var(--link, #166352);
+  font-weight: 500;
+  align-self: flex-start;
+  margin-bottom: -8px;
+}
+.back-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* Clean hairline row lists */
+.list {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--border, #e1e6e5);
+}
+.list-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--border, #e1e6e5);
+  text-align: left;
+  color: var(--foreground, #152b32);
+}
+.list-btn:hover, .list-btn.hot {
+  background: var(--secondary, #f3f1eb);
+  padding-left: 8px;
+  padding-right: 8px;
+  border-radius: 6px;
+}
+.list-btn.selected {
+  background: var(--secondary, #eceae2);
+  padding-left: 8px;
+  padding-right: 8px;
+  border-radius: 6px;
+  font-weight: 600;
+}
+.list-left {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  min-width: 0;
+}
+.list-num {
+  font: 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--muted-foreground, #5a6d76);
+  flex-shrink: 0;
+}
+.list-title { font-size: 14px; font-weight: 500; line-height: 1.25; }
+.list-sub {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted-foreground, #5a6d76);
+  margin-top: 1px;
+}
+.list-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted-foreground, #5a6d76);
+  flex-shrink: 0;
+}
+.tag {
+  font: 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: var(--secondary, #eceae2);
+  color: var(--foreground, #1d3a40);
+}
+.tag.pilot {
+  background: rgba(23, 95, 79, 0.12);
+  color: #145446;
+}
+.tag.pair {
+  background: rgba(212, 118, 70, 0.14);
+  color: #8f411c;
+}
+.tag.pass { background: rgba(23, 128, 92, 0.14); color: #125d43; }
+.tag.fail { background: rgba(186, 58, 52, 0.14); color: #8c2622; }
+.tag.hold { background: rgba(186, 130, 28, 0.16); color: #7a5108; }
+.tag.live-graduated { background: rgba(23, 128, 92, 0.14); color: #125d43; }
+.tag.live-running { background: rgba(26, 102, 168, 0.14); color: #0e4b7a; }
+.tag.live-baking { background: rgba(186, 130, 28, 0.16); color: #7a5108; }
+.tag.live-rolled-back { background: rgba(186, 58, 52, 0.14); color: #8c2622; }
+.tag.live-pruned { background: rgba(84, 105, 118, 0.14); color: #455966; }
+.tag.live-held { background: rgba(186, 130, 28, 0.16); color: #7a5108; }
+.tag.live-added { background: rgba(23, 128, 92, 0.10); color: #125d43; border: 1px solid rgba(23, 128, 92, 0.35); }
+
+.live-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.live-stat {
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: var(--secondary, #f2f0e9);
+  font-size: 12px;
+  line-height: 1.3;
+}
+.live-stat b {
+  display: block;
+  font: 600 15px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--foreground, #152b32);
+}
+.live-stat span {
+  color: var(--muted-foreground, #4d606a);
+  font-size: 12px;
+}
+.events-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+.event-row {
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: var(--secondary, #f2f0e9);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.event-row .ev-meta {
+  font: 12px/1.25 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--muted-foreground, #5a6d76);
+}
+
+.pair-gap {
+  margin-top: 8px;
+}
+
+/* Depth ladder (Level 0) */
+.ladder {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.ladder li {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  gap: 8px;
+  align-items: baseline;
+  font-size: 13px;
+}
+.ladder span {
+  font: 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--muted-foreground, #5a6d76);
+}
+.ladder b { font-weight: 600; color: var(--foreground, #152b32); }
+
+/* Key-value spec list */
+.specs {
+  margin: 0;
+  border-top: 1px solid var(--border, #e1e6e5);
+}
+.specs div {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border, #e1e6e5);
+}
+.specs dt {
+  font: 12px/1.25 ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted-foreground, #5a6d76);
+  margin-bottom: 2px;
+}
+.specs dd {
+  margin: 0;
+  font-size: 13px;
+  color: var(--foreground, #152b32);
+  line-height: 1.4;
+}
+
+/* Variant rows */
+.variants { display: flex; flex-direction: column; gap: 9px; }
+.variant {
+  display: grid;
+  grid-template-columns: 12px 1fr;
+  gap: 10px;
+  align-items: baseline;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.variant b { color: var(--foreground, #152b32); font-weight: 600; }
+.variant span { color: var(--muted-foreground, #4d606a); }
+
+/* Dependency pills */
+.deps { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.dep-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border, #cfd7d6);
+  background: var(--background, #f6f4ef);
+  font-size: 12px;
+  color: var(--foreground, #152b32);
+}
+.dep-btn:hover { border-color: var(--link, #166352); color: var(--link, #166352); }
+
+/* Primary CTA */
+.primary-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #175f4f;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 500;
+}
+.primary-btn:hover { background: #124d40; }
+
+/* Single scenario selector at Level 3 */
+.scenario-box label {
+  display: block;
+  font: 12px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted-foreground, #4d606a);
+  margin-bottom: 6px;
+}
+.scenario-box select {
+  width: 100%;
+  min-height: 40px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border, #cfd7d6);
+  background: var(--background, #f6f4ef);
+  font-size: 14px;
+}
+.outcome-note {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.42;
+  color: var(--foreground, #152b32);
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: var(--secondary, #f2f0e9);
+}
+
+.role-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.panel-foot {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--border, #e1e6e5);
+  font-size: 12px;
+  color: var(--muted-foreground, #5a6d76);
+  line-height: 1.45;
+}
+
+/* Below-stage quiet note */
+.principles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  margin-top: 18px;
+}
+.principles section {
+  border-top: 1px solid var(--border, #d4dbda);
+  padding-top: 12px;
+}
+.principles b { font-size: 14px; font-weight: 600; }
+.principles p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--muted-foreground, #4d606a);
+}
+.foot-note {
+  margin: 14px 0 0;
+  font-size: 12px;
+  color: var(--muted-foreground, #5a6d76);
+}
+
+/* Search Dialog */
+dialog.search-dlg {
+  width: min(520px, calc(100vw - 24px));
+  max-height: min(560px, calc(100vh - 48px));
+  padding: 0;
+  border: 1px solid var(--border, #cfd7d6);
+  border-radius: 14px;
+  background: var(--card, #ffffff);
+  color: var(--foreground, #152b32);
+  box-shadow: 0 20px 50px rgba(7, 20, 32, 0.28);
+  overflow: hidden;
+}
+dialog.search-dlg::backdrop {
+  background: rgba(6, 18, 29, 0.52);
+  backdrop-filter: blur(2px);
+}
+.dlg-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border, #e1e6e5);
+}
+.dlg-head input {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  border: 0;
+  background: transparent;
+  font-size: 15px;
+  outline: none;
+}
+.dlg-close {
+  min-width: 34px;
+  min-height: 34px;
+  border-radius: 7px;
+  font-size: 13px;
+  color: var(--muted-foreground, #4d606a);
+}
+.dlg-close:hover { background: var(--secondary, #eceae3); }
+.dlg-list {
+  max-height: 440px;
+  overflow-y: auto;
+  padding: 6px 8px 10px;
+}
+.dlg-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 8px;
+  text-align: left;
+  min-height: 44px;
+}
+.dlg-item:hover { background: var(--secondary, #f2f0e9); }
+.dlg-item b { display: block; font-size: 14px; font-weight: 500; }
+.dlg-item span {
+  font-size: 12px;
+  color: var(--muted-foreground, #5a6d76);
+}
+.dlg-empty {
+  padding: 20px 12px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted-foreground, #5a6d76);
+}
+
+/* Dark theme adjustments when rendered outside host theme vars */
+@media (prefers-color-scheme: dark) {
+  body {
+    background: var(--background, #0f1a22);
+    color: var(--foreground, #ebf2f4);
+  }
+  .stage, .inspector, .search-btn, dialog.search-dlg {
+    background: var(--card, #16232c);
+    border-color: var(--border, #2e404c);
+  }
+  .search-btn:hover, .list-btn:hover, .list-btn.hot, .list-btn.selected,
+  .dlg-item:hover, .dlg-close:hover, .outcome-note, .tag {
+    background: var(--secondary, #21323d);
+  }
+  .scenario-box select, .dep-btn {
+    background: var(--background, #101c24);
+    border-color: var(--border, #344856);
+  }
+  .tag { color: #dce8ed; }
+  .tag.pilot { background: rgba(111, 227, 189, 0.16); color: #8fead0; }
+  .tag.pair { background: rgba(242, 169, 132, 0.18); color: #ffc8aa; }
+  .tag.pass { background: rgba(111, 227, 189, 0.18); color: #8fead0; }
+  .tag.fail { background: rgba(245, 134, 126, 0.18); color: #ffb5ae; }
+  .tag.hold { background: rgba(248, 207, 140, 0.18); color: #ffda99; }
+  .tag.live-graduated { background: rgba(111, 227, 189, 0.18); color: #8fead0; }
+  .tag.live-running { background: rgba(124, 216, 255, 0.18); color: #9be2ff; }
+  .tag.live-baking { background: rgba(248, 207, 140, 0.18); color: #ffda99; }
+  .tag.live-rolled-back { background: rgba(245, 134, 126, 0.18); color: #ffb5ae; }
+  .tag.live-pruned { background: rgba(115, 137, 153, 0.22); color: #b9cad6; }
+  .tag.live-held { background: rgba(242, 184, 75, 0.20); color: #ffd47a; }
+  .tag.live-added { background: rgba(111, 227, 189, 0.12); color: #8fead0; border-color: rgba(111, 227, 189, 0.42); }
+  .live-stat, .event-row { background: var(--secondary, #21323d); }
+  .live-stat b { color: var(--foreground, #ebf2f4); }
+  .back-link { color: var(--link, #82e0c4); }
+}
+
+@media (max-width: 980px) {
+  .stage { grid-template-columns: 1fr; }
+  .map {
+    height: auto;
+    aspect-ratio: 1;
+    min-height: 360px;
+    max-height: 620px;
+  }
+  .inspector {
+    border-left: 0;
+    border-top: 1px solid var(--border, #cfd7d6);
+    max-height: none;
+    padding: 20px 18px;
+  }
+  .principles { grid-template-columns: 1fr; gap: 14px; }
+}
+
+@media (max-width: 580px) {
+  main { padding: 10px 10px 22px; }
+  .topbar { flex-wrap: nowrap; gap: 10px; margin-bottom: 10px; }
+  .emblem { width: 28px; height: 28px; }
+  h1 { font-size: 20px; }
+  .summary-line { display: none; }
+  .search-btn { padding: 0 10px; font-size: 12px; flex-shrink: 0; }
+  .search-btn kbd { display: none; }
+  .skybar { padding: 10px 12px 6px; gap: 8px; flex-wrap: nowrap; min-height: 48px; }
+  .depth-dots { display: none; }
+  .crumbs { display: none; }
+  .map { min-height: 368px; aspect-ratio: 0.96; }
+  .skyfoot { padding: 8px 12px 12px; }
+  .sky-hint { display: none; }
+  .sky-tip { display: none; }
+  .branch-node-btn { font-size: 12px; max-width: 118px; padding: 3px 6px; }
+  .branch-node-btn.align-left { transform: translate(calc(-100% - 14px), -50%); }
+  .branch-node-btn.align-right { transform: translate(14px, -50%); }
+  .cond-btn { font-size: 12px; padding: 4px 10px; max-width: none; white-space: nowrap; min-height: 30px; }
+  .scenario-box select { font-size: 16px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #overlay { transition: opacity 180ms ease; }
+  .zoom-out-btn, .orbit-btn, .study-btn, .cond-btn, .pair-pill, .primary-btn {
+    transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+  <header class="topbar">
+    <div class="brand">
+      <svg class="emblem" viewBox="0 0 36 36" aria-hidden="true">
+        <g fill="none" stroke="currentColor" stroke-width="1.2">
+          <circle cx="18" cy="18" r="11.5"/>
+          <ellipse cx="18" cy="18" rx="16.5" ry="4.8" transform="rotate(-36 18 18)"/>
+        </g>
+        <path d="M18 8.5L19.8 16.2L27.5 18L19.8 19.8L18 27.5L16.2 19.8L8.5 18L16.2 16.2Z" fill="currentColor"/>
+      </svg>
+      <div>
+        <div class="kicker">Nectere / Ada Tatrix</div>
+        <h1>The experiment atlas</h1>
+      </div>
+    </div>
+    <div class="top-right">
+      <span class="summary-line" id="summaryLine">3,140 nodes · 16 constellations · 64 campaigns</span>
+      <button type="button" class="search-btn" id="openSearch" aria-haspopup="dialog">
+        <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <circle cx="9" cy="9" r="6"/>
+          <path d="M13.5 13.5L17.5 17.5" stroke-linecap="round"/>
+        </svg>
+        Find study
+        <kbd>/</kbd>
+      </button>
+    </div>
+  </header>
+
+  <div class="stage">
+    <section class="sky" aria-label="Interactive experiment star map">
+      <div class="skybar">
+        <div class="nav-group">
+          <button type="button" class="zoom-out-btn" id="zoomOut" hidden>← Back</button>
+          <nav class="crumbs" id="crumbs" aria-label="Current zoom level"></nav>
+        </div>
+        <div class="sky-meta">
+          <span class="depth-dots" id="depthDots" aria-hidden="true">
+            <i class="on"></i><i></i><i></i><i></i>
+          </span>
+          <span class="mode-chip" id="modeChip">Plan · not live</span>
+        </div>
+      </div>
+
+      <div class="map" id="map">
+        <canvas id="sky" aria-hidden="true"></canvas>
+        <div id="overlay"></div>
+        <div class="sky-tip" id="tip" hidden aria-hidden="true"></div>
+      </div>
+
+      <div class="skyfoot">
+        <div class="legend" id="legend">
+          <span><i class="dot freeze"></i>Freeze</span>
+          <span><i class="dot dev"></i>Development</span>
+          <span><i class="dot holdout"></i>Holdout</span>
+          <span><i class="dot combine"></i>Combine / pair</span>
+        </div>
+        <span class="sky-hint" id="skyHint">Click any constellation to zoom in</span>
+        <div class="stepper" id="stepper" hidden>
+          <div class="step-info">
+            <span class="step-bars" id="stepBars" aria-hidden="true"></span>
+            <span class="step-text" id="stepText"></span>
+          </div>
+          <div class="step-btns">
+            <button type="button" id="stepReset">Restart</button>
+            <button type="button" id="stepBack">Back</button>
+            <button type="button" class="primary" id="stepNext">Next →</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="inspector" id="inspector" aria-label="Selected item details"></aside>
+  </div>
+
+  <div class="principles">
+    <section>
+      <b>01 · Test rivals independently</b>
+      <p>Every study pairs a main idea with a simpler hedge on the same frozen reference. A loss trims its own line, never its sibling.</p>
+    </section>
+    <section>
+      <b>02 · Keep the smaller explanation</b>
+      <p>After a holdout passes, test a trimmed version directly against the winner. Only combine two independently confirmed winners.</p>
+    </section>
+    <section>
+      <b>03 · Fresh holdout, separate rollout</b>
+      <p>Every comparison gets an untouched root split. A tier-2 confirmation earns review — it never flips a live flag on its own.</p>
+    </section>
+  </div>
+  <p class="foot-note">Draft catalog only (zero live traffic or activated flags). Dual verification and Flash precheck are the only two studies with an offline read-only pilot evaluator wired; no production exports are loaded.</p>
+</main>
+
+<dialog class="search-dlg" id="searchDlg" aria-labelledby="searchTitle">
+  <h2 id="searchTitle" class="sr-only">Find a study</h2>
+  <div class="dlg-head">
+    <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+      <circle cx="9" cy="9" r="6"/>
+      <path d="M13.5 13.5L17.5 17.5" stroke-linecap="round"/>
+    </svg>
+    <input type="search" id="searchInput" placeholder="Search 128 studies (e.g. witness, cache, rework)…" autocomplete="off">
+    <button type="button" class="dlg-close" id="closeSearch" aria-label="Close search">Esc</button>
+  </div>
+  <div class="dlg-list" id="searchList"></div>
+</dialog>
+
+<div id="live" class="sr-only" aria-live="polite"></div>
+
+<script>
+'use strict';
+
+const $ = (id) => document.getElementById(id);
+const TAU = Math.PI * 2;
+const prefersReduced = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const num = (i) => String(i + 1).padStart(2, '0');
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const capFirst = (s) => s ? s[0].toUpperCase() + s.slice(1) : '';
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// Parse embedded catalog (exact mirror of catena-labs/nectere/tatrix/catalog.txt)
+const sectors = [];
+for (const line of $('catalog').textContent.trim().split('\n')) {
+  const f = line.split('|');
+  if (line[0] === '#') {
+    sectors.push({ id: f[0].slice(1), name: f[1], pressure: f[2], shift: f[3], guard: f[4], bets: [] });
+  } else {
+    sectors[sectors.length - 1].bets.push({ id: f[0], name: f[1], main: f[2], hedge: f[3], trim: f[4], metric: f[5] });
+  }
+}
+
+const PILOT_IDS = new Set(['exp-dual-google-verify-std', 'exp-free-flash-precheck']);
+const ROLE_COLOR = {
+  freeze: '#f8cf8c',
+  dev: '#c4e4fa',
+  holdout: '#6fe3bd',
+  combine: '#f2a984',
+};
+const PHASES = [
+  'Freeze contract',
+  'Screen siblings',
+  'Open holdouts',
+  'Test follow-ups',
+  'Confirm follow-ups',
+  'Outcome',
+];
+const SCENARIOS = [
+  { label: 'Planned (all waiting)', outcome: () => '' },
+  { label: 'Both win, bundle loses', outcome: (pair) => pair ? 'The bundle loses to the better single. Keep the stronger confirmed single for review.' : 'The bundle loses to the better single. Keep the stronger confirmed single for review (or the confirmed trim).' },
+  { label: 'Primary loses', outcome: () => 'The primary and its descendants are pruned. The independent hedge survives and can earn review on its own.' },
+  { label: 'Holdout contradicts primary', outcome: () => 'The development win fails replication and closes that line. Only the independently confirmed sibling survives.' },
+  { label: 'Data is incomplete', outcome: () => 'The left side stays on hold until telemetry is clean. Its sibling can finish, but the pair stays locked.' },
+  { label: 'Combination wins', outcome: () => 'The joint policy beats the better single and replicates on a fresh holdout. Eligible for separate rollout review.' },
+  { label: 'Hedge fails', outcome: (pair) => pair ? 'The right-side study is pruned. The confirmed left-side study remains eligible.' : 'The hedge line is pruned. The confirmed primary stays eligible, along with its trimmed variant.' },
+];
+
+const metricLabel = (m) => {
+  if (m === 'wtu_consumed_est') return 'estimated verifier work (WTU)';
+  return m.replaceAll('_ms', ' (ms)').replaceAll('_usd', ' (USD)').replaceAll('_', ' ');
+};
+const campaignId = (si, ci) => `atlas-${sectors[si].id}-${ci + 1}`;
+const pairId = (si) => (si === 0 ? 'verify-pair' : 'review-pair');
+const pairName = (si) => (si === 0 ? 'Dual + precheck' : 'Rework + critic');
+const hasCrossPair = (si, bi) => si < 2 && bi < 2;
+const laneShort = (li) => ['Reference', 'Pressure', 'Shift'][li];
+const laneName = (si, li) => (li === 0 ? 'Reference cohort' : li === 1 ? sectors[si].pressure : sectors[si].shift);
+const sectorNodes = (si) => (si < 2 ? 198 : 196);
+
+function freezeNode(si, ci) {
+  const sec = sectors[si];
+  const cid = campaignId(si, ci);
+  return {
+    key: 'freeze',
+    id: `${cid}.freeze`,
+    label: 'Freeze',
+    shortLabel: 'Freeze',
+    role: 'freeze',
+    roleLabel: 'Protocol gate',
+    phase: 0,
+    plan: `Pin the reference build, eligibility rules, data rights, sample floors, thresholds, real spend caps, and rollback path for ${sec.bets[ci * 2].name} and ${sec.bets[ci * 2 + 1].name} before any comparison runs.`,
+    comparator: 'Independent rerun of the same pinned reference',
+    metric: 'control mismatches',
+    split: 'Two independent control replays',
+    guard: sec.guard,
+    gate: 'Emits interface_ok only when zero mismatches and zero gaps remain. Not a treatment win.',
+    pilot: false,
+    ci,
+  };
+}
+
+function buildBranch(si, bi, li, isPair) {
+  const sec = sectors[si];
+  const ci = isPair ? 0 : Math.floor(bi / 2);
+  const fz = freezeNode(si, ci);
+  const baseComp = 'Pinned current behavior on matched eligible roots (ablate if already enabled)';
+
+  if (isPair) {
+    const a = sec.bets[0];
+    const b = sec.bets[1];
+    const pid = pairId(si);
+    const pname = pairName(si);
+    const pMetric = si === 0 ? a.metric : 'repairs_per_accepted_root';
+    const nodes = [
+      fz,
+      {
+        key: 'p', id: a.id, label: a.name, shortLabel: a.name, role: 'dev', roleLabel: 'Development', phase: 1,
+        plan: `${a.main}.`, comparator: baseComp, metric: metricLabel(a.metric),
+        split: 'Frozen development roots · reference eligibility', guard: sec.guard,
+        gate: 'A tier-1 win opens its independent holdout. Harm retires.', pilot: PILOT_IDS.has(a.id),
+      },
+      {
+        key: 'h', id: b.id, label: b.name, shortLabel: b.name, role: 'dev', roleLabel: 'Development', phase: 1,
+        plan: `${b.main}.`, comparator: baseComp, metric: metricLabel(b.metric),
+        split: 'Frozen development roots · reference eligibility', guard: sec.guard,
+        gate: 'A tier-1 win opens its independent holdout. Harm retires.', pilot: PILOT_IDS.has(b.id),
+      },
+      {
+        key: 'ph', id: `${a.id}.confirm`, label: `${a.name} holdout`, shortLabel: 'Holdout A', role: 'holdout', roleLabel: 'Sealed holdout', phase: 2,
+        plan: `Replicate ${a.name} unchanged on fresh roots. No tuning or reuse.`, comparator: baseComp, metric: metricLabel(a.metric),
+        split: 'One sealed, untouched root split', guard: sec.guard,
+        gate: 'Tier-2 confirmation qualifies this single for review and satisfies half of the pair gate.', pilot: false,
+      },
+      {
+        key: 'hh', id: `${b.id}.confirm`, label: `${b.name} holdout`, shortLabel: 'Holdout B', role: 'holdout', roleLabel: 'Sealed holdout', phase: 2,
+        plan: `Replicate ${b.name} unchanged on fresh roots. No tuning or reuse.`, comparator: baseComp, metric: metricLabel(b.metric),
+        split: 'One sealed, untouched root split', guard: sec.guard,
+        gate: 'Tier-2 confirmation qualifies this single for review and satisfies half of the pair gate.', pilot: false,
+      },
+      {
+        key: 'b', id: pid, label: pname, shortLabel: pname, role: 'combine', roleLabel: 'Two-study pair', phase: 3, isCrossPair: true,
+        plan: si === 0
+          ? 'Test Dual verification and Flash precheck together across all four exposure cells (neither, dual only, Flash only, both) on common eligible work.'
+          : 'Test Rework prediction and Evidence critic together on downstream repair outcomes rather than summing classifier scores.',
+        comparator: 'Better confirmed single and original control', metric: metricLabel(pMetric),
+        split: 'Frozen development roots · common reference eligibility', guard: sec.guard,
+        gate: 'Requires both independent tier-2 holdouts before starting. Must beat the stronger single.', pilot: false,
+      },
+      {
+        key: 'bh', id: `${pid}.confirm`, label: 'Pair holdout', shortLabel: 'Pair holdout', role: 'holdout', roleLabel: 'Sealed holdout', phase: 4, isCrossPair: true,
+        plan: `Independently reproduce incremental savings from ${pname}. Never add the two single-arm estimates.`,
+        comparator: 'Better confirmed single and original control', metric: metricLabel(pMetric),
+        split: 'One sealed, untouched root split', guard: sec.guard,
+        gate: 'Tier-2 confirmation qualifies the bundle for separate rollout review.', pilot: false,
+      },
+    ];
+    const edges = [
+      { from: 'freeze', to: 'p', kind: 'interface_only', tier: 0, label: 'interface only' },
+      { from: 'freeze', to: 'h', kind: 'interface_only', tier: 0, label: 'interface only' },
+      { from: 'p', to: 'ph', kind: 'requires_win', tier: 1, label: 'tier-1 win' },
+      { from: 'h', to: 'hh', kind: 'requires_win', tier: 1, label: 'tier-1 win' },
+      { from: 'ph', to: 'b', kind: 'requires_win', tier: 2, label: 'tier-2 holdout' },
+      { from: 'hh', to: 'b', kind: 'requires_win', tier: 2, label: 'tier-2 holdout' },
+      { from: 'b', to: 'bh', kind: 'requires_win', tier: 1, label: 'tier-1 win' },
+    ];
+    return { title: pname, subtitle: `${sec.name} · two-study pair`, isPair: true, nodes, edges };
+  }
+
+  const bet = sec.bets[bi];
+  const suffix = ['', '.pressure', '.shift'][li];
+  const base = `${bet.id}${suffix}`;
+  const cond = laneName(si, li);
+  const m = metricLabel(bet.metric);
+  const nodes = [
+    fz,
+    {
+      key: 'p', id: base, label: 'Primary', shortLabel: 'Primary', role: 'dev', roleLabel: 'Development', phase: 1,
+      plan: `${bet.main}.`, comparator: baseComp, metric: m,
+      split: `Frozen development roots · ${cond}`, guard: sec.guard,
+      gate: 'A tier-1 win opens Primary holdout. A loss prunes only its descendants, not the hedge.', pilot: PILOT_IDS.has(base),
+    },
+    {
+      key: 'h', id: `${base}.hedge`, label: 'Hedge', shortLabel: 'Hedge', role: 'dev', roleLabel: 'Development', phase: 1,
+      plan: `${bet.hedge}.`, comparator: baseComp, metric: m,
+      split: `Frozen development roots · ${cond}`, guard: sec.guard,
+      gate: 'Competes independently with the primary on the same reference. A tier-1 win opens Hedge holdout.', pilot: false,
+    },
+    {
+      key: 'ph', id: `${base}.confirm`, label: 'Primary holdout', shortLabel: 'Holdout A', role: 'holdout', roleLabel: 'Sealed holdout', phase: 2,
+      plan: `Replicate the winning primary unchanged under ${li === 0 ? 'the reference cohort' : cond}. No tuning on this split.`, comparator: baseComp, metric: m,
+      split: 'One sealed, untouched root split', guard: sec.guard,
+      gate: 'Tier-2 confirmation unlocks Trim and the primary side of Combine.', pilot: false,
+    },
+    {
+      key: 'hh', id: `${base}.hedge.confirm`, label: 'Hedge holdout', shortLabel: 'Holdout B', role: 'holdout', roleLabel: 'Sealed holdout', phase: 2,
+      plan: `Replicate the winning hedge unchanged under ${li === 0 ? 'the reference cohort' : cond}. No tuning on this split.`, comparator: baseComp, metric: m,
+      split: 'One sealed, untouched root split', guard: sec.guard,
+      gate: 'Tier-2 confirmation qualifies the hedge for review and unlocks the hedge side of Combine.', pilot: false,
+    },
+    {
+      key: 't', id: `${base}.trim`, label: 'Trim', shortLabel: 'Trim', role: 'dev', roleLabel: 'Development', phase: 3,
+      plan: `${bet.trim}.`, comparator: 'Confirmed primary at equal safety and quality', metric: m,
+      split: `Frozen development roots · ${cond}`, guard: sec.guard,
+      gate: 'Tests whether a smaller mechanism keeps the win without hurting quality.', pilot: false,
+    },
+    {
+      key: 'b', id: `${base}.both`, label: 'Combine', shortLabel: 'Combine', role: 'combine', roleLabel: 'Combination', phase: 3,
+      plan: `A compatible joint policy combining the primary and hedge: ${bet.main} + ${bet.hedge}. Block if the two mechanisms are mutually exclusive.`,
+      comparator: 'Better confirmed single and frozen control', metric: m,
+      split: `Frozen development roots · ${cond}`, guard: sec.guard,
+      gate: 'Requires both tier-2 holdouts. Must beat the stronger single alone.', pilot: false,
+    },
+    {
+      key: 'th', id: `${base}.trim.confirm`, label: 'Trim holdout', shortLabel: 'Trim holdout', role: 'holdout', roleLabel: 'Sealed holdout', phase: 4,
+      plan: `Confirm the trimmed variant on fresh roots with no quality regression.`, comparator: 'Confirmed primary at equal safety and quality', metric: m,
+      split: 'One sealed, untouched root split', guard: sec.guard,
+      gate: 'Tier-2 confirmation marks the simpler version as eligible for review.', pilot: false,
+    },
+    {
+      key: 'bh', id: `${base}.both.confirm`, label: 'Joint holdout', shortLabel: 'Joint holdout', role: 'holdout', roleLabel: 'Sealed holdout', phase: 4,
+      plan: `Independently reproduce incremental gains from the combined policy. Never sum the two single-arm effects.`,
+      comparator: 'Better confirmed single and frozen control', metric: m,
+      split: 'One sealed, untouched root split', guard: sec.guard,
+      gate: 'Tier-2 confirmation qualifies the bundle for separate rollout review.', pilot: false,
+    },
+  ];
+  const edges = [
+    { from: 'freeze', to: 'p', kind: 'interface_only', tier: 0, label: 'interface only' },
+    { from: 'freeze', to: 'h', kind: 'interface_only', tier: 0, label: 'interface only' },
+    { from: 'p', to: 'ph', kind: 'requires_win', tier: 1, label: 'tier-1 win' },
+    { from: 'h', to: 'hh', kind: 'requires_win', tier: 1, label: 'tier-1 win' },
+    { from: 'ph', to: 't', kind: 'requires_win', tier: 2, label: 'tier-2 holdout' },
+    { from: 'ph', to: 'b', kind: 'requires_win', tier: 2, label: 'tier-2 holdout' },
+    { from: 'hh', to: 'b', kind: 'requires_win', tier: 2, label: 'tier-2 holdout' },
+    { from: 't', to: 'th', kind: 'requires_win', tier: 1, label: 'tier-1 win' },
+    { from: 'b', to: 'bh', kind: 'requires_win', tier: 1, label: 'tier-1 win' },
+  ];
+  return { title: capFirst(cond), subtitle: `${bet.name} · ${laneShort(li).toLowerCase()}`, isPair: false, nodes, edges };
+}
+
+function simulateStates(branch, scenario, step) {
+  const map = {};
+  if (scenario === 0) {
+    for (const n of branch.nodes) map[n.key] = 'wait';
+    return map;
+  }
+  const s = scenario - 1; // 0..5
+  const target = {
+    freeze: 'pass',
+    p: s === 1 ? 'fail' : s === 3 ? 'hold' : 'pass',
+    h: s === 5 ? 'fail' : 'pass',
+    ph: s === 2 ? 'fail' : 'pass',
+    hh: 'pass',
+    t: 'pass',
+    b: s === 4 ? 'pass' : 'fail',
+    th: 'pass',
+    bh: 'pass',
+  };
+  for (const n of branch.nodes) {
+    const parents = branch.edges.filter((e) => e.to === n.key).map((e) => map[e.from]);
+    if (parents.some((p) => p === 'fail' || p === 'skip')) map[n.key] = 'skip';
+    else if (parents.some((p) => p === 'hold' || p === 'locked')) map[n.key] = 'locked';
+    else if (n.phase <= step) map[n.key] = target[n.key];
+    else map[n.key] = 'wait';
+  }
+  return map;
+}
+
+function simLabel(node, st) {
+  if (st === 'wait') return node.roleLabel === 'Protocol gate' ? 'Freeze gate' : node.roleLabel === 'Sealed holdout' ? 'Holdout' : node.roleLabel === 'Two-study pair' ? 'Pair' : node.roleLabel;
+  if (st === 'pass') return node.key === 'freeze' ? 'Ready' : node.phase % 2 === 1 ? 'Promising' : 'Confirmed';
+  return { skip: 'Pruned', fail: 'Lost', hold: 'Held', locked: 'Locked' }[st];
+}
+
+// Compute upstream/downstream sets inside a node/edge graph
+function lineage(edges, startId) {
+  const up = new Set([startId]);
+  const down = new Set([startId]);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const e of edges) {
+      if (up.has(e.to) && !up.has(e.from)) { up.add(e.from); changed = true; }
+      if (down.has(e.from) && !down.has(e.to)) { down.add(e.to); changed = true; }
+    }
+  }
+  return { up, down };
+}
+
+// Deterministic seeded PRNG for stars
+function makeRand(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (Math.imul(1664525, s) + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+// Pure coordinate layouts (relative to canvas center (0, 0))
+const sectorAngle = (i) => (TAU * i) / 16 - Math.PI / 2;
+const STUDY_ANGLES = [-114, -66, -22, 22, 66, 114, 158, 202].map((d) => (d * Math.PI) / 180);
+const CAMP_ANGLES = [-90, 0, 90, 180].map((d) => (d * Math.PI) / 180);
+const LANE_ANGLES = [-90, 30, 150].map((d) => (d * Math.PI) / 180);
+
+function atlasRadius(w, h) { return Math.min(w, h) * 0.43; }
+
+function layoutLevel1(w, h) {
+  const R = Math.min(w, h) * 0.42;
+  const rC = R * 0.40;
+  const rS = R * 0.72;
+  const rL = R * (w < 540 ? 1.01 : 1.04);
+  const freezes = CAMP_ANGLES.map((a) => ({ x: Math.cos(a) * rC, y: Math.sin(a) * rC, a }));
+  const studies = STUDY_ANGLES.map((a) => ({
+    x: Math.cos(a) * rS,
+    y: Math.sin(a) * rS,
+    lx: clamp(Math.cos(a) * rL, -w / 2 + (w < 540 ? 28 : 74), w / 2 - (w < 540 ? 28 : 74)),
+    ly: clamp(Math.sin(a) * rL, -h / 2 + 28, h / 2 - 28),
+    a,
+  }));
+  const pairPt = { x: 0, y: -R * 0.58, lx: 0, ly: -R * (w < 560 ? 0.74 : 0.73) };
+  return { R, rC, rS, freezes, studies, pairPt };
+}
+
+function layoutLevel2(w, h) {
+  const compact = w < 560;
+  const R = Math.min(w, h) * (compact ? 0.37 : 0.405);
+  const rings = [R * 0.29, R * 0.47, R * 0.65, R * (compact ? 0.80 : 0.83)];
+  const spread = (16.5 * Math.PI) / 180;
+  const slots = ['p', 'h', 'ph', 'hh', 't', 'b', 'th', 'bh'];
+  const lanes = LANE_ANGLES.map((ca, li) => {
+    const pts = {};
+    slots.forEach((slot, idx) => {
+      const r = rings[Math.floor(idx / 2)];
+      const side = idx % 2 === 0 ? -1 : 1;
+      const a = ca + side * spread;
+      pts[slot] = { x: Math.cos(a) * r, y: Math.sin(a) * r, a, r, side };
+    });
+    const lr = R * (compact ? 1.15 : li === 0 ? 1.10 : 1.16);
+    const padX = compact ? 54 : 106;
+    const padY = compact ? 22 : 28;
+    return {
+      ca,
+      pts,
+      lx: clamp(Math.cos(ca) * lr, -w / 2 + padX, w / 2 - padX),
+      ly: clamp(Math.sin(ca) * lr, -h / 2 + padY, h / 2 - padY),
+    };
+  });
+  const pairA = ((compact ? -32 : -30) * Math.PI) / 180;
+  const pairSat = { x: Math.cos(pairA) * R * (compact ? 0.74 : 0.78), y: Math.sin(pairA) * R * (compact ? 0.74 : 0.78) };
+  return { R, rings, lanes, pairSat };
+}
+
+function layoutLevel3(w, h, isPair) {
+  const compact = w < 560;
+  const R = Math.min(w, h) * (compact ? 0.42 : 0.435);
+  const ys = (compact ? [-0.66, -0.33, 0.0, 0.33, 0.66] : [-0.67, -0.34, 0.0, 0.34, 0.67]).map((f) => f * R);
+  const dx = (compact ? 0.25 : 0.34) * R;
+  const dxOuter = (compact ? 0.25 : 0.30) * R;
+  const pts = isPair
+    ? {
+        freeze: { x: 0, y: ys[0] },
+        p: { x: -dx, y: ys[1] },
+        h: { x: dx, y: ys[1] },
+        ph: { x: -dx, y: ys[2] },
+        hh: { x: dx, y: ys[2] },
+        b: { x: 0, y: ys[3] },
+        bh: { x: 0, y: ys[4] },
+      }
+    : {
+        freeze: { x: 0, y: ys[0] },
+        p: { x: -dx, y: ys[1] },
+        h: { x: dx, y: ys[1] },
+        ph: { x: -dx, y: ys[2] },
+        hh: { x: dx, y: ys[2] },
+        t: { x: -dx, y: ys[3] },
+        b: { x: dx, y: ys[3] },
+        th: { x: -dxOuter, y: ys[4] },
+        bh: { x: dxOuter, y: ys[4] },
+      };
+  return { R, ys, pts };
+}
+
+function anchorInParent(parent, child, w, h) {
+  if (parent.depth === 0) {
+    const a = sectorAngle(child.si);
+    const r = atlasRadius(w, h) * 0.69;
+    return { x: Math.cos(a) * r, y: Math.sin(a) * r };
+  }
+  if (parent.depth === 1) {
+    const L = layoutLevel1(w, h);
+    if (child.depth === 3 && child.pair) return L.pairPt;
+    return { x: L.studies[child.bi].x, y: L.studies[child.bi].y };
+  }
+  if (parent.depth === 2) {
+    const L = layoutLevel2(w, h);
+    if (child.pair) return L.pairSat;
+    const ca = LANE_ANGLES[child.li];
+    const r = L.R * 0.56;
+    return { x: Math.cos(ca) * r, y: Math.sin(ca) * r };
+  }
+  return { x: 0, y: 0 };
+}
+
+// Application state
+function parseSafeLiveURL() {
+  const raw = new URLSearchParams(window.location.search).get('live');
+  if (!raw) return null;
+  const s = raw.trim();
+  if (!s || /[\r\n\0\s]/.test(s)) return null;
+  if (s.startsWith('/')) {
+    if (s.startsWith('//') || s.startsWith('/\\')) return null;
+    return s;
+  }
+  let u;
+  try { u = new URL(s); } catch { return null; }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+  if (u.username || u.password) return null;
+  const host = u.hostname.toLowerCase();
+  if (host !== '127.0.0.1' && host !== 'localhost' && host !== '[::1]' && host !== '::1') return null;
+  return u.toString();
+}
+
+const LIVE_URL = parseSafeLiveURL();
+const live = {
+  configured: !!LIVE_URL,
+  url: LIVE_URL,
+  loaded: false,
+  failed: false,
+  data: null,
+  pollId: null,
+  sectorCounts: Array.from({ length: sectors.length }, () => ({ active: 0, graduated: 0, pruned: 0, rolled_back: 0, held: 0, added: 0 })),
+  studyCounts: {},
+  laneCounts: {},
+  addedByStudy: {},
+  addedByBranch: {},
+  addedById: {},
+};
+
+const NODE_INDEX = {};
+const STUDY_INDEX = {};
+const SECTOR_INDEX = {};
+const FREEZE_STUDIES = {};
+sectors.forEach((sec, si) => {
+  SECTOR_INDEX[sec.id] = si;
+  sec.bets.forEach((bet, bi) => {
+    STUDY_INDEX[bet.id] = { si, bi };
+    const ci = Math.floor(bi / 2);
+    const fz = freezeNode(si, ci);
+    if (!FREEZE_STUDIES[fz.id]) FREEZE_STUDIES[fz.id] = [];
+    FREEZE_STUDIES[fz.id].push({ si, bi });
+    if (!NODE_INDEX[fz.id]) NODE_INDEX[fz.id] = { si, bi: ci * 2, li: 0, pair: false, key: 'freeze', studyId: bet.id, sectorId: sec.id };
+    for (let li = 0; li < 3; li++) {
+      const br = buildBranch(si, bi, li, false);
+      for (const n of br.nodes) {
+        if (n.key === 'freeze') continue;
+        NODE_INDEX[n.id] = { si, bi, li, pair: false, key: n.key, studyId: bet.id, sectorId: sec.id };
+      }
+    }
+  });
+  if (si < 2) {
+    const br = buildBranch(si, 0, 0, true);
+    for (const n of br.nodes) {
+      if (n.key === 'freeze' || NODE_INDEX[n.id]) continue;
+      NODE_INDEX[n.id] = { si, bi: 0, li: 0, pair: true, key: n.key, studyId: pairId(si), sectorId: sec.id };
+    }
+  }
+});
+
+function liveMeta(entry, addedEntry) {
+  const raw = String((entry && entry.status) || (addedEntry && addedEntry.status) || '').toLowerCase().trim();
+  const pct = entry && typeof entry.pct === 'number' ? entry.pct : null;
+  if (!raw || raw === 'draft' || raw === 'waiting' || raw === 'queued') return null;
+  if (raw === 'graduated' || raw === 'selected' || raw === 'adopted' || raw === 'confirmed' || raw === 'advance' || raw === 'completed' || raw === 'interface_ok') {
+    const lbl = raw === 'selected' ? 'Selected' : raw === 'interface_ok' ? 'Interface OK' : raw === 'completed' ? 'Completed' : 'Graduated';
+    return { cat: 'graduated', cls: 'live-graduated', color: '#6fe3bd', ring: 'rgba(111, 227, 189, 0.58)', pip: 'graduated', label: lbl };
+  }
+  if (raw === 'baking') {
+    return { cat: 'active', cls: 'live-baking', color: '#f8cf8c', ring: 'rgba(248, 207, 140, 0.62)', pip: 'baking', label: pct && pct > 0 ? `Baking ${pct}%` : 'Baking' };
+  }
+  if (raw === 'running' || raw === 'active' || raw === 'ramping') {
+    return { cat: 'active', cls: 'live-running', color: '#7cd8ff', ring: 'rgba(124, 216, 255, 0.62)', pip: 'running', label: pct && pct > 0 ? `Running ${pct}%` : 'Running' };
+  }
+  if (raw === 'rolled_back' || raw === 'retire' || raw === 'retired' || raw === 'killed' || raw === 'harm') {
+    return { cat: 'rolled_back', cls: 'live-rolled-back', color: '#f0877a', ring: 'rgba(240, 135, 122, 0.58)', pip: 'rolled-back', label: (raw === 'retired' || raw === 'retire') ? 'Retired' : 'Rolled back' };
+  }
+  if (raw === 'pruned' || raw === 'skipped' || raw === 'stale') {
+    return { cat: 'pruned', cls: 'live-pruned', color: '#738999', ring: null, pip: 'pruned', label: raw === 'stale' ? 'Stale' : 'Pruned' };
+  }
+  if (raw === 'held' || raw === 'blocked' || raw === 'inconclusive' || raw === 'paused' || raw === 'awaiting_graduation_approval' || raw === 'fallback' || raw === 'incomplete') {
+    const lbl = raw === 'blocked' ? 'Blocked' : raw === 'inconclusive' ? 'Inconclusive' : raw === 'paused' ? 'Paused' : raw === 'awaiting_graduation_approval' ? 'Await grad' : raw === 'fallback' ? 'Fallback' : raw === 'incomplete' ? 'Incomplete' : 'Held';
+    return { cat: 'held', cls: 'live-held', color: '#f2b84b', ring: 'rgba(242, 184, 75, 0.55)', pip: 'held', label: lbl };
+  }
+  return null;
+}
+
+function getLiveNode(id) {
+  if (!live.loaded || !live.data || !live.data.nodes) return null;
+  return live.data.nodes[id] || null;
+}
+
+function useLiveBranchView() {
+  return live.loaded && state.scenario === 'live';
+}
+
+function fmtSoak(sec) {
+  const s = Number(sec);
+  if (!Number.isFinite(s) || s <= 0) return '';
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (s % 3600 === 0 || (h >= 2 && m === 0)) return `${h}h left of 24h`;
+  if (h > 0) return `${h}h ${m}m left of 24h`;
+  return `${Math.max(1, Math.ceil(s / 60))}m left of 24h`;
+}
+
+function fmtShortTime(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
+function formatStudyPill(sc) {
+  if (!sc) return '';
+  if (sc.active) return `${sc.active} active`;
+  if (sc.graduated) return `${sc.graduated} grad`;
+  if (sc.rolled_back) return `${sc.rolled_back} rb`;
+  if (sc.held) return `${sc.held} held`;
+  if (sc.added) return `+${sc.added} added`;
+  if (sc.pruned) return `${sc.pruned} pruned`;
+  return '';
+}
+
+function emptyBucket() {
+  return { active: 0, graduated: 0, pruned: 0, rolled_back: 0, held: 0, added: 0 };
+}
+
+function dominantPip(b) {
+  if (!b) return null;
+  if (b.active > 0) return 'running';
+  if (b.graduated > 0) return 'graduated';
+  if (b.rolled_back > 0) return 'rolled-back';
+  if (b.held > 0) return 'held';
+  if (b.added > 0) return 'added';
+  if (b.pruned > 0) return 'pruned';
+  return null;
+}
+
+function countTotalLive(b) {
+  if (!b) return 0;
+  return b.active + b.graduated + b.rolled_back + b.held + b.pruned + b.added;
+}
+
+function formatLiveCompactCounts(b) {
+  if (!b) return '';
+  const parts = [];
+  if (b.active) parts.push(`${b.active} active`);
+  if (b.graduated) parts.push(`${b.graduated} grad`);
+  if (b.rolled_back) parts.push(`${b.rolled_back} rb`);
+  if (b.held) parts.push(`${b.held} held`);
+  if (b.pruned) parts.push(`${b.pruned} pruned`);
+  if (b.added) parts.push(`+${b.added} added`);
+  return parts.join(' · ');
+}
+
+function rebuildLiveIndex(data) {
+  live.sectorCounts = Array.from({ length: sectors.length }, emptyBucket);
+  live.studyCounts = {};
+  live.laneCounts = {};
+  live.addedByStudy = {};
+  live.addedByBranch = {};
+  live.addedById = {};
+  if (!data) return;
+
+  const bump = (bucket, cat) => {
+    if (!bucket || !cat) return;
+    if (cat === 'active') bucket.active++;
+    else if (cat === 'graduated') bucket.graduated++;
+    else if (cat === 'pruned') bucket.pruned++;
+    else if (cat === 'rolled_back') bucket.rolled_back++;
+    else if (cat === 'held') bucket.held++;
+  };
+
+  const nodes = data.nodes || {};
+  for (const [id, entry] of Object.entries(nodes)) {
+    const meta = liveMeta(entry, null);
+    if (!meta) continue;
+    const loc = NODE_INDEX[id];
+    if (!loc) continue;
+    bump(live.sectorCounts[loc.si], meta.cat);
+    if (loc.key === 'freeze' && FREEZE_STUDIES[id]) {
+      for (const st of FREEZE_STUDIES[id]) {
+        const sk = `${st.si}:${st.bi}`;
+        if (!live.studyCounts[sk]) live.studyCounts[sk] = emptyBucket();
+        bump(live.studyCounts[sk], meta.cat);
+      }
+    } else if (!loc.pair) {
+      const sk = `${loc.si}:${loc.bi}`;
+      const lk = `${loc.si}:${loc.bi}:${loc.li}`;
+      if (!live.studyCounts[sk]) live.studyCounts[sk] = emptyBucket();
+      if (!live.laneCounts[lk]) live.laneCounts[lk] = emptyBucket();
+      bump(live.studyCounts[sk], meta.cat);
+      bump(live.laneCounts[lk], meta.cat);
+    }
+  }
+
+  const added = Array.isArray(data.added_nodes) ? data.added_nodes : [];
+  for (const an of added) {
+    if (!an || !an.id) continue;
+    let si = -1, bi = -1, li = 0, pair = false, parentKey = 'p';
+    const pLoc = an.parent_id ? NODE_INDEX[an.parent_id] : null;
+    if (pLoc) {
+      si = pLoc.si; bi = pLoc.bi; li = pLoc.li; pair = pLoc.pair; parentKey = pLoc.key;
+    } else if (an.study_id && STUDY_INDEX[an.study_id]) {
+      const st = STUDY_INDEX[an.study_id];
+      si = st.si; bi = st.bi;
+    } else if (an.sector_id && SECTOR_INDEX[an.sector_id] != null) {
+      si = SECTOR_INDEX[an.sector_id];
+      bi = 0;
+    }
+    if (si < 0) continue;
+    const enriched = { ...an, _loc: { si, bi, li, pair, parentKey } };
+    live.addedById[an.id] = enriched;
+    live.sectorCounts[si].added++;
+    if (bi >= 0 && !pair) {
+      const sk = `${si}:${bi}`;
+      const lk = `${si}:${bi}:${li}`;
+      if (!live.studyCounts[sk]) live.studyCounts[sk] = emptyBucket();
+      if (!live.laneCounts[lk]) live.laneCounts[lk] = emptyBucket();
+      live.studyCounts[sk].added++;
+      live.laneCounts[lk].added++;
+      if (!live.addedByStudy[sk]) live.addedByStudy[sk] = [];
+      live.addedByStudy[sk].push(enriched);
+      if (!live.addedByBranch[lk]) live.addedByBranch[lk] = [];
+      live.addedByBranch[lk].push(enriched);
+    } else if (pair) {
+      const pk = `${si}:pair`;
+      if (!live.addedByBranch[pk]) live.addedByBranch[pk] = [];
+      live.addedByBranch[pk].push(enriched);
+    }
+  }
+}
+
+function getBranchAdded(si, bi, li, isPair) {
+  if (!live.loaded) return [];
+  const key = isPair ? `${si}:pair` : `${si}:${bi}:${li}`;
+  return live.addedByBranch[key] || [];
+}
+
+function getStudyAdded(si, bi) {
+  if (!live.loaded) return [];
+  return live.addedByStudy[`${si}:${bi}`] || [];
+}
+
+const LIVE_MODES = new Set(['dry_run', 'autonomous']);
+const LIVE_STATUSES = new Set([
+  'draft', 'waiting', 'queued',
+  'running', 'active', 'ramping', 'baking', 'awaiting_graduation_approval',
+  'graduated', 'selected', 'adopted', 'confirmed', 'advance', 'completed', 'interface_ok',
+  'rolled_back', 'retire', 'retired', 'killed', 'harm',
+  'pruned', 'skipped', 'stale',
+  'held', 'blocked', 'inconclusive', 'paused', 'incomplete', 'fallback',
+]);
+const LIVE_SUMMARY_INT_KEYS = [
+  'active_shards', 'active_live', 'graduated', 'pruned',
+  'rolled_back', 'added', 'waiting', 'launches_24h',
+];
+
+function isPlainObject(v) {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+function isNonNegFinite(v) {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0;
+}
+
+function isValidStatus(v) {
+  return typeof v === 'string' && LIVE_STATUSES.has(v.toLowerCase().trim());
+}
+
+function isOptionalDateString(v) {
+  if (v === undefined) return true;
+  return typeof v === 'string' && (!v.trim() || !Number.isNaN(Date.parse(v)));
+}
+
+function validateLiveSnapshot(payload) {
+  if (!isPlainObject(payload)) return 'payload must be object';
+  if (payload.schema_version !== 'nectere-atlas-live/v1') return 'invalid schema_version';
+  if (typeof payload.generated_at !== 'string' || !payload.generated_at.trim() || Number.isNaN(Date.parse(payload.generated_at))) {
+    return 'invalid generated_at';
+  }
+  if (typeof payload.mode !== 'string' || !LIVE_MODES.has(payload.mode)) return 'invalid mode';
+  if (typeof payload.current_epoch !== 'number' || !Number.isInteger(payload.current_epoch) || payload.current_epoch < 0) {
+    return 'invalid current_epoch';
+  }
+  if (!isPlainObject(payload.summary)) return 'invalid summary';
+  for (const key of LIVE_SUMMARY_INT_KEYS) {
+    const val = payload.summary[key];
+    if (typeof val !== 'number' || !Number.isInteger(val) || val < 0) return `invalid summary.${key}`;
+  }
+  if (!isNonNegFinite(payload.summary.spend_usd)) return 'invalid summary.spend_usd';
+  if (!isPlainObject(payload.nodes)) return 'invalid nodes';
+  for (const [id, entry] of Object.entries(payload.nodes)) {
+    if (!id || !isPlainObject(entry)) return 'invalid node entry';
+    if (!isValidStatus(entry.status)) return `invalid node status for ${id}`;
+    if (!isNonNegFinite(entry.pct) || entry.pct > 100) return `invalid node pct for ${id}`;
+    if (!isNonNegFinite(entry.soak_remaining_sec)) return `invalid node soak_remaining_sec for ${id}`;
+    if (typeof entry.control_n !== 'number' || !Number.isInteger(entry.control_n) || entry.control_n < 0) {
+      return `invalid node control_n for ${id}`;
+    }
+    if (typeof entry.treatment_n !== 'number' || !Number.isInteger(entry.treatment_n) || entry.treatment_n < 0) {
+      return `invalid node treatment_n for ${id}`;
+    }
+    for (const optStr of ['decision', 'reason', 'experiment_id']) {
+      if (entry[optStr] !== undefined && typeof entry[optStr] !== 'string') {
+        return `invalid node ${optStr} for ${id}`;
+      }
+    }
+    if (!isOptionalDateString(entry.updated_at)) return `invalid node updated_at for ${id}`;
+  }
+  if (!Array.isArray(payload.added_nodes)) return 'invalid added_nodes';
+  for (const an of payload.added_nodes) {
+    if (!isPlainObject(an)) return 'invalid added_node item';
+    if (typeof an.id !== 'string' || !an.id.trim()) return 'invalid added_node.id';
+    if (typeof an.campaign !== 'string') return 'invalid added_node.campaign';
+    if (!isValidStatus(an.status)) return 'invalid added_node.status';
+    for (const optStr of ['parent_id', 'sector_id', 'study_id', 'title', 'hypothesis', 'role', 'reason']) {
+      if (an[optStr] !== undefined && typeof an[optStr] !== 'string') return `invalid added_node.${optStr}`;
+    }
+    if (!isOptionalDateString(an.created_at)) return 'invalid added_node.created_at';
+  }
+  if (!Array.isArray(payload.recent_events)) return 'invalid recent_events';
+  for (const ev of payload.recent_events) {
+    if (!isPlainObject(ev)) return 'invalid recent_event item';
+    if (typeof ev.timestamp !== 'string' || !ev.timestamp.trim() || Number.isNaN(Date.parse(ev.timestamp))) {
+      return 'invalid recent_event.timestamp';
+    }
+    if (typeof ev.kind !== 'string' || !ev.kind.trim()) return 'invalid recent_event.kind';
+    if (typeof ev.summary !== 'string') return 'invalid recent_event.summary';
+    if (ev.node_id !== undefined && typeof ev.node_id !== 'string') return 'invalid recent_event.node_id';
+  }
+  return null;
+}
+
+async function fetchLiveOverlay() {
+  if (!live.url) return;
+  try {
+    const res = await fetch(live.url, { cache: 'no-store', redirect: 'error' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const payload = await res.json();
+    const validationError = validateLiveSnapshot(payload);
+    if (validationError) throw new Error(validationError);
+    const wasLoaded = live.loaded;
+    live.loaded = true;
+    live.failed = false;
+    live.data = payload;
+    rebuildLiveIndex(payload);
+    if (!wasLoaded && state.scenario === 0) state.scenario = 'live';
+    if (state.addedId && !live.addedById[state.addedId]) state.addedId = null;
+  } catch {
+    live.loaded = false;
+    live.failed = true;
+    live.data = null;
+    state.addedId = null;
+    rebuildLiveIndex(null);
+    if (state.scenario === 'live') state.scenario = 0;
+  }
+  sync();
+}
+
+const state = {
+  depth: 0,
+  si: 0,
+  bi: 0,
+  li: 0,
+  pair: false,
+  nodeKey: null,
+  addedId: null,
+  hover: null,
+  scenario: LIVE_URL ? 'live' : 0,
+  step: 5,
+};
+
+let anim = null;
+let rafId = 0;
+let lastSearchTrigger = null;
+
+// Drawing primitives
+function dot(ctx, x, y, r, color) {
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, TAU);
+  ctx.fillStyle = color;
+  ctx.fill();
+}
+function bloom(ctx, x, y, r, color) {
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, color);
+  g.addColorStop(1, 'transparent');
+  dot(ctx, x, y, r, g);
+}
+function diamond(ctx, x, y, r, fill, stroke) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(Math.PI / 4);
+  ctx.fillStyle = fill;
+  ctx.fillRect(-r, -r, r * 2, r * 2);
+  if (stroke) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(-r, -r, r * 2, r * 2);
+  }
+  ctx.restore();
+}
+function glint(ctx, x, y, len, color, lw = 1) {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lw;
+  ctx.beginPath();
+  ctx.moveTo(x - len, y); ctx.lineTo(x + len, y);
+  ctx.moveTo(x, y - len); ctx.lineTo(x, y + len);
+  ctx.stroke();
+}
+function curve(ctx, x1, y1, cx, cy, x2, y2, color, lw = 1.2, dash = null) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lw;
+  if (dash) ctx.setLineDash(dash);
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.quadraticCurveTo(cx, cy, x2, y2);
+  ctx.stroke();
+  ctx.restore();
+}
+function cubic(ctx, x1, y1, c1x, c1y, c2x, c2y, x2, y2, color, lw = 1.5, dash = null) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lw;
+  if (dash) ctx.setLineDash(dash);
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.bezierCurveTo(c1x, c1y, c2x, c2y, x2, y2);
+  ctx.stroke();
+  ctx.restore();
+}
+function hollowRing(ctx, x, y, r, color, selected) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, TAU);
+  ctx.fillStyle = 'rgba(7, 20, 32, 0.85)';
+  ctx.fill();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
+  if (selected) {
+    ctx.beginPath();
+    ctx.arc(x, y, r + 4, 0, TAU);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+function drawCompassRing(ctx, R, ticks = 64, alpha = 0.34) {
+  ctx.strokeStyle = `rgba(126, 170, 190, ${alpha})`;
+  ctx.lineWidth = 0.8;
+  ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.stroke();
+  ctx.strokeStyle = `rgba(126, 170, 190, ${alpha * 0.55})`;
+  ctx.beginPath(); ctx.arc(0, 0, R * 0.96, 0, TAU); ctx.stroke();
+  ctx.strokeStyle = `rgba(160, 194, 212, ${alpha})`;
+  for (let k = 0; k < ticks; k++) {
+    const a = (TAU * k) / ticks;
+    const major = k % (ticks / 16) === 0;
+    const r0 = R * 0.96;
+    const r1 = R * (major ? 0.995 : 0.975);
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
+    ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
+    ctx.stroke();
+  }
+}
+
+// Scene renderers
+function drawScene0(ctx, view, w, h, interactive) {
+  const R = atlasRadius(w, h);
+  const r = R * 0.69;
+  const rand = makeRand(3211);
+  const hoverSi = interactive && state.hover && state.hover.type === 'sector' ? state.hover.si : -1;
+
+  for (const ratio of [0.34, 0.48, 0.89, 0.94]) {
+    ctx.beginPath();
+    ctx.arc(0, 0, R * ratio, 0, TAU);
+    ctx.lineWidth = 0.65;
+    ctx.strokeStyle = 'rgba(110, 154, 172, 0.28)';
+    ctx.stroke();
+  }
+  for (let k = 0; k < 128; k++) {
+    const a = (TAU * k) / 128;
+    const r0 = R * 0.89;
+    const r1 = R * (k % 8 === 0 ? 0.93 : 0.903);
+    ctx.strokeStyle = 'rgba(154, 184, 202, 0.42)';
+    ctx.lineWidth = 0.6;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
+    ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
+    ctx.stroke();
+  }
+  bloom(ctx, 0, 0, R * 0.48, 'rgba(196, 156, 98, 0.16)');
+
+  const rr = r / 226;
+  for (let i = 0; i < 16; i++) {
+    const a = sectorAngle(i);
+    const isHot = i === hoverSi;
+    const isPilot = i === 0;
+    const dimmed = hoverSi !== -1 && !isHot;
+    const cx = Math.cos(a) * r;
+    const cy = Math.sin(a) * r;
+    const sLive = live.loaded ? live.sectorCounts[i] : null;
+    const sPip = sLive ? dominantPip(sLive) : null;
+    const bloomCol = isHot ? 'rgba(255, 202, 126, 0.34)'
+      : sPip === 'graduated' ? 'rgba(111, 227, 189, 0.25)'
+      : sPip === 'running' ? 'rgba(124, 216, 255, 0.26)'
+      : sPip === 'rolled-back' ? 'rgba(240, 135, 122, 0.24)'
+      : sPip === 'held' ? 'rgba(242, 184, 75, 0.22)'
+      : isPilot ? 'rgba(248, 207, 140, 0.17)' : 'rgba(68, 144, 186, 0.18)';
+
+    bloom(ctx, cx, cy, R * 0.23, bloomCol);
+    if (isHot) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, R * 0.19, 0, TAU);
+      ctx.strokeStyle = 'rgba(255, 213, 145, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 4]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    ctx.save();
+    ctx.rotate(a);
+    ctx.globalAlpha = isHot ? 1 : dimmed ? 0.36 : 0.84;
+    ctx.scale(rr, rr);
+    ctx.beginPath();
+    ctx.moveTo(106, 0);
+    ctx.bezierCurveTo(148, 0, 158, -17, 190, -15);
+    ctx.strokeStyle = isHot ? 'rgba(245, 200, 134, 0.78)' : isPilot ? 'rgba(240, 196, 128, 0.38)' : 'rgba(92, 136, 156, 0.36)';
+    ctx.lineWidth = isHot ? 1.4 : 0.9;
+    ctx.stroke();
+
+    const pts = [[188, -15], [217, 13], [242, -22], [264, 12]];
+    for (let j = 0; j < 4; j++) {
+      const [x, y] = pts[j];
+      const bright = isHot || (isPilot && j === 0 && hoverSi === -1);
+      if (j) {
+        ctx.strokeStyle = isHot ? 'rgba(208, 236, 244, 0.72)' : 'rgba(104, 146, 166, 0.56)';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(pts[j - 1][0], pts[j - 1][1]); ctx.lineTo(x, y); ctx.stroke();
+      }
+      bloom(ctx, x, y, bright ? 24 : 16, bright ? 'rgba(255, 218, 138, 0.58)' : 'rgba(95, 179, 216, 0.32)');
+      for (let k = 0; k < 6; k++) {
+        const t = (k * Math.PI) / 3 + j * 0.88;
+        const dist = 12 + rand() * 4;
+        const X = x + Math.cos(t) * dist;
+        const Y = y + Math.sin(t) * dist;
+        ctx.strokeStyle = isHot ? 'rgba(215, 234, 238, 0.52)' : 'rgba(145, 172, 188, 0.28)';
+        ctx.lineWidth = 0.5;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(X, Y); ctx.stroke();
+        for (let z = 0; z < 8; z++) {
+          const aa = t + z * 2.39996;
+          const sz = 1 + Math.sqrt(z) * 2.3;
+          dot(ctx, X + Math.cos(aa) * sz, Y + Math.sin(aa) * sz, bright ? 1.4 : z < 2 ? 1.2 : 0.88, z % 2 ? (bright ? '#82fcd4' : '#65c9b3') : (bright ? '#edfaff' : '#aad1ed'));
+        }
+      }
+      dot(ctx, x, y, bright ? 3.8 : 2.6, ROLE_COLOR.freeze);
+      if (bright) glint(ctx, x, y, 8.5, ROLE_COLOR.freeze, 1);
+      if (i < 2 && j === 0) {
+        diamond(ctx, x - 16, y - 4, 2.2, ROLE_COLOR.combine);
+        diamond(ctx, x - 16, y + 4, 2.2, ROLE_COLOR.combine);
+      }
+    }
+    ctx.restore();
+  }
+}
+
+function drawScene1(ctx, view, w, h, interactive) {
+  const L = layoutLevel1(w, h);
+  const { R, rC, rS, freezes, studies, pairPt } = L;
+  const sec = sectors[view.si];
+  const hover = interactive ? state.hover : null;
+  const selFreeze = interactive && state.nodeKey && state.nodeKey.startsWith('freeze-') ? Number(state.nodeKey.slice(7)) : -1;
+
+  drawCompassRing(ctx, R * 0.92, 64, 0.30);
+  for (const rad of [R * 0.22, rC, rS]) {
+    ctx.beginPath(); ctx.arc(0, 0, rad, 0, TAU);
+    ctx.strokeStyle = rad === rS ? 'rgba(130, 174, 194, 0.20)' : 'rgba(130, 174, 194, 0.28)';
+    ctx.lineWidth = 0.7;
+    if (rad === rS) ctx.setLineDash([3, 6]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  bloom(ctx, 0, 0, R * 0.30, 'rgba(210, 170, 108, 0.14)');
+
+  // 4 campaign pair arcs
+  for (let ci = 0; ci < 4; ci++) {
+    const a0 = STUDY_ANGLES[ci * 2] - 0.14;
+    const a1 = STUDY_ANGLES[ci * 2 + 1] + 0.14;
+    const isHot = (hover && ((hover.type === 'study' && Math.floor(hover.bi / 2) === ci) || (hover.type === 'freeze' && hover.ci === ci))) || selFreeze === ci;
+    ctx.beginPath();
+    ctx.arc(0, 0, rS + R * 0.14, a0, a1);
+    ctx.strokeStyle = isHot ? 'rgba(255, 213, 145, 0.42)' : 'rgba(130, 174, 194, 0.18)';
+    ctx.lineWidth = isHot ? 1.4 : 1;
+    ctx.stroke();
+  }
+
+  // Cross-study pair link (sectors 0 & 1, campaign 1)
+  if (view.si < 2) {
+    const s0 = studies[0];
+    const s1 = studies[1];
+    const hotPair = hover && hover.type === 'pair';
+    curve(ctx, s0.x, s0.y, -R * 0.16, -R * 0.56, pairPt.x, pairPt.y, hotPair ? 'rgba(255, 190, 150, 0.85)' : 'rgba(242, 169, 132, 0.42)', hotPair ? 1.6 : 1, [3, 4]);
+    curve(ctx, s1.x, s1.y, R * 0.16, -R * 0.56, pairPt.x, pairPt.y, hotPair ? 'rgba(255, 190, 150, 0.85)' : 'rgba(242, 169, 132, 0.42)', hotPair ? 1.6 : 1, [3, 4]);
+    bloom(ctx, pairPt.x, pairPt.y, hotPair ? 28 : 18, 'rgba(242, 169, 132, 0.36)');
+    diamond(ctx, pairPt.x, pairPt.y, hotPair ? 6.5 : 5, ROLE_COLOR.combine, '#fff1e8');
+  }
+
+  // 8 study star clusters
+  const anyStudyHot = hover && hover.type === 'study';
+  for (let bi = 0; bi < 8; bi++) {
+    const ci = Math.floor(bi / 2);
+    const f = freezes[ci];
+    const s = studies[bi];
+    const isHot = (anyStudyHot && hover.bi === bi) || selFreeze === ci || (hover && hover.type === 'freeze' && hover.ci === ci);
+    const isPilot = PILOT_IDS.has(sec.bets[bi].id);
+    const dim = anyStudyHot && hover.bi !== bi;
+
+    // Curve from freeze hub to study cluster
+    const mx = (f.x + s.x) * 0.5 + (s.x - f.x) * 0.05;
+    const my = (f.y + s.y) * 0.5 - (s.x - f.x) * 0.04;
+    curve(ctx, f.x, f.y, mx, my, s.x, s.y,
+      isHot ? 'rgba(255, 213, 145, 0.78)' : dim ? 'rgba(130, 174, 194, 0.14)' : 'rgba(170, 204, 220, 0.40)',
+      isHot ? 1.6 : 1, [4, 4]);
+
+    bloom(ctx, s.x, s.y, R * (isHot ? 0.17 : 0.13), isHot ? 'rgba(255, 208, 132, 0.34)' : isPilot ? 'rgba(130, 224, 198, 0.22)' : 'rgba(92, 170, 208, 0.20)');
+    if (isHot) {
+      ctx.beginPath(); ctx.arc(s.x, s.y, R * 0.13, 0, TAU);
+      ctx.strokeStyle = 'rgba(255, 213, 145, 0.46)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 4]); ctx.stroke(); ctx.setLineDash([]);
+    }
+
+    // 3 condition fans (8 real stars each = 24 stars) inside each study cluster
+    ctx.save();
+    ctx.translate(s.x, s.y);
+    ctx.globalAlpha = isHot ? 1 : dim ? 0.34 : 0.88;
+    const cr = R * 0.095;
+    for (let li = 0; li < 3; li++) {
+      const ca = s.a + (li - 1) * ((TAU / 3) * 0.98);
+      const br = buildBranch(view.si, bi, li, false);
+      const byKey = Object.fromEntries(br.nodes.map((n) => [n.key, n]));
+      const slotKeys = ['p', 'h', 'ph', 'hh', 't', 'b', 'th', 'bh'];
+      for (let idx = 0; idx < 8; idx++) {
+        const ring = Math.floor(idx / 2);
+        const side = idx % 2 === 0 ? -1 : 1;
+        const rad = cr * (0.28 + ring * 0.23);
+        const ang = ca + side * 0.26;
+        const px = Math.cos(ang) * rad;
+        const py = Math.sin(ang) * rad;
+        if (ring === 0) {
+          ctx.strokeStyle = 'rgba(180, 210, 225, 0.32)';
+          ctx.lineWidth = 0.6;
+          ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(px, py); ctx.stroke();
+        } else {
+          const pr = cr * (0.28 + (ring - 1) * 0.23);
+          const ppx = Math.cos(ang) * pr;
+          const ppy = Math.sin(ang) * pr;
+          ctx.strokeStyle = 'rgba(180, 210, 225, 0.28)';
+          ctx.lineWidth = 0.55;
+          ctx.beginPath(); ctx.moveTo(ppx, ppy); ctx.lineTo(px, py); ctx.stroke();
+        }
+        const nObj = byKey[slotKeys[idx]];
+        const lm = nObj && live.loaded ? liveMeta(getLiveNode(nObj.id), null) : null;
+        const col = lm ? lm.color : (ring % 2 === 1 ? ROLE_COLOR.holdout : idx === 5 ? ROLE_COLOR.combine : ROLE_COLOR.dev);
+        dot(ctx, px, py, lm ? (isHot ? 2.6 : 2.2) : (isHot ? 2.1 : 1.7), col);
+      }
+    }
+    const stCount = live.loaded ? live.studyCounts[`${view.si}:${bi}`] : null;
+    const stPip = stCount ? dominantPip(stCount) : null;
+    const stCenterCol = stPip === 'graduated' ? '#6fe3bd' : stPip === 'running' ? '#7cd8ff' : stPip === 'rolled-back' ? '#f0877a' : stPip === 'held' ? '#f2b84b' : (isPilot ? ROLE_COLOR.freeze : '#e4f3fc');
+    dot(ctx, 0, 0, isHot ? 4.2 : 3.2, stCenterCol);
+    if (isPilot || isHot || (stCount && countTotalLive(stCount) > 0)) glint(ctx, 0, 0, isHot ? 9 : 6.5, stCenterCol, 1);
+    if (stCount && stCount.added > 0) hollowRing(ctx, cr * 0.45, -cr * 0.45, 3.2, '#6fe3bd', false);
+    ctx.restore();
+  }
+
+  // 4 campaign freeze stars
+  for (let ci = 0; ci < 4; ci++) {
+    const f = freezes[ci];
+    const isSel = selFreeze === ci;
+    const isHot = isSel || (hover && hover.type === 'freeze' && hover.ci === ci);
+    bloom(ctx, f.x, f.y, isHot ? 24 : 15, 'rgba(248, 207, 140, 0.45)');
+    dot(ctx, f.x, f.y, isHot ? 6.2 : 4.8, ROLE_COLOR.freeze);
+    glint(ctx, f.x, f.y, isHot ? 13 : 9, ROLE_COLOR.freeze, 1.1);
+    if (isSel) {
+      ctx.beginPath(); ctx.arc(f.x, f.y, 12, 0, TAU);
+      ctx.strokeStyle = '#fff3dc'; ctx.lineWidth = 1.4; ctx.stroke();
+    }
+  }
+}
+
+function studySatPos(L, li, parentKey, idx) {
+  const pt = parentKey === 'freeze' ? { x: 0, y: 0, a: -Math.PI / 2 } : L.lanes[li].pts[parentKey];
+  if (!pt) return { x: 0, y: 0, px: 0, py: 0 };
+  const ang = (pt.a != null ? pt.a : -Math.PI / 2) + (idx === 0 ? 0.34 : (idx % 2 === 0 ? 1 : -1) * (0.34 + idx * 0.2));
+  return { x: pt.x + Math.cos(ang) * 16, y: pt.y + Math.sin(ang) * 16, px: pt.x, py: pt.y };
+}
+
+function branchSatPos(L, parentKey, idx, isPair) {
+  const pt = L.pts[parentKey] || L.pts.freeze || { x: 0, y: 0 };
+  let dx = pt.x < 0 ? 22 : -22;
+  let dy = idx * 14;
+  if (parentKey === 'freeze' || (isPair && (parentKey === 'b' || parentKey === 'bh'))) {
+    dx = 24;
+    dy = idx * 14;
+  }
+  return { x: pt.x + dx, y: pt.y + dy, px: pt.x, py: pt.y };
+}
+
+function drawScene2(ctx, view, w, h, interactive) {
+  const L = layoutLevel2(w, h);
+  const { R, rings, lanes, pairSat } = L;
+  const hover = interactive ? state.hover : null;
+  const selKey = interactive ? state.nodeKey : null;
+  const activeKey = (hover && hover.type === 'node2') ? hover.key : selKey;
+  const activeLane = (hover && hover.type === 'lane') ? hover.li
+    : (activeKey && activeKey !== 'freeze') ? Number(activeKey.split(':')[0])
+    : 0;
+  const hoverLane = (hover && hover.type === 'lane') ? hover.li : -1;
+
+  drawCompassRing(ctx, R * 0.96, 48, 0.24);
+  const ringNames = ['SCREEN', 'HOLDOUT', 'REFINE', 'CONFIRM'];
+  rings.forEach((rad, i) => {
+    ctx.beginPath(); ctx.arc(0, 0, rad, 0, TAU);
+    ctx.strokeStyle = 'rgba(136, 178, 198, 0.20)';
+    ctx.lineWidth = 0.7;
+    ctx.setLineDash([2, 6]); ctx.stroke(); ctx.setLineDash([]);
+    if (w >= 620) {
+      ctx.save();
+      ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.fillStyle = 'rgba(168, 198, 214, 0.42)';
+      ctx.textAlign = 'center';
+      ctx.fillText(ringNames[i], 0, rad + 13);
+      ctx.restore();
+    }
+  });
+
+  // 3 sector divider rays
+  for (const deg of [-150, -30, 90]) {
+    const a = (deg * Math.PI) / 180;
+    ctx.strokeStyle = 'rgba(136, 178, 198, 0.16)';
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * R * 0.16, Math.sin(a) * R * 0.16);
+    ctx.lineTo(Math.cos(a) * R * 0.95, Math.sin(a) * R * 0.95);
+    ctx.stroke();
+  }
+
+  // Soft wedge tint for hovered condition
+  if (hoverLane !== -1) {
+    const ca = LANE_ANGLES[hoverLane];
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, R * 0.94, ca - Math.PI / 3, ca + Math.PI / 3);
+    ctx.closePath();
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 0.94);
+    g.addColorStop(0, 'rgba(255, 213, 145, 0.04)');
+    g.addColorStop(1, 'rgba(255, 213, 145, 0.10)');
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Build combined edge list for lineage highlighting
+  const allEdges = [];
+  for (let li = 0; li < 3; li++) {
+    const pairs = [
+      ['freeze', `${li}:p`, 0], ['freeze', `${li}:h`, 0],
+      [`${li}:p`, `${li}:ph`, 1], [`${li}:h`, `${li}:hh`, 1],
+      [`${li}:ph`, `${li}:t`, 2], [`${li}:ph`, `${li}:b`, 2], [`${li}:hh`, `${li}:b`, 2],
+      [`${li}:t`, `${li}:th`, 1], [`${li}:b`, `${li}:bh`, 1],
+    ];
+    for (const [from, to, tier] of pairs) allEdges.push({ from, to, tier, li });
+  }
+  const lin = activeKey ? lineage(allEdges, activeKey) : null;
+  const posOf = (key) => {
+    if (key === 'freeze') return { x: 0, y: 0 };
+    const [li, slot] = key.split(':');
+    return lanes[Number(li)].pts[slot];
+  };
+
+  // Draw edges
+  for (const e of allEdges) {
+    const p1 = posOf(e.from);
+    const p2 = posOf(e.to);
+    const isUp = lin && lin.up.has(e.from) && lin.up.has(e.to);
+    const isDown = lin && lin.down.has(e.from) && lin.down.has(e.to);
+    const inHoverLane = hoverLane === e.li;
+    const dim = (lin && !isUp && !isDown) || (hoverLane !== -1 && !inHoverLane);
+    const mx = (p1.x + p2.x) * 0.5;
+    const my = (p1.y + p2.y) * 0.5;
+    const isDiag = e.from.endsWith(':ph') && e.to.endsWith(':b');
+    const col = isUp ? 'rgba(255, 213, 145, 0.88)'
+      : isDown ? 'rgba(118, 232, 194, 0.85)'
+      : inHoverLane ? 'rgba(218, 238, 248, 0.68)'
+      : dim ? 'rgba(136, 178, 198, 0.12)'
+      : 'rgba(164, 200, 218, 0.36)';
+    curve(ctx, p1.x, p1.y, isDiag ? mx * 1.06 : mx, isDiag ? my * 1.06 : my, p2.x, p2.y, col, (isUp || isDown) ? 2 : 1.15, e.tier === 0 ? [4, 4] : null);
+  }
+
+  // Optional cross-study pair satellite link
+  if (hasCrossPair(view.si, view.bi)) {
+    const src = lanes[0].pts.ph;
+    const hotPair = hover && hover.type === 'pair';
+    curve(ctx, src.x, src.y, (src.x + pairSat.x) * 0.5 + 16, (src.y + pairSat.y) * 0.5 - 10, pairSat.x, pairSat.y,
+      hotPair ? 'rgba(255, 190, 150, 0.88)' : 'rgba(242, 169, 132, 0.42)', hotPair ? 1.8 : 1.1, [4, 4]);
+    bloom(ctx, pairSat.x, pairSat.y, hotPair ? 26 : 16, 'rgba(242, 169, 132, 0.38)');
+    diamond(ctx, pairSat.x, pairSat.y, hotPair ? 7 : 5.2, ROLE_COLOR.combine, '#fff1e8');
+  }
+
+  // Draw 24 stars
+  const shortTags = { p: 'Primary', h: 'Hedge', ph: 'Holdout A', hh: 'Holdout B', t: 'Trim', b: 'Combine', th: 'Trim hold.', bh: 'Joint hold.' };
+  const roles = { p: 'dev', h: 'dev', ph: 'holdout', hh: 'holdout', t: 'dev', b: 'combine', th: 'holdout', bh: 'holdout' };
+  const slots = ['p', 'h', 'ph', 'hh', 't', 'b', 'th', 'bh'];
+
+  for (let li = 0; li < 3; li++) {
+    const branch = buildBranch(view.si, view.bi, li, false);
+    const byKey = Object.fromEntries(branch.nodes.map((n) => [n.key, n]));
+    for (const slot of slots) {
+      const key = `${li}:${slot}`;
+      const pt = lanes[li].pts[slot];
+      const node = byKey[slot];
+      const isSel = selKey === key;
+      const isHot = (hover && hover.type === 'node2' && hover.key === key) || isSel;
+      const inLin = lin && (lin.up.has(key) || lin.down.has(key));
+      const dim = (lin && !inLin) || (hoverLane !== -1 && hoverLane !== li);
+      const ln = live.loaded ? getLiveNode(node.id) : null;
+      const lm = ln ? liveMeta(ln, null) : null;
+      const col = lm ? lm.color : ROLE_COLOR[roles[slot]];
+      const rad = isHot ? 7.5 : inLin ? 6.2 : 5.2;
+
+      ctx.save();
+      ctx.globalAlpha = dim ? 0.25 : lm && lm.cat === 'pruned' ? 0.45 : 1;
+      bloom(ctx, pt.x, pt.y, isHot ? 26 : 15, col + '55');
+      if (roles[slot] === 'combine') {
+        diamond(ctx, pt.x, pt.y, rad * 0.9, col, isHot ? '#fff' : null);
+      } else {
+        dot(ctx, pt.x, pt.y, rad, col);
+      }
+      if (lm && lm.ring) {
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, rad + 4, 0, lm.cat === 'active' && ln && ln.pct > 0 ? TAU * clamp(ln.pct / 100, 0.08, 1) : TAU);
+        ctx.strokeStyle = lm.color; ctx.lineWidth = 1.4; ctx.stroke();
+      } else if (node.pilot) {
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, rad + 4.5, 0, TAU);
+        ctx.strokeStyle = 'rgba(248, 207, 140, 0.78)'; ctx.lineWidth = 1.2; ctx.stroke();
+      }
+      if (isSel) {
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, rad + 6, 0, TAU);
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.stroke();
+      }
+      ctx.restore();
+
+      // Inline readable micro-labels for the active condition on desktop
+      if (w >= 620 && li === activeLane && (!dim || isHot)) {
+        ctx.save();
+        ctx.font = `${isHot ? '600 ' : ''}12px system-ui, -apple-system, sans-serif`;
+        ctx.fillStyle = isHot ? '#ffd591' : 'rgba(226, 239, 246, 0.84)';
+        const dx = pt.side < 0 ? -12 : 12;
+        ctx.textAlign = pt.side < 0 ? 'right' : 'left';
+        ctx.textBaseline = 'middle';
+        // Avoid pushing left/right labels toward center on bottom wedges
+        if (li === 1) {
+          ctx.textAlign = pt.side < 0 ? 'left' : 'right';
+          ctx.fillText(shortTags[slot], pt.x + (pt.side < 0 ? 11 : -11), pt.y + (pt.side < 0 ? -12 : 13));
+        } else if (li === 2) {
+          ctx.textAlign = pt.side < 0 ? 'left' : 'right';
+          ctx.fillText(shortTags[slot], pt.x + (pt.side < 0 ? 11 : -11), pt.y + (pt.side < 0 ? 13 : -12));
+        } else {
+          ctx.fillText(shortTags[slot], pt.x + dx, pt.y);
+        }
+        ctx.restore();
+      }
+    }
+  }
+
+  // Center Freeze star
+  const fzNode = freezeNode(view.si, Math.floor(view.bi / 2));
+  const fzLive = live.loaded ? liveMeta(getLiveNode(fzNode.id), null) : null;
+  const fzCol = fzLive ? fzLive.color : ROLE_COLOR.freeze;
+  const fSel = selKey === 'freeze';
+  const fHot = fSel || (hover && hover.type === 'node2' && hover.key === 'freeze');
+  bloom(ctx, 0, 0, fHot ? 38 : 26, 'rgba(248, 207, 140, 0.5)');
+  dot(ctx, 0, 0, fHot ? 9.5 : 8, fzCol);
+  glint(ctx, 0, 0, fHot ? 20 : 14, fzCol, 1.3);
+  if (fSel) {
+    ctx.beginPath(); ctx.arc(0, 0, 15, 0, TAU);
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6; ctx.stroke();
+  }
+
+  // Hollow-ring satellite stars for Tatrix-added nodes in this study
+  if (live.loaded) {
+    const added = getStudyAdded(view.si, view.bi);
+    const byParent = {};
+    for (const an of added) {
+      const pk = `${an._loc.li}:${an._loc.parentKey}`;
+      const idx = byParent[pk] || 0;
+      byParent[pk] = idx + 1;
+      const sp = studySatPos(L, an._loc.li, an._loc.parentKey, idx);
+      const am = liveMeta(getLiveNode(an.id), an);
+      const scol = am ? am.color : '#8fead0';
+      curve(ctx, sp.px, sp.py, (sp.px + sp.x) * 0.5, (sp.py + sp.y) * 0.5, sp.x, sp.y, 'rgba(143, 234, 208, 0.45)', 0.9, [2, 3]);
+      hollowRing(ctx, sp.x, sp.y, 4.4, scol, interactive && state.addedId === an.id);
+    }
+  }
+}
+
+function drawScene3(ctx, view, w, h, interactive) {
+  const L = layoutLevel3(w, h, view.pair);
+  const { R, ys, pts } = L;
+  const branch = buildBranch(view.si, view.bi, view.li, view.pair);
+  const isLive = interactive && useLiveBranchView();
+  const sim = isLive ? null : simulateStates(branch, typeof state.scenario === 'number' ? state.scenario : 0, state.step);
+  const liveNodes = {};
+  if (isLive) {
+    for (const n of branch.nodes) {
+      const ln = getLiveNode(n.id);
+      liveNodes[n.key] = { ln, lm: ln ? liveMeta(ln, null) : null };
+    }
+  }
+  const hover = interactive ? state.hover : null;
+  const selKey = interactive ? state.nodeKey : null;
+  const focusKey = (hover && hover.type === 'node3') ? hover.key : selKey;
+  const lin = focusKey ? lineage(branch.edges, focusKey) : null;
+
+  drawCompassRing(ctx, R, 64, 0.28);
+
+  // Delicate wave arcs radiating from the Freeze star, clipped to compass lens
+  ctx.save();
+  ctx.beginPath(); ctx.arc(0, 0, R * 0.955, 0, TAU); ctx.clip();
+  const fy = ys[0];
+  for (let i = 1; i <= 4; i++) {
+    const rad = ys[i] - fy;
+    ctx.beginPath(); ctx.arc(0, fy, rad, 0, TAU);
+    ctx.strokeStyle = 'rgba(136, 178, 198, 0.16)';
+    ctx.lineWidth = 0.7;
+    ctx.setLineDash([2, 6]); ctx.stroke(); ctx.setLineDash([]);
+  }
+  ctx.restore();
+
+  // Draw directed curved DAG edges
+  for (const e of branch.edges) {
+    const p1 = pts[e.from];
+    const p2 = pts[e.to];
+    const isUp = lin && lin.up.has(e.from) && lin.up.has(e.to);
+    const isDown = lin && lin.down.has(e.from) && lin.down.has(e.to);
+    const dim = lin && !isUp && !isDown;
+
+    let col = 'rgba(168, 204, 222, 0.42)';
+    let dash = e.tier === 0 ? [5, 5] : null;
+    let stToForBadge = 'wait';
+
+    if (isLive) {
+      const mFrom = liveNodes[e.from].lm;
+      const mTo = liveNodes[e.to].lm;
+      const cFrom = mFrom ? mFrom.cat : 'waiting';
+      const cTo = mTo ? mTo.cat : 'waiting';
+      if (cFrom === 'rolled_back' || cFrom === 'pruned' || cTo === 'pruned') {
+        col = 'rgba(140, 166, 182, 0.24)';
+        dash = [3, 5];
+        stToForBadge = 'skip';
+      } else if (cFrom === 'held' || cTo === 'held') {
+        col = 'rgba(242, 184, 75, 0.42)';
+        dash = [4, 4];
+        stToForBadge = 'hold';
+      } else if ((cFrom === 'graduated' || cFrom === 'active') && cTo !== 'waiting') {
+        col = 'rgba(116, 226, 188, 0.80)';
+        stToForBadge = 'pass';
+      }
+    } else {
+      const stFrom = sim[e.from];
+      const stTo = sim[e.to];
+      stToForBadge = stTo;
+      if (stFrom === 'fail' || stFrom === 'skip' || stTo === 'skip') {
+        col = 'rgba(140, 166, 182, 0.22)';
+        dash = [3, 5];
+      } else if (stFrom === 'hold' || stFrom === 'locked') {
+        col = 'rgba(248, 207, 140, 0.34)';
+        dash = [4, 4];
+      } else if (stFrom === 'pass' && stTo !== 'wait') {
+        col = 'rgba(116, 226, 188, 0.78)';
+      }
+    }
+    if (isUp) col = 'rgba(255, 213, 145, 0.92)';
+    if (isDown && stToForBadge !== 'skip') col = 'rgba(122, 236, 196, 0.92)';
+    if (dim) {
+      ctx.save(); ctx.globalAlpha = 0.22;
+    }
+
+    const midY = (p1.y + p2.y) * 0.5;
+    cubic(ctx, p1.x, p1.y, p1.x, midY, p2.x, midY, p2.x, p2.y, col, (isUp || isDown) ? 2.4 : 1.5, dash);
+
+    // Subtle tier badge when highlighted or on desktop join edges
+    if (w >= 540 && (isUp || isDown)) {
+      const mx = (p1.x + p2.x) * 0.5;
+      const badge = e.tier === 0 ? 'interface' : `tier ${e.tier}`;
+      ctx.save();
+      ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
+      const tw = ctx.measureText(badge).width + 10;
+      ctx.fillStyle = 'rgba(7, 20, 32, 0.92)';
+      ctx.beginPath();
+      ctx.roundRect(mx - tw / 2, midY - 10, tw, 20, 6);
+      ctx.fill();
+      ctx.fillStyle = stToForBadge === 'skip' ? '#9eb6c4' : (stToForBadge === 'hold' || stToForBadge === 'locked') ? '#ffd992' : isUp ? '#ffd591' : '#8cf0cc';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(badge, mx, midY);
+      ctx.restore();
+    }
+    if (dim) ctx.restore();
+  }
+
+  // Draw star orbs
+  for (const n of branch.nodes) {
+    const pt = pts[n.key];
+    const isSel = selKey === n.key;
+    const isHot = (hover && hover.type === 'node3' && hover.key === n.key) || isSel;
+
+    let col = ROLE_COLOR[n.role];
+    let ring = null;
+    let isPrunedOrSkip = false;
+    let isPassOrGrad = false;
+    let isWait = false;
+    let pctArc = 0;
+
+    if (isLive) {
+      const { ln, lm } = liveNodes[n.key];
+      if (lm) {
+        col = lm.color;
+        ring = lm.ring;
+        isPrunedOrSkip = lm.cat === 'pruned';
+        isPassOrGrad = lm.cat === 'graduated';
+        if (lm.cat === 'active' && ln && typeof ln.pct === 'number' && ln.pct > 0) pctArc = ln.pct;
+      } else {
+        isWait = true;
+      }
+    } else {
+      const st = sim[n.key];
+      isPrunedOrSkip = st === 'skip';
+      isPassOrGrad = st === 'pass';
+      isWait = st === 'wait';
+      if (st === 'pass') { col = n.key === 'freeze' ? '#f8cf8c' : '#6fe3bd'; ring = 'rgba(111, 227, 189, 0.55)'; }
+      else if (st === 'fail') { col = '#f0877a'; ring = 'rgba(240, 135, 122, 0.58)'; }
+      else if (st === 'hold' || st === 'locked') { col = '#f2c472'; ring = 'rgba(242, 196, 114, 0.48)'; }
+      else if (st === 'skip') { col = '#6f8b9c'; }
+    }
+
+    const dim = (lin && !lin.up.has(n.key) && !lin.down.has(n.key)) || isPrunedOrSkip;
+    const rad = n.key === 'freeze' ? 11 : n.role === 'combine' ? 10 : 9;
+    ctx.save();
+    ctx.globalAlpha = dim && !isHot ? 0.34 : 1;
+    if (!isPrunedOrSkip) bloom(ctx, pt.x, pt.y, isHot ? 36 : 24, col + '52');
+    if (n.role === 'combine') {
+      diamond(ctx, pt.x, pt.y, rad * 0.92, col, isHot ? '#ffffff' : null);
+    } else {
+      dot(ctx, pt.x, pt.y, rad, col);
+    }
+    if (n.key === 'freeze' || isPassOrGrad) {
+      glint(ctx, pt.x, pt.y, isHot ? 20 : 15, col, 1.2);
+    }
+    if (ring) {
+      ctx.beginPath();
+      const arcEnd = pctArc > 0 ? TAU * clamp(pctArc / 100, 0.08, 1) - Math.PI / 2 : TAU;
+      ctx.arc(pt.x, pt.y, rad + 5, pctArc > 0 ? -Math.PI / 2 : 0, arcEnd);
+      ctx.strokeStyle = pctArc > 0 ? col : ring; ctx.lineWidth = pctArc > 0 ? 2 : 1.4; ctx.stroke();
+    }
+    if (n.pilot && isWait) {
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, rad + 5, 0, TAU);
+      ctx.strokeStyle = 'rgba(248, 207, 140, 0.78)'; ctx.lineWidth = 1.3; ctx.stroke();
+    }
+    if (isSel) {
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, rad + 8, 0, TAU);
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.8; ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Tatrix-added hollow-ring satellite stars (shown in live view)
+  if (isLive) {
+    const added = getBranchAdded(view.si, view.bi, view.li, view.pair);
+    const byParent = {};
+    for (const an of added) {
+      const pk = an._loc.parentKey;
+      const idx = byParent[pk] || 0;
+      byParent[pk] = idx + 1;
+      const sp = branchSatPos(L, pk, idx, view.pair);
+      const am = liveMeta(getLiveNode(an.id), an);
+      const scol = am ? am.color : '#8fead0';
+      curve(ctx, sp.px, sp.py, (sp.px + sp.x) * 0.5, (sp.py + sp.y) * 0.5, sp.x, sp.y, 'rgba(143, 234, 208, 0.52)', 1, [3, 3]);
+      bloom(ctx, sp.x, sp.y, 14, scol + '44');
+      hollowRing(ctx, sp.x, sp.y, 5.5, scol, interactive && state.addedId === an.id);
+    }
+  }
+}
+
+function drawScene(ctx, view, w, h, interactive) {
+  if (view.depth === 0) drawScene0(ctx, view, w, h, interactive);
+  else if (view.depth === 1) drawScene1(ctx, view, w, h, interactive);
+  else if (view.depth === 2) drawScene2(ctx, view, w, h, interactive);
+  else drawScene3(ctx, view, w, h, interactive);
+}
+
+function drawStarfield(ctx, w, h, zoomShift) {
+  const rand = makeRand(9187);
+  ctx.save();
+  ctx.scale(1 + zoomShift * 0.08, 1 + zoomShift * 0.08);
+  for (let i = 0; i < 420; i++) {
+    const x = (rand() - 0.5) * w * 1.1;
+    const y = (rand() - 0.5) * h * 1.1;
+    const sz = 0.35 + rand() * 0.65;
+    const a = 0.06 + rand() * 0.24;
+    dot(ctx, x, y, sz, `rgba(195, 220, 236, ${a})`);
+  }
+  ctx.restore();
+}
+
+function renderCanvas(now) {
+  const box = $('map');
+  const w = box.clientWidth;
+  const h = box.clientHeight;
+  if (!w || !h) return;
+
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const c = $('sky');
+  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
+    c.width = Math.round(w * dpr);
+    c.height = Math.round(h * dpr);
+  }
+  const ctx = c.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  ctx.translate(w / 2, h / 2);
+
+  if (anim) {
+    const t = clamp((now - anim.start) / anim.dur, 0, 1);
+    const e = 1 - Math.pow(1 - t, 3);
+    const A = anim.anchor;
+    drawStarfield(ctx, w, h, anim.dir > 0 ? anim.from.depth + e : anim.from.depth - e);
+
+    // Outgoing scene
+    const aOut = Math.max(0, 1 - e * 1.4);
+    if (aOut > 0.005) {
+      ctx.save();
+      ctx.globalAlpha = aOut;
+      if (anim.dir > 0) {
+        const s = 1 + e * 2.2;
+        ctx.translate(-A.x * e * s, -A.y * e * s);
+        ctx.scale(s, s);
+      } else {
+        const s = 1 - e * 0.72;
+        ctx.translate(A.x * e, A.y * e);
+        ctx.scale(s, s);
+      }
+      drawScene(ctx, anim.from, w, h, false);
+      ctx.restore();
+    }
+
+    // Incoming scene
+    const aIn = clamp((e - 0.1) / 0.72, 0, 1);
+    if (aIn > 0.005) {
+      ctx.save();
+      ctx.globalAlpha = aIn;
+      if (anim.dir > 0) {
+        const s = 0.28 + e * 0.72;
+        ctx.translate(A.x * (1 - e), A.y * (1 - e));
+        ctx.scale(s, s);
+      } else {
+        const s = 1 + (1 - e) * 2.0;
+        ctx.translate(-A.x * (1 - e) * s, -A.y * (1 - e) * s);
+        ctx.scale(s, s);
+      }
+      drawScene(ctx, anim.to, w, h, true);
+      ctx.restore();
+    }
+
+    if (t < 1) {
+      if (t > 0.48 && $('overlay').classList.contains('fading')) {
+        $('overlay').classList.remove('fading');
+      }
+      rafId = requestAnimationFrame(renderCanvas);
+    } else {
+      anim = null;
+      $('overlay').classList.remove('fading');
+      rafId = 0;
+      renderCanvas(now);
+    }
+    return;
+  }
+
+  drawStarfield(ctx, w, h, state.depth);
+  drawScene(ctx, state, w, h, true);
+}
+
+function scheduleDraw() {
+  if (rafId) return;
+  rafId = requestAnimationFrame((t) => {
+    rafId = 0;
+    renderCanvas(t);
+  });
+}
+
+// Overlay DOM hit targets & crisp labels
+function mkBtn(cls, label, fn) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = cls;
+  if (label) b.setAttribute('aria-label', label);
+  b.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
+  return b;
+}
+
+function place(el, x, y, w, h) {
+  el.style.left = `${w / 2 + x}px`;
+  el.style.top = `${h / 2 + y}px`;
+}
+
+function rebuildOverlay() {
+  const box = $('map');
+  const ov = $('overlay');
+  const w = box.clientWidth;
+  const h = box.clientHeight;
+  ov.replaceChildren();
+  if (!w || !h) return;
+
+  const compact = w < 560;
+  box.classList.toggle('compact', compact);
+
+  if (state.depth === 0) {
+    const R = atlasRadius(w, h);
+    const rL = R * (compact ? 1.02 : 1.05);
+
+    const hub = document.createElement('div');
+    hub.className = 'center-hub passive';
+    hub.id = 'hub';
+    ov.append(hub);
+    updateHub();
+
+    sectors.forEach((s, i) => {
+      const a = sectorAngle(i);
+      const sc = live.loaded ? live.sectorCounts[i] : null;
+      const scTot = sc ? countTotalLive(sc) : 0;
+      const scPip = sc ? dominantPip(sc) : null;
+      const scSummary = scTot > 0 ? `, ${formatLiveCompactCounts(sc)}` : '';
+      const b = mkBtn('orbit-btn' + (i === 0 ? ' pilot-mark' : ''), `Zoom into ${num(i)} ${s.name}, ${sectorNodes(i)} nodes${scSummary}`, () => zoomTo({ depth: 1, si: i, bi: 0, li: 0, pair: false }));
+      b.dataset.si = i;
+      const pipHTML = scPip ? `<i class="live-pip ${scPip}" aria-hidden="true"></i>` : '';
+      b.innerHTML = `<strong>${num(i)}${scTot > 0 ? ` · ${scTot}` : ''}${pipHTML}</strong><span>${esc(s.name)}</span>`;
+      const lx = clamp(Math.cos(a) * rL, -w / 2 + (compact ? 22 : 66), w / 2 - (compact ? 22 : 66));
+      const ly = clamp(Math.sin(a) * rL, -h / 2 + 24, h / 2 - 24);
+      place(b, lx, ly, w, h);
+      b.addEventListener('pointerenter', () => setHover({ type: 'sector', si: i }));
+      b.addEventListener('pointerleave', () => setHover(null));
+      b.addEventListener('focus', () => setHover({ type: 'sector', si: i }));
+      b.addEventListener('blur', () => setHover(null));
+      ov.append(b);
+    });
+    return;
+  }
+
+  if (state.depth === 1) {
+    const L = layoutLevel1(w, h);
+    const sec = sectors[state.si];
+
+    const hub = mkBtn('center-hub', `Zoom out from ${sec.name} to full atlas`, zoomOut);
+    hub.id = 'hub';
+    ov.append(hub);
+    updateHub();
+
+    // 4 freeze hub hits
+    L.freezes.forEach((f, ci) => {
+      const key = `freeze-${ci}`;
+      const b = mkBtn('star-hit', `Inspect ${campaignId(state.si, ci)} freeze gate`, () => {
+        state.addedId = null;
+        state.nodeKey = state.nodeKey === key ? null : key;
+        sync();
+      });
+      b.setAttribute('aria-pressed', state.nodeKey === key);
+      place(b, f.x, f.y, w, h);
+      b.addEventListener('pointerenter', () => setHover({ type: 'freeze', ci }));
+      b.addEventListener('pointerleave', () => setHover(null));
+      b.addEventListener('focus', () => setHover({ type: 'freeze', ci }));
+      b.addEventListener('blur', () => setHover(null));
+      ov.append(b);
+    });
+
+    // Cross-study pair pill
+    if (state.si < 2) {
+      const p = mkBtn('pair-pill', `Zoom into ${pairName(state.si)} two-study pair`, () => {
+        zoomTo({ depth: 3, si: state.si, bi: 0, li: 0, pair: true });
+      });
+      p.textContent = compact ? 'Pair ↗' : `${pairName(state.si)} ↗`;
+      place(p, L.pairPt.lx, L.pairPt.ly, w, h);
+      p.addEventListener('pointerenter', () => setHover({ type: 'pair' }));
+      p.addEventListener('pointerleave', () => setHover(null));
+      p.addEventListener('focus', () => setHover({ type: 'pair' }));
+      p.addEventListener('blur', () => setHover(null));
+      ov.append(p);
+    }
+
+    // 8 study labels
+    L.studies.forEach((s, bi) => {
+      const bet = sec.bets[bi];
+      const isPilot = PILOT_IDS.has(bet.id);
+      const sc = live.loaded ? live.studyCounts[`${state.si}:${bi}`] : null;
+      const scTot = sc ? countTotalLive(sc) : 0;
+      const scPip = sc ? dominantPip(sc) : null;
+      const b = mkBtn('study-btn' + (isPilot ? ' is-pilot' : ''), `Zoom into ${bet.name}, 24 planned nodes${scTot > 0 ? ', ' + formatLiveCompactCounts(sc) : ''}`, () => {
+        zoomTo({ depth: 2, si: state.si, bi, li: 0, pair: false });
+      });
+      b.dataset.bi = bi;
+      let subHTML = compact ? num(bi) : isPilot ? 'pilot' : `${num(bi)}`;
+      if (scTot > 0) {
+        const shortTag = sc.active ? `${sc.active} act` : sc.graduated ? `${sc.graduated} grad` : sc.rolled_back ? `${sc.rolled_back} rb` : sc.held ? `${sc.held} held` : sc.added ? `+${sc.added}` : `${sc.pruned} prn`;
+        subHTML = `<i class="live-pip ${scPip}" aria-hidden="true"></i> ${esc(compact ? String(scTot) : shortTag)}`;
+      }
+      b.innerHTML = `<span class="study-name">${esc(bet.name)}</span><small>${subHTML}</small>`;
+      place(b, s.lx, s.ly, w, h);
+      b.addEventListener('pointerenter', () => setHover({ type: 'study', bi }));
+      b.addEventListener('pointerleave', () => setHover(null));
+      b.addEventListener('focus', () => setHover({ type: 'study', bi }));
+      b.addEventListener('blur', () => setHover(null));
+      ov.append(b);
+    });
+    return;
+  }
+
+  if (state.depth === 2) {
+    const L = layoutLevel2(w, h);
+    const sec = sectors[state.si];
+    const bet = sec.bets[state.bi];
+    const fz = freezeNode(state.si, Math.floor(state.bi / 2));
+
+    // Center freeze button
+    const fb = mkBtn('freeze-tag', `Inspect Freeze gate ${fz.id}`, () => {
+      state.addedId = null;
+      state.nodeKey = state.nodeKey === 'freeze' ? null : 'freeze';
+      sync();
+    });
+    fb.textContent = 'Freeze';
+    fb.setAttribute('aria-pressed', state.nodeKey === 'freeze');
+    place(fb, 0, 8, w, h);
+    fb.addEventListener('pointerenter', () => setHover({ type: 'node2', key: 'freeze', title: 'Freeze', sub: fz.roleLabel }));
+    fb.addEventListener('pointerleave', () => setHover(null));
+    fb.addEventListener('focus', () => setHover({ type: 'node2', key: 'freeze', title: 'Freeze', sub: fz.roleLabel }));
+    fb.addEventListener('blur', () => setHover(null));
+    ov.append(fb);
+
+    // 3 condition rim zoom buttons
+    L.lanes.forEach((lane, li) => {
+      const cname = capFirst(laneName(state.si, li));
+      const lc = live.loaded ? live.laneCounts[`${state.si}:${state.bi}:${li}`] : null;
+      const lcSummary = lc && countTotalLive(lc) > 0 ? formatLiveCompactCounts(lc) : '';
+      const b = mkBtn('cond-btn', `Zoom into ${laneShort(li)} branch: ${cname}`, () => {
+        zoomTo({ depth: 3, si: state.si, bi: state.bi, li, pair: false });
+      });
+      b.dataset.li = li;
+      b.innerHTML = compact
+        ? `${esc(laneShort(li))} →`
+        : `${esc(laneShort(li))} → <span>${esc(lcSummary || (li === 0 ? 'Standard cohort' : cname))}</span>`;
+      place(b, lane.lx, lane.ly, w, h);
+      b.addEventListener('pointerenter', () => setHover({ type: 'lane', li }));
+      b.addEventListener('pointerleave', () => setHover(null));
+      b.addEventListener('focus', () => setHover({ type: 'lane', li }));
+      b.addEventListener('blur', () => setHover(null));
+      ov.append(b);
+    });
+
+    // Optional cross-study pair satellite button
+    if (hasCrossPair(state.si, state.bi)) {
+      const p = mkBtn('pair-pill', `Zoom into ${pairName(state.si)} two-study pair`, () => {
+        zoomTo({ depth: 3, si: state.si, bi: state.bi, li: 0, pair: true });
+      });
+      p.textContent = compact ? 'Pair ↗' : `${pairName(state.si)} ↗`;
+      place(p, clamp(L.pairSat.x + (compact ? 4 : 18), -w / 2 + 44, w / 2 - 44), L.pairSat.y - 24, w, h);
+      p.addEventListener('pointerenter', () => setHover({ type: 'pair' }));
+      p.addEventListener('pointerleave', () => setHover(null));
+      p.addEventListener('focus', () => setHover({ type: 'pair' }));
+      p.addEventListener('blur', () => setHover(null));
+      ov.append(p);
+    }
+
+    // 24 individual star hits
+    for (let li = 0; li < 3; li++) {
+      const branch = buildBranch(state.si, state.bi, li, false);
+      for (const n of branch.nodes) {
+        if (n.key === 'freeze') continue;
+        const key = `${li}:${n.key}`;
+        const pt = L.lanes[li].pts[n.key];
+        const lm = live.loaded ? liveMeta(getLiveNode(n.id), null) : null;
+        const b = mkBtn('star-hit', `${n.label}, ${laneShort(li)} — ${n.id}${lm ? ' (' + lm.label + ')' : ''}`, () => {
+          state.addedId = null;
+          state.nodeKey = state.nodeKey === key ? null : key;
+          sync();
+        });
+        b.addEventListener('dblclick', (e) => {
+          e.stopPropagation();
+          zoomTo({ depth: 3, si: state.si, bi: state.bi, li, pair: false, nodeKey: n.key });
+        });
+        b.setAttribute('aria-pressed', state.nodeKey === key);
+        place(b, pt.x, pt.y, w, h);
+        const sub = `${laneShort(li)} · ${lm ? lm.label : n.roleLabel}`;
+        b.addEventListener('pointerenter', () => setHover({ type: 'node2', key, title: `${bet.name}: ${n.label}`, sub }));
+        b.addEventListener('pointerleave', () => setHover(null));
+        b.addEventListener('focus', () => setHover({ type: 'node2', key, title: `${bet.name}: ${n.label}`, sub }));
+        b.addEventListener('blur', () => setHover(null));
+        ov.append(b);
+      }
+    }
+
+    // Tatrix-added satellite hits
+    if (live.loaded) {
+      const added = getStudyAdded(state.si, state.bi);
+      const byParent = {};
+      for (const an of added) {
+        const pk = `${an._loc.li}:${an._loc.parentKey}`;
+        const idx = byParent[pk] || 0;
+        byParent[pk] = idx + 1;
+        const sp = studySatPos(L, an._loc.li, an._loc.parentKey, idx);
+        const b = mkBtn('star-hit', `Tatrix-added: ${an.title || an.id}`, () => {
+          state.nodeKey = null;
+          state.addedId = state.addedId === an.id ? null : an.id;
+          sync();
+        });
+        b.setAttribute('aria-pressed', state.addedId === an.id);
+        place(b, sp.x, sp.y, w, h);
+        b.addEventListener('pointerenter', () => setHover({ type: 'added', title: an.title || an.id, sub: `Tatrix-added · ${an.status || 'waiting'}` }));
+        b.addEventListener('pointerleave', () => setHover(null));
+        b.addEventListener('focus', () => setHover({ type: 'added', title: an.title || an.id, sub: `Tatrix-added · ${an.status || 'waiting'}` }));
+        b.addEventListener('blur', () => setHover(null));
+        ov.append(b);
+      }
+    }
+    return;
+  }
+
+  // Depth 3: 9 (or 7) full-size labeled branch nodes with side-anchored labels
+  const L = layoutLevel3(w, h, state.pair);
+  const branch = buildBranch(state.si, state.bi, state.li, state.pair);
+  const isLive = useLiveBranchView();
+  const sim = isLive ? null : simulateStates(branch, typeof state.scenario === 'number' ? state.scenario : 0, state.step);
+  for (const n of branch.nodes) {
+    const pt = L.pts[n.key];
+    let st = 'wait';
+    let stLabel = '';
+    if (isLive) {
+      const lm = liveMeta(getLiveNode(n.id), null);
+      st = lm ? lm.cls : 'wait';
+      stLabel = lm ? lm.label : simLabel(n, 'wait');
+    } else {
+      st = sim[n.key];
+      stLabel = simLabel(n, st);
+    }
+    const align = n.key === 'freeze' ? 'align-top'
+      : (state.pair && n.key === 'bh') ? 'align-bottom'
+      : (state.pair && n.key === 'b') ? 'align-right'
+      : pt.x < 0 ? 'align-left' : 'align-right';
+    const b = mkBtn(`branch-node-btn ${align}`, `${n.label}: ${stLabel} — ${n.id}`, () => {
+      state.addedId = null;
+      state.nodeKey = state.nodeKey === n.key ? null : n.key;
+      sync();
+    });
+    b.dataset.key = n.key;
+    b.dataset.st = st;
+    b.setAttribute('aria-pressed', state.nodeKey === n.key);
+    b.innerHTML = `${esc(n.label)}<small>${esc(stLabel)}</small>`;
+    place(b, pt.x, pt.y, w, h);
+    b.addEventListener('pointerenter', () => setHover({ type: 'node3', key: n.key }));
+    b.addEventListener('pointerleave', () => setHover(null));
+    b.addEventListener('focus', () => setHover({ type: 'node3', key: n.key }));
+    b.addEventListener('blur', () => setHover(null));
+    ov.append(b);
+
+    // Direct star orb hit button (so clicking directly on the glowing orb works too)
+    const orb = mkBtn('star-hit', '', () => {
+      state.addedId = null;
+      state.nodeKey = state.nodeKey === n.key ? null : n.key;
+      sync();
+    });
+    orb.tabIndex = -1;
+    orb.setAttribute('aria-hidden', 'true');
+    place(orb, pt.x, pt.y, w, h);
+    orb.addEventListener('pointerenter', () => setHover({ type: 'node3', key: n.key }));
+    orb.addEventListener('pointerleave', () => setHover(null));
+    ov.append(orb);
+  }
+
+  // Tatrix-added hollow-ring satellite hits on Level 3 (shown in live view)
+  if (isLive) {
+    const added = getBranchAdded(state.si, state.bi, state.li, state.pair);
+    const byParent = {};
+    for (const an of added) {
+      const pk = an._loc.parentKey;
+      const idx = byParent[pk] || 0;
+      byParent[pk] = idx + 1;
+      const sp = branchSatPos(L, pk, idx, state.pair);
+      const b = mkBtn('star-hit', `Tatrix-added: ${an.title || an.id}`, () => {
+        state.nodeKey = null;
+        state.addedId = state.addedId === an.id ? null : an.id;
+        sync();
+      });
+      b.setAttribute('aria-pressed', state.addedId === an.id);
+      place(b, sp.x, sp.y, w, h);
+      ov.append(b);
+    }
+  }
+}
+
+function updateHub() {
+  const hub = $('hub');
+  if (!hub) return;
+  if (state.depth === 0) {
+    if (state.hover && state.hover.type === 'sector') {
+      const s = sectors[state.hover.si];
+      const sc = live.loaded ? live.sectorCounts[state.hover.si] : null;
+      const sub = sc && countTotalLive(sc) > 0 ? formatLiveCompactCounts(sc) : `${sectorNodes(state.hover.si)} nodes · zoom in`;
+      hub.innerHTML = `<span class="hub-top">${num(state.hover.si)} / 16</span><span class="hub-main">${esc(s.name)}</span><span class="hub-sub">${esc(sub)}</span>`;
+    } else if (live.loaded && live.data && live.data.summary) {
+      const sm = live.data.summary;
+      hub.innerHTML = `<span class="hub-top">EPOCH ${esc(live.data.current_epoch ?? 0)}</span><span class="hub-main">${esc(sm.active_live ?? 0)}</span><span class="hub-sub">active live · ${esc(sm.graduated ?? 0)} grad</span>`;
+    } else {
+      hub.innerHTML = `<span class="hub-top">FULL ATLAS</span><span class="hub-main">3,140</span><span class="hub-sub">16 constellations</span>`;
+    }
+  } else if (state.depth === 1) {
+    const s = sectors[state.si];
+    if (state.hover && state.hover.type === 'study') {
+      const b = s.bets[state.hover.bi];
+      const sc = live.loaded ? live.studyCounts[`${state.si}:${state.hover.bi}`] : null;
+      const sub = sc && countTotalLive(sc) > 0 ? formatLiveCompactCounts(sc) : '24 nodes · zoom in';
+      hub.innerHTML = `<span class="hub-top">STUDY ${num(state.hover.bi)}</span><span class="hub-main" style="font-size:clamp(16px,1.5vw,21px)">${esc(b.name)}</span><span class="hub-sub">${esc(sub)}</span>`;
+    } else {
+      hub.innerHTML = `<span class="hub-top">↑ ATLAS</span><span class="hub-main" style="font-size:clamp(17px,1.7vw,24px)">${esc(s.name)}</span><span class="hub-sub">Zoom out</span>`;
+    }
+  }
+}
+
+function updateTip() {
+  const tip = $('tip');
+  const h = state.hover;
+  if (!h || state.depth === 0 || state.depth === 3) { tip.hidden = true; return; }
+  if (h.type === 'study') {
+    const b = sectors[state.si].bets[h.bi];
+    const sc = live.loaded ? live.studyCounts[`${state.si}:${h.bi}`] : null;
+    const extra = sc && countTotalLive(sc) > 0 ? ` (${formatLiveCompactCounts(sc)})` : '';
+    tip.innerHTML = `${esc(b.name)}<small>${esc(b.main)}.${esc(extra)} Click to expand.</small>`;
+    tip.hidden = false;
+  } else if (h.type === 'freeze') {
+    tip.innerHTML = `${esc(campaignId(state.si, h.ci))} · Freeze<small>Shared protocol gate for 2 studies. Click to inspect.</small>`;
+    tip.hidden = false;
+  } else if (h.type === 'pair') {
+    tip.innerHTML = `${esc(pairName(state.si))}<small>Two-study combination · 7 nodes. Click to zoom in.</small>`;
+    tip.hidden = false;
+  } else if (h.type === 'node2') {
+    tip.innerHTML = `${esc(h.title)}<small>${esc(h.sub)}. Click to inspect plan.</small>`;
+    tip.hidden = false;
+  } else if (h.type === 'added') {
+    tip.innerHTML = `${esc(h.title)}<small>${esc(h.sub)}. Click to inspect.</small>`;
+    tip.hidden = false;
+  } else if (h.type === 'lane') {
+    tip.innerHTML = `${esc(laneShort(h.li))} · ${esc(capFirst(laneName(state.si, h.li)))}<small>8 experiment nodes. Click to expand full branch.</small>`;
+    tip.hidden = false;
+  } else {
+    tip.hidden = true;
+  }
+}
+
+function syncHotClasses() {
+  const h = state.hover;
+  $('overlay').querySelectorAll('.orbit-btn').forEach((b) => {
+    b.classList.toggle('hot', !!(h && h.type === 'sector' && Number(b.dataset.si) === h.si));
+  });
+  $('overlay').querySelectorAll('.study-btn').forEach((b) => {
+    b.classList.toggle('hot', !!(h && h.type === 'study' && Number(b.dataset.bi) === h.bi));
+  });
+  $('overlay').querySelectorAll('.cond-btn').forEach((b) => {
+    b.classList.toggle('hot', !!(h && h.type === 'lane' && Number(b.dataset.li) === h.li));
+  });
+  $('inspector').querySelectorAll('.list-btn[data-bi]').forEach((b) => {
+    b.classList.toggle('hot', !!(h && h.type === 'study' && Number(b.dataset.bi) === h.bi));
+  });
+  $('inspector').querySelectorAll('.list-btn[data-li]').forEach((b) => {
+    b.classList.toggle('hot', !!(h && h.type === 'lane' && Number(b.dataset.li) === h.li));
+  });
+}
+
+function setHover(next) {
+  const same = JSON.stringify(state.hover) === JSON.stringify(next);
+  if (same) return;
+  state.hover = next;
+  updateHub();
+  updateTip();
+  syncHotClasses();
+  scheduleDraw();
+}
+
+// Canvas pointer hit-testing for clusters (so clicking glowing stars works anywhere)
+function hitTestCanvas(e) {
+  const box = $('map');
+  const rect = box.getBoundingClientRect();
+  const x = e.clientX - rect.left - rect.width / 2;
+  const y = e.clientY - rect.top - rect.height / 2;
+  const w = rect.width;
+  const h = rect.height;
+
+  if (state.depth === 0) {
+    const R = atlasRadius(w, h);
+    const d = Math.hypot(x, y);
+    if (d < R * 0.36 || d > R * 0.96) return null;
+    let best = -1;
+    let bestD = Infinity;
+    for (let i = 0; i < 16; i++) {
+      const a = sectorAngle(i);
+      const sx = Math.cos(a) * R * 0.69;
+      const sy = Math.sin(a) * R * 0.69;
+      const dist = Math.hypot(x - sx, y - sy);
+      if (dist < bestD) { bestD = dist; best = i; }
+    }
+    return bestD <= R * 0.22 ? { type: 'sector', si: best } : null;
+  }
+
+  if (state.depth === 1) {
+    const L = layoutLevel1(w, h);
+    if (state.si < 2 && Math.hypot(x - L.pairPt.x, y - L.pairPt.y) <= 22) return { type: 'pair' };
+    for (let ci = 0; ci < 4; ci++) {
+      if (Math.hypot(x - L.freezes[ci].x, y - L.freezes[ci].y) <= 18) return { type: 'freeze', ci };
+    }
+    for (let bi = 0; bi < 8; bi++) {
+      if (Math.hypot(x - L.studies[bi].x, y - L.studies[bi].y) <= L.R * 0.145) return { type: 'study', bi };
+    }
+    return null;
+  }
+
+  return null;
+}
+
+$('sky').addEventListener('pointermove', (e) => {
+  const hit = hitTestCanvas(e);
+  $('sky').style.cursor = hit ? 'pointer' : 'default';
+  setHover(hit);
+});
+$('sky').addEventListener('pointerleave', () => {
+  $('sky').style.cursor = 'default';
+  setHover(null);
+});
+$('sky').addEventListener('click', (e) => {
+  const hit = hitTestCanvas(e);
+  if (!hit) return;
+  if (hit.type === 'sector') zoomTo({ depth: 1, si: hit.si, bi: 0, li: 0, pair: false });
+  else if (hit.type === 'study') zoomTo({ depth: 2, si: state.si, bi: hit.bi, li: 0, pair: false });
+  else if (hit.type === 'pair') zoomTo({ depth: 3, si: state.si, bi: 0, li: 0, pair: true });
+  else if (hit.type === 'freeze') {
+    const key = `freeze-${hit.ci}`;
+    state.nodeKey = state.nodeKey === key ? null : key;
+    sync();
+  }
+});
+
+// Top bar, breadcrumbs, footer
+function renderChrome() {
+  const out = $('zoomOut');
+  const crumbs = $('crumbs');
+  crumbs.replaceChildren();
+
+  const sec = sectors[state.si];
+  const bet = sec.bets[state.bi];
+
+  if (state.depth === 0) {
+    out.hidden = true;
+    const p = document.createElement('span');
+    p.className = 'prompt';
+    p.textContent = 'All 16 constellations · click one to expand';
+    crumbs.append(p);
+  } else {
+    out.hidden = false;
+    const backLabel = state.depth === 1 ? 'Atlas'
+      : state.depth === 2 ? sec.name
+      : state.pair ? sec.name
+      : bet.name;
+    out.textContent = `← ${backLabel}`;
+    out.setAttribute('aria-label', `Zoom out one level to ${backLabel}`);
+
+    const trail = [{ text: 'Atlas', target: { depth: 0, si: state.si, bi: 0, li: 0, pair: false } }];
+    if (state.depth >= 1) trail.push({ text: sec.name, target: { depth: 1, si: state.si, bi: 0, li: 0, pair: false } });
+    if (state.depth >= 2 && !state.pair) trail.push({ text: bet.name, target: { depth: 2, si: state.si, bi: state.bi, li: 0, pair: false } });
+    if (state.depth === 3) trail.push({ text: state.pair ? pairName(state.si) : laneShort(state.li), target: null });
+
+    trail.forEach((item, idx) => {
+      if (idx > 0) {
+        const sep = document.createElement('span');
+        sep.className = 'sep';
+        sep.textContent = '/';
+        sep.setAttribute('aria-hidden', 'true');
+        crumbs.append(sep);
+      }
+      if (idx === trail.length - 1 || !item.target) {
+        const cur = document.createElement('span');
+        cur.className = 'current';
+        cur.setAttribute('aria-current', 'location');
+        cur.textContent = item.text;
+        crumbs.append(cur);
+      } else {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = item.text;
+        b.addEventListener('click', () => zoomTo(item.target));
+        crumbs.append(b);
+      }
+    });
+  }
+
+  // Depth dots
+  $('depthDots').querySelectorAll('i').forEach((dotEl, i) => {
+    dotEl.className = i === state.depth ? 'on' : i < state.depth ? 'past' : '';
+  });
+
+  const simulating = state.depth === 3 && typeof state.scenario === 'number' && state.scenario > 0;
+  const chip = $('modeChip');
+  chip.className = 'mode-chip';
+  if (simulating) {
+    chip.textContent = 'Simulation only';
+    chip.classList.add('sim');
+  } else if (live.loaded) {
+    const isAuto = live.data && live.data.mode === 'autonomous';
+    chip.textContent = isAuto ? 'Live · autonomous' : 'Live · dry-run';
+    chip.classList.add(isAuto ? 'live' : 'live-dry');
+  } else if (live.configured && live.failed) {
+    chip.textContent = 'Live offline · draft';
+    chip.classList.add('stale');
+  } else {
+    chip.textContent = 'Plan · not live';
+  }
+
+  const sumEl = $('summaryLine');
+  if (sumEl) {
+    if (live.loaded && live.data && live.data.summary) {
+      const s = live.data.summary;
+      sumEl.textContent = `3,140 nodes · ${s.active_live || 0} active · ${s.graduated || 0} graduated · ${s.added || 0} added`;
+    } else {
+      sumEl.textContent = '3,140 nodes · 16 constellations · 64 campaigns';
+    }
+  }
+
+  $('legend').hidden = simulating;
+  $('skyHint').hidden = simulating;
+  $('stepper').hidden = !simulating;
+
+  if (!simulating) {
+    $('skyHint').textContent = state.depth === 0
+      ? 'Click any constellation to zoom in'
+      : state.depth === 1
+      ? 'Click a study cluster to open · Esc to zoom out'
+      : state.depth === 2
+      ? 'Click a star to inspect · click a condition to zoom in'
+      : 'Click any star to read its plan · Esc to zoom out';
+  } else {
+    $('stepBars').innerHTML = PHASES.map((_, i) => `<i class="${i <= state.step ? 'on' : ''}"></i>`).join('');
+    $('stepText').textContent = `Step ${state.step + 1} / 6 · ${PHASES[state.step]}`;
+    $('stepBack').disabled = state.step === 0;
+    $('stepNext').textContent = state.step === 5 ? 'Replay ↺' : 'Next →';
+  }
+}
+
+function renderAddedNodeCard(an, opts = {}) {
+  const el = document.createElement('div');
+  el.style.display = 'flex';
+  el.style.flexDirection = 'column';
+  el.style.gap = '14px';
+  const ln = getLiveNode(an.id);
+  const lm = liveMeta(ln, an);
+  const statusTag = lm ? `<span class="tag ${lm.cls}">${esc(lm.label)}</span>` : `<span class="tag live-added">${esc(an.status || 'waiting')}</span>`;
+  const soakTxt = ln ? fmtSoak(ln.soak_remaining_sec) : '';
+  const hasCounts = ln && ((ln.control_n || 0) > 0 || (ln.treatment_n || 0) > 0);
+  const rows = [
+    ['Role', an.role || 'Tatrix-added'],
+    an.parent_id ? ['Parent', an.parent_id] : null,
+    an.campaign ? ['Campaign', an.campaign] : null,
+    ln && typeof ln.pct === 'number' && ln.pct > 0 ? ['Ramp', `${ln.pct}%`] : null,
+    soakTxt ? ['Soak', soakTxt] : null,
+    hasCounts ? ['Cohorts', `${ln.control_n || 0} control / ${ln.treatment_n || 0} treatment`] : null,
+    ln && ln.experiment_id ? ['Experiment', ln.experiment_id] : null,
+    (ln && ln.reason) || an.reason ? ['Reason', (ln && ln.reason) || an.reason] : null,
+    an.created_at ? ['Created', fmtShortTime(an.created_at)] : null,
+  ].filter(Boolean);
+
+  el.innerHTML = `
+    <div>
+      <div class="role-row">
+        <i class="dot live-added"></i>
+        <span class="eyebrow">Tatrix-added</span>
+        ${statusTag}
+      </div>
+      <h2>${esc(an.title || an.id)}</h2>
+      <div class="code-id">${esc(an.id)}</div>
+    </div>
+    ${an.hypothesis ? `<p class="lead">${esc(an.hypothesis)}</p>` : ''}
+    <dl class="specs">
+      ${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}
+    </dl>
+  `;
+  if (opts.onBack) {
+    const back = mkBtn('back-link', null, opts.onBack);
+    back.textContent = `← ${opts.backLabel || 'Back'}`;
+    el.prepend(back);
+  }
+  return el;
+}
+
+function appendTatrixAddedSection(container, added, onSelect) {
+  if (!added || !added.length) return;
+  const wrap = document.createElement('div');
+  wrap.className = 'divider';
+  wrap.innerHTML = `<div class="section-label">Tatrix-added (${added.length})</div><div class="list"></div>`;
+  const list = wrap.querySelector('.list');
+  for (const an of added) {
+    const lm = liveMeta(getLiveNode(an.id), an);
+    const b = mkBtn('list-btn', null, () => onSelect(an));
+    b.innerHTML = `
+      <span class="list-left">
+        <i class="dot live-added" style="align-self:center"></i>
+        <span><span class="list-title">${esc(an.title || an.id)}</span><span class="list-sub">${esc(an.parent_id ? 'Child of ' + an.parent_id : (an.role || 'Tatrix-added'))}</span></span>
+      </span>
+      <span class="list-right"><span class="tag ${lm ? lm.cls : 'live-added'}">${esc(lm ? lm.label : (an.status || 'waiting'))}</span></span>
+    `;
+    list.append(b);
+  }
+  container.append(wrap);
+}
+
+// Simplified contextual right panel
+function renderNodeCard(node, branch, simState, opts = {}) {
+  const el = document.createElement('div');
+  el.style.display = 'flex';
+  el.style.flexDirection = 'column';
+  el.style.gap = '14px';
+
+  const ln = getLiveNode(node.id);
+  const lm = ln ? liveMeta(ln, null) : null;
+  const preferLive = opts.useLiveStatus || (!simState || simState === 'wait');
+  let statusTag;
+  if (preferLive && lm) {
+    statusTag = `<span class="tag ${lm.cls}">${esc(lm.label)}</span>`;
+  } else if (simState && simState !== 'wait') {
+    statusTag = `<span class="tag ${simState === 'pass' ? 'pass' : simState === 'fail' ? 'fail' : simState === 'hold' || simState === 'locked' ? 'hold' : ''}">${esc(simLabel(node, simState))}</span>`;
+  } else {
+    statusTag = `<span class="tag">Waiting</span>`;
+  }
+  const pilotTag = node.pilot ? `<span class="tag pilot">Pilot preview</span>` : '';
+  const roleClass = node.role;
+
+  let liveSectionHTML = '';
+  if (ln) {
+    const soakTxt = fmtSoak(ln.soak_remaining_sec);
+    const hasCounts = (ln.control_n || 0) > 0 || (ln.treatment_n || 0) > 0;
+    const liveRows = [
+      typeof ln.pct === 'number' && ln.pct > 0 ? ['Ramp', `${ln.pct}%`] : null,
+      soakTxt ? ['Soak', soakTxt] : (ln.soak_remaining_sec === 0 && (ln.status === 'baking' || ln.status === 'graduated') ? ['Soak', '24h soak complete'] : null),
+      hasCounts ? ['Cohorts', `${ln.control_n || 0} control / ${ln.treatment_n || 0} treatment`] : null,
+      ln.experiment_id ? ['Experiment', ln.experiment_id] : null,
+      ln.decision ? ['Decision', ln.decision] : null,
+      ln.reason ? ['Reason', ln.reason] : null,
+      ln.updated_at ? ['Updated', fmtShortTime(ln.updated_at)] : null,
+    ].filter(Boolean);
+    if (liveRows.length) {
+      liveSectionHTML = `
+        <div class="divider">
+          <div class="section-label">Live Tatrix state</div>
+          <dl class="specs">
+            ${liveRows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd${k === 'Experiment' ? ' class="mono"' : ''}>${esc(v)}</dd></div>`).join('')}
+          </dl>
+        </div>
+      `;
+    }
+  }
+
+  el.innerHTML = `
+    <div>
+      <div class="role-row">
+        <i class="dot ${roleClass}"></i>
+        <span class="eyebrow">${esc(node.roleLabel)}</span>
+        ${statusTag}${pilotTag}
+      </div>
+      <h2>${esc(node.label)}</h2>
+      <div class="code-id">${esc(node.id)}</div>
+    </div>
+    <p class="lead">${esc(node.plan)}</p>
+    ${liveSectionHTML}
+    <dl class="specs">
+      <div><dt>Compared against</dt><dd>${esc(node.comparator)}</dd></div>
+      <div><dt>Primary metric</dt><dd>Minimize ${esc(node.metric)}</dd></div>
+      <div><dt>Data split</dt><dd>${esc(node.split)}</dd></div>
+      <div><dt>Decision rule</dt><dd>${esc(node.gate)}</dd></div>
+      <div><dt>Protects</dt><dd>${esc(node.guard)}</dd></div>
+    </dl>
+  `;
+
+  if (opts.onBack) {
+    const back = mkBtn('back-link', null, opts.onBack);
+    back.textContent = `← ${opts.backLabel || 'Back to summary'}`;
+    el.prepend(back);
+  }
+
+  // Dependencies
+  if (branch && opts.onJumpNode) {
+    const byKey = Object.fromEntries(branch.nodes.map((n) => [n.key, n]));
+    const needs = branch.edges.filter((e) => e.to === node.key);
+    const unlocks = branch.edges.filter((e) => e.from === node.key);
+    if (needs.length || unlocks.length) {
+      const wrap = document.createElement('div');
+      wrap.style.display = 'flex';
+      wrap.style.flexDirection = 'column';
+      wrap.style.gap = '10px';
+      if (needs.length) {
+        const g = document.createElement('div');
+        g.innerHTML = `<div class="section-label">Needs first</div>`;
+        const row = document.createElement('div');
+        row.className = 'deps';
+        for (const e of needs) {
+          const pn = byKey[e.from];
+          if (!pn) continue;
+          const b = mkBtn('dep-btn', null, () => opts.onJumpNode(pn.key));
+          b.innerHTML = `<i class="dot ${pn.role}"></i>${esc(pn.label)} · ${esc(e.label)}`;
+          row.append(b);
+        }
+        g.append(row);
+        wrap.append(g);
+      }
+      if (unlocks.length) {
+        const g = document.createElement('div');
+        g.innerHTML = `<div class="section-label">Unlocks if passed</div>`;
+        const row = document.createElement('div');
+        row.className = 'deps';
+        for (const e of unlocks) {
+          const cn = byKey[e.to];
+          if (!cn) continue;
+          const b = mkBtn('dep-btn', null, () => opts.onJumpNode(cn.key));
+          b.innerHTML = `<i class="dot ${cn.role}"></i>${esc(cn.label)}`;
+          row.append(b);
+        }
+        g.append(row);
+        wrap.append(g);
+      }
+      el.append(wrap);
+    }
+  }
+
+  if (opts.onZoomBranch) {
+    const cta = mkBtn('primary-btn', null, opts.onZoomBranch);
+    cta.innerHTML = `<span>${esc(opts.zoomLabel)}</span><span aria-hidden="true">→</span>`;
+    el.append(cta);
+  }
+
+  return el;
+}
+
+function renderInspector() {
+  const pane = $('inspector');
+  pane.replaceChildren();
+
+  // Level 0: Atlas Overview
+  if (state.depth === 0) {
+    let liveOverviewHTML = '';
+    if (live.loaded && live.data) {
+      const s = live.data.summary || {};
+      const evs = Array.isArray(live.data.recent_events) ? live.data.recent_events.slice(0, 4) : [];
+      liveOverviewHTML = `
+        <div class="divider">
+          <div class="section-label">Live Tatrix · ${esc(live.data.mode === 'autonomous' ? 'Autonomous' : 'Dry-run')} · Epoch ${esc(live.data.current_epoch ?? 0)}</div>
+          <div class="live-summary-grid">
+            <div class="live-stat"><b>${esc(s.active_live ?? 0)}</b><span>Active live</span></div>
+            <div class="live-stat"><b>${esc(s.graduated ?? 0)}</b><span>Graduated</span></div>
+            <div class="live-stat"><b>${esc(s.active_shards ?? 0)}</b><span>Active shards</span></div>
+            <div class="live-stat"><b>${esc(s.launches_24h ?? 0)}</b><span>Launches (24h)</span></div>
+            <div class="live-stat"><b>${esc(s.added ?? 0)}</b><span>Tatrix-added</span></div>
+            <div class="live-stat"><b>${esc((s.pruned ?? 0) + (s.rolled_back ?? 0))}</b><span>Pruned / rolled back</span></div>
+          </div>
+          ${evs.length ? `<div class="section-label" style="margin-top:12px">Recent events</div><div class="events-list">${evs.map((ev) => `<div class="event-row"><div class="ev-meta">${esc(ev.kind || 'event')}${ev.node_id ? ' · ' + esc(ev.node_id) : ''}${ev.timestamp ? ' · ' + esc(fmtShortTime(ev.timestamp)) : ''}</div><div>${esc(ev.summary || '')}</div></div>`).join('')}</div>` : ''}
+        </div>
+      `;
+    } else if (live.configured && live.failed) {
+      liveOverviewHTML = `
+        <div class="divider">
+          <div class="outcome-note">Live overlay endpoint unavailable; showing self-contained draft atlas (retrying every 60s).</div>
+        </div>
+      `;
+    }
+    pane.innerHTML = `
+      <div>
+        <div class="eyebrow">Level 1 of 4 · Overview</div>
+        <h2>The full sky</h2>
+        <p class="lead" style="margin-top:8px">Sixteen areas of Nectere, mapped into 1,538 planned experiments and 1,538 sealed holdouts. Click any constellation on the map to zoom in.</p>
+      </div>
+      ${liveOverviewHTML}
+      <div class="divider">
+        <div class="section-label">How to explore</div>
+        <ol class="ladder">
+          <li><span>1</span><div><b>Constellation</b> — 8 studies in 4 campaign pairs</div></li>
+          <li><span>2</span><div><b>Study</b> — 25 stars across 3 test conditions</div></li>
+          <li><span>3</span><div><b>Branch</b> — full 9-node DAG + what-if simulation</div></li>
+          <li><span>4</span><div><b>Node</b> — hypothesis, split, gate &amp; dependencies</div></li>
+        </ol>
+      </div>
+      <div class="divider">
+        <div class="section-label">Start with the pilot</div>
+        <div class="list" id="pilotList"></div>
+      </div>
+      <div class="panel-foot">${live.loaded ? 'Live overlay reads read-only snapshots from Ada Tatrix every 60s. Catalog draft definitions remain unchanged.' : 'All 64 campaigns are draft plans with execution disabled. Only the two pilot studies above have an offline read-only preview wired.'}</div>
+    `;
+    const list = $('pilotList');
+    [0, 1].forEach((bi) => {
+      const bet = sectors[0].bets[bi];
+      const b = mkBtn('list-btn', null, () => zoomTo({ depth: 2, si: 0, bi, li: 0, pair: false }));
+      b.innerHTML = `
+        <span class="list-left">
+          <i class="dot freeze" style="align-self:center"></i>
+          <span><span class="list-title">${esc(bet.name)}</span><span class="list-sub">Verification · offline preview</span></span>
+        </span>
+        <span class="list-right"><span class="tag pilot">Pilot</span>→</span>
+      `;
+      list.append(b);
+    });
+    return;
+  }
+
+  // Level 1: Constellation
+  if (state.depth === 1) {
+    const sec = sectors[state.si];
+    if (state.nodeKey && state.nodeKey.startsWith('freeze-')) {
+      const ci = Number(state.nodeKey.slice(7));
+      const fz = freezeNode(state.si, ci);
+      const card = renderNodeCard(fz, null, 'wait', {
+        backLabel: `All 8 studies`,
+        onBack: () => { state.nodeKey = null; sync(); },
+      });
+      const unlocked = document.createElement('div');
+      unlocked.innerHTML = `<div class="section-label">Studies in this campaign</div><div class="list" id="fzStudies"></div>`;
+      card.append(unlocked);
+      pane.append(card);
+      const fl = $('fzStudies');
+      [ci * 2, ci * 2 + 1].forEach((bi) => {
+        const bet = sec.bets[bi];
+        const b = mkBtn('list-btn', null, () => zoomTo({ depth: 2, si: state.si, bi, li: 0, pair: false }));
+        b.innerHTML = `<span class="list-title">${esc(bet.name)}</span><span class="list-right">Zoom in →</span>`;
+        fl.append(b);
+      });
+      return;
+    }
+
+    pane.innerHTML = `
+      <div>
+        <div class="eyebrow">Constellation ${num(state.si)} of 16</div>
+        <h2>${esc(sec.name)}</h2>
+        <div class="meta-sub">${sectorNodes(state.si)} nodes · 4 campaigns · 8 studies</div>
+      </div>
+      <div class="divider">
+        <div class="section-label">Protects</div>
+        <p class="lead">${esc(sec.guard)}.</p>
+      </div>
+      <div class="divider">
+        <div class="section-label">Studies — click to zoom in</div>
+        <div class="list" id="studyList"></div>
+      </div>
+      <div class="panel-foot">Every study is tested in 3 conditions: reference, ${esc(sec.pressure)}, and ${esc(sec.shift)}.</div>
+    `;
+    const list = $('studyList');
+    sec.bets.forEach((bet, bi) => {
+      const isPilot = PILOT_IDS.has(bet.id);
+      const sc = live.loaded ? live.studyCounts[`${state.si}:${bi}`] : null;
+      const scTot = sc ? countTotalLive(sc) : 0;
+      const scPip = sc ? dominantPip(sc) : null;
+      let rightTag = isPilot ? '<span class="tag pilot">Pilot</span>' : '';
+      let subLine = '';
+      if (scTot > 0) {
+        const cls = scPip === 'graduated' ? 'live-graduated' : scPip === 'running' ? 'live-running' : scPip === 'rolled-back' ? 'live-rolled-back' : scPip === 'held' ? 'live-held' : scPip === 'added' ? 'live-added' : 'live-pruned';
+        rightTag = `<span class="tag ${cls}">${esc(formatStudyPill(sc))}</span>`;
+        subLine = `<span class="list-sub">${esc(formatLiveCompactCounts(sc))}</span>`;
+      }
+      const b = mkBtn('list-btn' + (bi > 0 && bi % 2 === 0 ? ' pair-gap' : ''), null, () => {
+        zoomTo({ depth: 2, si: state.si, bi, li: 0, pair: false });
+      });
+      b.dataset.bi = bi;
+      b.innerHTML = `
+        <span class="list-left">
+          <span class="list-num">${num(bi)}</span>
+          <span><span class="list-title">${esc(bet.name)}</span>${subLine}</span>
+        </span>
+        <span class="list-right">${rightTag}→</span>
+      `;
+      b.addEventListener('pointerenter', () => setHover({ type: 'study', bi }));
+      b.addEventListener('pointerleave', () => setHover(null));
+      list.append(b);
+
+      if (state.si < 2 && bi === 1) {
+        const pb = mkBtn('list-btn', null, () => zoomTo({ depth: 3, si: state.si, bi: 0, li: 0, pair: true }));
+        pb.innerHTML = `
+          <span class="list-left">
+            <i class="dot combine" style="align-self:center;margin-left:3px"></i>
+            <span class="list-title">${esc(pairName(state.si))}</span>
+          </span>
+          <span class="list-right"><span class="tag pair">Pair</span>→</span>
+        `;
+        pb.addEventListener('pointerenter', () => setHover({ type: 'pair' }));
+        pb.addEventListener('pointerleave', () => setHover(null));
+        list.append(pb);
+      }
+    });
+    return;
+  }
+
+  // Level 2: Study
+  if (state.depth === 2) {
+    const sec = sectors[state.si];
+    const bet = sec.bets[state.bi];
+    const ci = Math.floor(state.bi / 2);
+
+    if (state.addedId && live.addedById[state.addedId]) {
+      pane.append(renderAddedNodeCard(live.addedById[state.addedId], {
+        backLabel: bet.name,
+        onBack: () => { state.addedId = null; sync(); },
+      }));
+      return;
+    }
+
+    if (state.nodeKey) {
+      if (state.nodeKey === 'freeze') {
+        const fz = freezeNode(state.si, ci);
+        pane.append(renderNodeCard(fz, null, 'wait', {
+          backLabel: bet.name,
+          onBack: () => { state.nodeKey = null; sync(); },
+          useLiveStatus: live.loaded,
+        }));
+        return;
+      }
+      const [liStr, slot] = state.nodeKey.split(':');
+      const li = Number(liStr);
+      const branch = buildBranch(state.si, state.bi, li, false);
+      const node = branch.nodes.find((n) => n.key === slot);
+      if (node) {
+        pane.append(renderNodeCard(node, branch, 'wait', {
+          backLabel: bet.name,
+          onBack: () => { state.nodeKey = null; sync(); },
+          onJumpNode: (k) => { state.nodeKey = k === 'freeze' ? 'freeze' : `${li}:${k}`; sync(); },
+          zoomLabel: `Zoom into ${laneShort(li).toLowerCase()} branch`,
+          onZoomBranch: () => zoomTo({ depth: 3, si: state.si, bi: state.bi, li, pair: false, nodeKey: slot }),
+          useLiveStatus: live.loaded,
+        }));
+        return;
+      }
+    }
+
+    const isPilot = PILOT_IDS.has(bet.id);
+    pane.innerHTML = `
+      <div>
+        <div class="role-row">
+          <span class="eyebrow">${esc(campaignId(state.si, ci))}</span>
+          ${isPilot ? '<span class="tag pilot">Pilot ready</span>' : ''}
+        </div>
+        <h2>${esc(bet.name)}</h2>
+        <div class="meta-sub">Minimize ${esc(metricLabel(bet.metric))}</div>
+      </div>
+      <div class="divider">
+        <div class="section-label">What is tested</div>
+        <div class="variants">
+          <div class="variant"><i class="dot dev"></i><div><b>Primary.</b> <span>${esc(bet.main)}.</span></div></div>
+          <div class="variant"><i class="dot dev"></i><div><b>Hedge.</b> <span>${esc(bet.hedge)}.</span></div></div>
+          <div class="variant"><i class="dot dev"></i><div><b>Trim.</b> <span>${esc(bet.trim)}.</span></div></div>
+        </div>
+      </div>
+      <div class="divider">
+        <div class="section-label">Zoom into a condition</div>
+        <div class="list" id="laneList"></div>
+      </div>
+      <div id="studyAddedSlot"></div>
+      <div class="panel-foot"><b>Protects:</b> ${esc(sec.guard)}. Click any star on the map to read its exact node plan.</div>
+    `;
+    const list = $('laneList');
+    [0, 1, 2].forEach((li) => {
+      const b = mkBtn('list-btn', null, () => zoomTo({ depth: 3, si: state.si, bi: state.bi, li, pair: false }));
+      b.dataset.li = li;
+      const lc = live.loaded ? live.laneCounts[`${state.si}:${state.bi}:${li}`] : null;
+      const lcSummary = lc && countTotalLive(lc) > 0 ? formatLiveCompactCounts(lc) : '';
+      const sub = lcSummary || (li === 0 ? 'Standard eligible cohort' : capFirst(laneName(state.si, li)));
+      b.innerHTML = `
+        <span><span class="list-title">${esc(laneShort(li))}</span><span class="list-sub">${esc(sub)}</span></span>
+        <span class="list-right">→</span>
+      `;
+      b.addEventListener('pointerenter', () => setHover({ type: 'lane', li }));
+      b.addEventListener('pointerleave', () => setHover(null));
+      list.append(b);
+    });
+    if (hasCrossPair(state.si, state.bi)) {
+      const pb = mkBtn('list-btn', null, () => zoomTo({ depth: 3, si: state.si, bi: state.bi, li: 0, pair: true }));
+      pb.innerHTML = `
+        <span class="list-left">
+          <i class="dot combine" style="align-self:center"></i>
+          <span><span class="list-title">${esc(pairName(state.si))}</span><span class="list-sub">Two-study combination · 7 nodes</span></span>
+        </span>
+        <span class="list-right"><span class="tag pair">Pair</span>→</span>
+      `;
+      pb.addEventListener('pointerenter', () => setHover({ type: 'pair' }));
+      pb.addEventListener('pointerleave', () => setHover(null));
+      list.append(pb);
+    }
+    appendTatrixAddedSection($('studyAddedSlot'), getStudyAdded(state.si, state.bi), (an) => {
+      state.addedId = an.id;
+      state.nodeKey = null;
+      sync();
+    });
+    return;
+  }
+
+  // Level 3: Branch (9 nodes or 7-node cross-study pair)
+  const branch = buildBranch(state.si, state.bi, state.li, state.pair);
+  const isLive = useLiveBranchView();
+  const sim = isLive ? null : simulateStates(branch, typeof state.scenario === 'number' ? state.scenario : 0, state.step);
+
+  const simBox = document.createElement('div');
+  simBox.className = 'scenario-box';
+  const liveOpt = live.loaded ? `<option value="live"${state.scenario === 'live' ? ' selected' : ''}>Live Tatrix state</option>` : '';
+  const simNote = typeof state.scenario === 'number' && state.scenario > 0
+    ? `<div class="outcome-note">${esc(SCENARIOS[state.scenario].outcome(state.pair))}</div>`
+    : '';
+  simBox.innerHTML = `
+    <label for="scenarioSel">${live.loaded ? 'State / what-if simulation' : 'What-if simulation'}</label>
+    <select id="scenarioSel">
+      ${liveOpt}
+      ${SCENARIOS.map((sc, i) => `<option value="${i}"${state.scenario === i ? ' selected' : ''}>${esc(sc.label)}</option>`).join('')}
+    </select>
+    ${simNote}
+  `;
+  pane.append(simBox);
+  $('scenarioSel').addEventListener('change', (e) => {
+    state.scenario = e.target.value === 'live' ? 'live' : Number(e.target.value);
+    state.step = 5;
+    sync();
+    announce(state.scenario === 'live' ? 'Showing live Tatrix state.' : state.scenario === 0 ? 'Showing planned view.' : `Simulated: ${SCENARIOS[state.scenario].label}.`);
+  });
+
+  if (state.addedId && live.addedById[state.addedId]) {
+    const wrap = document.createElement('div');
+    wrap.className = 'divider';
+    wrap.append(renderAddedNodeCard(live.addedById[state.addedId], {
+      backLabel: 'All nodes in branch',
+      onBack: () => { state.addedId = null; sync(); },
+    }));
+    pane.append(wrap);
+    return;
+  }
+
+  if (state.nodeKey) {
+    const node = branch.nodes.find((n) => n.key === state.nodeKey);
+    if (node) {
+      const wrap = document.createElement('div');
+      wrap.className = 'divider';
+      wrap.append(renderNodeCard(node, branch, isLive ? 'wait' : sim[node.key], {
+        backLabel: 'All nodes in branch',
+        onBack: () => { state.nodeKey = null; sync(); },
+        onJumpNode: (k) => { state.nodeKey = k; sync(); },
+        useLiveStatus: isLive,
+      }));
+      pane.append(wrap);
+      return;
+    }
+  }
+
+  const info = document.createElement('div');
+  info.className = 'divider';
+  info.innerHTML = `
+    <div class="eyebrow">${esc(branch.subtitle)}</div>
+    <h2>${esc(branch.title)}</h2>
+    <p class="lead" style="margin-top:6px">${state.pair
+      ? 'Both studies must clear their own holdouts before the joint test opens.'
+      : 'Click any star on the circle to inspect what is planned, or pick a node below.'}</p>
+    <div class="list" id="branchList" style="margin-top:12px"></div>
+  `;
+  pane.append(info);
+  const list = $('branchList');
+  for (const n of branch.nodes) {
+    const ln = isLive ? getLiveNode(n.id) : null;
+    const lm = ln ? liveMeta(ln, null) : null;
+    const st = isLive ? 'wait' : sim[n.key];
+    const lbl = isLive ? (lm ? lm.label : simLabel(n, 'wait')) : simLabel(n, st);
+    const b = mkBtn('list-btn', null, () => { state.addedId = null; state.nodeKey = n.key; sync(); });
+    b.innerHTML = `
+      <span class="list-left">
+        <i class="dot ${lm ? lm.cls : n.role}" style="align-self:center"></i>
+        <span class="list-title">${esc(n.label)}</span>
+      </span>
+      <span class="list-right">${lm ? `<span class="tag ${lm.cls}">${esc(lbl)}</span>` : esc(lbl)}</span>
+    `;
+    b.addEventListener('pointerenter', () => setHover({ type: 'node3', key: n.key }));
+    b.addEventListener('pointerleave', () => setHover(null));
+    list.append(b);
+  }
+  appendTatrixAddedSection(pane, getBranchAdded(state.si, state.bi, state.li, state.pair), (an) => {
+    state.addedId = an.id;
+    state.nodeKey = null;
+    sync();
+  });
+}
+
+function announce(msg) {
+  $('live').textContent = '';
+  requestAnimationFrame(() => { $('live').textContent = msg; });
+}
+
+function sync() {
+  renderChrome();
+  rebuildOverlay();
+  renderInspector();
+  updateTip();
+  scheduleDraw();
+}
+
+function zoomTo(next, instant = false) {
+  const from = { depth: state.depth, si: state.si, bi: state.bi, li: state.li, pair: state.pair };
+  const to = { depth: next.depth, si: next.si, bi: next.bi, li: next.li, pair: !!next.pair };
+  const changedDepth = from.depth !== to.depth;
+  const dir = to.depth > from.depth ? 1 : -1;
+  const box = $('map');
+  const w = box.clientWidth;
+  const h = box.clientHeight;
+
+  state.depth = to.depth;
+  state.si = to.si;
+  state.bi = to.bi;
+  state.li = to.li;
+  state.pair = to.pair;
+  state.nodeKey = next.nodeKey || null;
+  state.addedId = next.addedId || null;
+  state.hover = null;
+  if (to.depth !== 3) { state.scenario = live.loaded ? 'live' : 0; state.step = 5; }
+
+  const canAnim = !instant && !prefersReduced() && w > 0 && h > 0 && changedDepth && Math.abs(to.depth - from.depth) <= 2;
+  if (canAnim) {
+    const anchor = dir > 0 ? anchorInParent(from, to, w, h) : anchorInParent(to, from, w, h);
+    $('overlay').classList.add('fading');
+    anim = { from, to, dir, anchor, start: performance.now(), dur: 420 };
+  } else {
+    anim = null;
+    $('overlay').classList.remove('fading');
+  }
+
+  renderChrome();
+  rebuildOverlay();
+  renderInspector();
+  updateTip();
+  if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+  rafId = requestAnimationFrame(renderCanvas);
+
+  const sec = sectors[state.si];
+  const label = state.depth === 0 ? 'Full atlas, 16 constellations'
+    : state.depth === 1 ? `${sec.name}, 8 studies`
+    : state.depth === 2 ? `${sec.bets[state.bi].name}, 3 test conditions`
+    : state.pair ? `${pairName(state.si)}, 7 nodes`
+    : `${sec.bets[state.bi].name}, ${laneShort(state.li)} branch`;
+  announce(`Viewing ${label}.`);
+
+  if (!instant && window.innerWidth <= 980 && changedDepth && dir > 0) {
+    document.querySelector('.stage').scrollIntoView({ behavior: prefersReduced() ? 'auto' : 'smooth', block: 'start' });
+  }
+}
+
+function zoomOut() {
+  if (state.depth === 0) return;
+  if (state.depth === 1) zoomTo({ depth: 0, si: state.si, bi: 0, li: 0, pair: false });
+  else if (state.depth === 2) zoomTo({ depth: 1, si: state.si, bi: 0, li: 0, pair: false });
+  else if (state.pair) zoomTo({ depth: 1, si: state.si, bi: 0, li: 0, pair: false });
+  else zoomTo({ depth: 2, si: state.si, bi: state.bi, li: 0, pair: false });
+}
+
+$('zoomOut').addEventListener('click', zoomOut);
+$('stepReset').addEventListener('click', () => { state.step = 0; sync(); });
+$('stepBack').addEventListener('click', () => { state.step = Math.max(0, state.step - 1); sync(); });
+$('stepNext').addEventListener('click', () => { state.step = (state.step + 1) % 6; sync(); });
+
+// Search dialog
+const dlg = $('searchDlg');
+function renderSearch() {
+  const q = $('searchInput').value.trim().toLowerCase();
+  const list = $('searchList');
+  list.replaceChildren();
+  let count = 0;
+  if (live.loaded && live.data && Array.isArray(live.data.added_nodes)) {
+    for (const an of live.data.added_nodes) {
+      const resolved = live.addedById[an.id];
+      if (!resolved || !resolved._loc) continue;
+      const hay = `${an.id} ${an.title || ''} ${an.hypothesis || ''} ${an.parent_id || ''} ${an.campaign || ''}`.toLowerCase();
+      if (q && !hay.includes(q)) continue;
+      count++;
+      const loc = resolved._loc;
+      const item = mkBtn('dlg-item', null, () => {
+        dlg.close();
+        zoomTo({ depth: 3, si: loc.si, bi: Math.max(0, loc.bi), li: loc.li, pair: loc.pair, addedId: an.id }, state.depth === 3);
+        $('zoomOut').focus();
+      });
+      const lm = liveMeta(getLiveNode(an.id), an);
+      item.innerHTML = `
+        <span><b>${esc(an.title || an.id)}</b><span>Tatrix-added · ${esc(an.id)}</span></span>
+        <span class="tag ${lm ? lm.cls : 'live-added'}">${esc(lm ? lm.label : 'Added')}</span>
+      `;
+      list.append(item);
+    }
+  }
+  sectors.forEach((s, si) => {
+    s.bets.forEach((b, bi) => {
+      const hay = `${s.name} ${b.name} ${b.id} ${b.main} ${b.hedge} ${b.trim} ${b.metric}`.toLowerCase();
+      if (q && !hay.includes(q)) return;
+      count++;
+      const item = mkBtn('dlg-item', null, () => {
+        dlg.close();
+        zoomTo({ depth: 2, si, bi, li: 0, pair: false }, state.depth === 2);
+        $('zoomOut').focus();
+      });
+      const sc = live.loaded ? live.studyCounts[`${si}:${bi}`] : null;
+      const scTot = sc ? countTotalLive(sc) : 0;
+      const scPip = sc ? dominantPip(sc) : null;
+      const tag = scTot > 0
+        ? `<span class="tag ${scPip === 'graduated' ? 'live-graduated' : scPip === 'running' ? 'live-running' : scPip === 'rolled-back' ? 'live-rolled-back' : scPip === 'held' ? 'live-held' : scPip === 'added' ? 'live-added' : 'live-pruned'}">${esc(formatStudyPill(sc))}</span>`
+        : (PILOT_IDS.has(b.id) ? '<span class="tag pilot">Pilot</span>' : '');
+      item.innerHTML = `
+        <span><b>${esc(b.name)}</b><span>${esc(s.name)} · ${esc(b.id)}</span></span>
+        ${tag}
+      `;
+      list.append(item);
+    });
+  });
+  if (!count) {
+    list.innerHTML = `<div class="dlg-empty">No matching study found.</div>`;
+  }
+}
+
+$('openSearch').addEventListener('click', () => {
+  lastSearchTrigger = document.activeElement;
+  $('searchInput').value = '';
+  renderSearch();
+  dlg.showModal();
+  $('searchInput').focus();
+});
+$('closeSearch').addEventListener('click', () => {
+  dlg.close();
+  if (lastSearchTrigger && lastSearchTrigger.isConnected) lastSearchTrigger.focus();
+});
+dlg.addEventListener('click', (e) => {
+  if (e.target === dlg) {
+    dlg.close();
+    if (lastSearchTrigger && lastSearchTrigger.isConnected) lastSearchTrigger.focus();
+  }
+});
+dlg.addEventListener('cancel', () => {
+  if (lastSearchTrigger && lastSearchTrigger.isConnected) {
+    setTimeout(() => lastSearchTrigger.focus(), 0);
+  }
+});
+$('searchInput').addEventListener('input', renderSearch);
+
+// Global keyboard shortcuts
+window.addEventListener('keydown', (e) => {
+  if (dlg.open) return;
+  const tag = document.activeElement && document.activeElement.tagName;
+  const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+  if (e.key === 'Escape' && state.depth > 0) {
+    e.preventDefault();
+    zoomOut();
+  } else if (e.key === '/' && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    e.preventDefault();
+    $('openSearch').click();
+  }
+});
+
+new ResizeObserver(() => {
+  rebuildOverlay();
+  scheduleDraw();
+}).observe($('map'));
+window.addEventListener('themechange', scheduleDraw);
+
+// Expose minimal helper for verification / inspection
+window.__atlas = { state, live, sectors, buildBranch, freezeNode, zoomTo, zoomOut, parseSafeLiveURL, validateLiveSnapshot, fetchLiveOverlay };
+
+sync();
+if (LIVE_URL) {
+  fetchLiveOverlay();
+  live.pollId = setInterval(() => {
+    if (!document.hidden) fetchLiveOverlay();
+  }, 60000);
+}
+</script>
+</body>
+</html>
