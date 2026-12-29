@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	pinnedFariCompilerModule   = "github.com/WillBeebe/fari/wire@v0.3.0"
+	pinnedFariCompilerModule   = "github.com/WillBeebe/fari/wire@v0.3.1"
 	pinnedVoiceSourceSHA256    = "99df568d35146976f3e7a944ee4b5d217fa008894a2bc2c089b70ad96ed308a5"
 	pinnedVoiceIfaceDigest     = "0df437869d78273863dd2706927fbe71a4e7c3a3400862146ce1150aa682ed7b"
 	pinnedVoicePlanDigest      = "05c2e0d00925d174ee3ac046bf65f7bc48e9df17b186dca3a7cbe6369e2839e5"

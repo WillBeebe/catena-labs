@@ -47,7 +47,7 @@ var (
 )
 
 // PinnedCompilerDep identifies the offline Fari compiler module version from go.mod.
-const PinnedCompilerDep = "github.com/WillBeebe/fari/wire v0.3.0"
+const PinnedCompilerDep = "github.com/WillBeebe/fari/wire v0.3.1"
 
 // PinnedW05DiagCode is the exact diagnostic code emitted by pinned faric on refs/w05_broken.fari.
 const PinnedW05DiagCode = "F5-COVER"
