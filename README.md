@@ -30,7 +30,7 @@ Per the Cogitamus Pkg 13 Ship Accord (`gate-prereg-freeze-v3`), keep `live-cpu-l
 
 ## Build & Verification
 
-Run with `GOWORK=off` and Go 1.26+:
+Run with `GOWORK=off` and Go 1.27+:
 
 ```sh
 GOWORK=off go build -mod=readonly ./...

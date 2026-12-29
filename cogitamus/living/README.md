@@ -17,7 +17,7 @@ A million addresses need not have permanent meanings. This experiment uses the f
 
 ### Try it
 
-From the repository root with Go 1.26 or newer, run the following.
+From the repository root with Go 1.27 or newer, run the following.
 
 ~~~sh
 go test -race -count=1 ./lab/living/...

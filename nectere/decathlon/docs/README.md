@@ -30,7 +30,7 @@ This package tree (`nectere/decathlon/`) is a standalone, offline calibration la
 
 ## 2. Prerequisites and Private Output Directories
 
-- Run from the `catena-labs` module root using Go 1.26+ (`go.mod` pins `go 1.26.0` and `github.com/WillBeebe/fari/wire v0.3.2`).
+- Run from the `catena-labs` module root using Go 1.27+ (`go.mod` pins `go 1.27.0` and `github.com/WillBeebe/fari/wire v0.3.2`).
 - Always export offline module flags (`export GOWORK=off GOPROXY=off`) and pass `-mod=readonly`. Because `GOPROXY=off` forbids network fetches, the pinned Go module dependencies in `go.mod` (including `github.com/WillBeebe/fari/wire v0.3.2`) must already be present in the local Go module cache (`GOMODCACHE`).
 - Keep all generated artifacts in a **fresh, owner-only (`0700`) private directory outside Git** with **no symlinks** in any path component or leaf. The CLI creates output directories with mode `0700` and files with mode `0600`, rejects symlinked or group/world-accessible inputs, refuses to overwrite non-empty `--out` directories (except `replay --resume` with an identical plan digest), and validates `--run` before creating `--out` on `report`.
 - On platforms where `/tmp` is a symlink, pass a canonical non-symlink private base directory to `mktemp -d`.
