@@ -1,0 +1,138 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  GOWORK: "off"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  static:
+    name: Static checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Set up Go from go.mod
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      - name: Report formatting status (gofmt, informational)
+        run: |
+          set -euo pipefail
+          # Informational only: pre-existing formatting backlog (78 non-generated Go files:
+          # 64 in active packages, 14 in archived cogitamus/resilience) is tracked for a
+          # dedicated follow-up formatting PR. Keep non-blocking until cleaned up.
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            count="$(printf '%s\n' "$unformatted" | wc -l | tr -d ' ')"
+            echo "::notice::${count} Go file(s) are not gofmt-formatted (informational; pre-existing backlog)."
+            printf '%s\n' "$unformatted"
+          else
+            echo "All Go files are gofmt-formatted."
+          fi
+      - name: Verify Go modules
+        run: go mod verify
+      - name: Vet all packages
+        run: go vet -mod=readonly ./...
+      - name: Build all packages
+        run: go build -mod=readonly ./...
+
+  test-active:
+    name: Test active packages
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Set up Go from go.mod
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      - name: Test active packages
+        # Excludes archived ./cogitamus/resilience/... (held live-cpu-llm-gate per AGENTS.md).
+        # Skips ^TestStalledWorker$ (unique to nectere/cogito-continuum/voice/voice_test.go:39-56),
+        # which spawns legacy python3 (quarantined legacy research per AGENTS.md; follow-up Go-helper
+        # conversion tracked separately).
+        # Includes ./nectere/tatrix/... (~1s). ./nectere/decathlon/... runs in parallel below.
+        run: |
+          go test -mod=readonly -count=1 -skip '^TestStalledWorker$' \
+            ./cogitamus/ada/... \
+            ./cogitamus/decision-pilot/... \
+            ./cogitamus/living/... \
+            ./nectere/cogito-continuum/... \
+            ./nectere/inline-inquiry/... \
+            ./nectere/resilience/... \
+            ./nectere/tatrix/...
+
+  test-decathlon:
+    name: Test nectere/decathlon
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Set up Go from go.mod
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      - name: Download modules for offline pinned faric tests
+        # nectere/decathlon/domains/fari_write/basic builds module-pinned faric with GOPROXY=off.
+        run: go mod download
+      - name: Test nectere/decathlon
+        run: go test -mod=readonly -count=1 ./nectere/decathlon/...
+
+  test:
+    name: Test
+    needs: [static, test-active, test-decathlon]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 5
+    steps:
+      - name: Enforce all Catena Labs checks succeeded
+        env:
+          RES_STATIC: ${{ needs.static.result }}
+          RES_ACTIVE: ${{ needs.test-active.result }}
+          RES_DECATHLON: ${{ needs.test-decathlon.result }}
+        run: |
+          set -euo pipefail
+          failed=0
+          for pair in \
+            "static:${RES_STATIC}" \
+            "test-active:${RES_ACTIVE}" \
+            "test-decathlon:${RES_DECATHLON}"; do
+            name="${pair%%:*}"
+            res="${pair#*:}"
+            if [[ "$res" != "success" ]]; then
+              echo "::error::Required job ${name} did not succeed (result=${res})"
+              failed=1
+            fi
+          done
+          exit "$failed"
