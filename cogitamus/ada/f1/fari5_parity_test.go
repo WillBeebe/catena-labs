@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	f1PinnedCompilerDep       = "github.com/WillBeebe/fari/wire v0.2.0"
+	f1PinnedCompilerDep       = "github.com/WillBeebe/fari/wire v0.3.0"
 	f1PinnedFari4GitRev       = "091f2fba48e242e87b378597a6c646967b0fc758"
 	f1PinnedFari4SourceSHA256 = "70e9756b67f2f07b45e4346b9669fe865bb42d7f059ed61e3f0c91bb5c69e5fe"
 	f1PinnedFari4GenSHA256    = "1e77af59b10eba3dc3dd02ec00f9848e96306ab803c61d62611ed25b300605b1"

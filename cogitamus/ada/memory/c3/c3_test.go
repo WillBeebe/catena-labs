@@ -22,8 +22,8 @@ import (
 
 func TestFariPolicySHA256Pin(t *testing.T) {
 	const (
-		wantCompilerDep     = "github.com/WillBeebe/fari/wire v0.2.0"
-		wantCompilerSum     = "github.com/WillBeebe/fari/wire v0.2.0 h1:E8qOHRuVkY+F+fZPkH+0kAc7BA2HuiBEmfrL2j4gjP8="
+		wantCompilerDep     = "github.com/WillBeebe/fari/wire v0.3.0"
+		wantCompilerSum     = "github.com/WillBeebe/fari/wire v0.3.0 h1:R8giAJT4gxv+Avkek8t3xYR7uR1I9xAelqz8Ho277ho="
 		wantSourceDigest    = "b25c9f6dff99beaab6353512dac42ade2942cb6ebe8e767f97d5f15d5f151202"
 		wantInterfaceDigest = "f9cf5f60e976e61b8f628705ac6a87e1d6a95ca75f18c1bf05b31547e730f3d9"
 		wantPlanDigest      = "2d34c666b97e8185b311d3ee02a9232ae43d35eb49e4fa26272ed1207eaecd07"

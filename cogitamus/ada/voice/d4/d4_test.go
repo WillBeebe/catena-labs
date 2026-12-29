@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	pinnedD4CompilerModule  = "github.com/WillBeebe/fari/wire@v0.2.0"
+	pinnedD4CompilerModule  = "github.com/WillBeebe/fari/wire@v0.3.0"
 	pinnedD4SourceSHA256    = "07242960d06a74e5cf3365fda18507a04f058924e94a7d4a8c9ed100428cfe49"
 	pinnedD4IfaceDigest     = "8cd7a7ec21190fe02c2d82ca2353e89d68fd873b46a102adbbcc7db5004b9bc3"
 	pinnedD4PlanDigest      = "8fc426667f14a9ae2a7e75f71936eb938a96c0a4170c9541f5a3acdbc395bfbc"

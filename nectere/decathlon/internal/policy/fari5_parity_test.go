@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	pinnedCompilerDep          = "github.com/WillBeebe/fari/wire v0.2.0"
+	pinnedCompilerDep          = "github.com/WillBeebe/fari/wire v0.3.0"
 	pinnedFari5SourceDigest    = "4a166b2beeae75e1b71a334f50be3a186776a5af944c26ec6a0859e62ee5c20e"
 	pinnedFari5InterfaceDigest = "06660dd7b970b4b60f5a1b43b4bcd75b946a1e16f5f63398ceb9d293127c0215"
 	pinnedFari5PlanDigest      = "d1b6be2a26c8fa77a34dc77640a1656bc607755be591249aa10913922ba4d316"

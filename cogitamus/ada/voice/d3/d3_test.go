@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	pinnedD3CompilerModule  = "github.com/WillBeebe/fari/wire@v0.2.0"
+	pinnedD3CompilerModule  = "github.com/WillBeebe/fari/wire@v0.3.0"
 	pinnedD3SourceSHA256    = "c6b5954b888791b2d41bb76f4a4e7ee49253f04448581812ab300a79b61d2f32"
 	pinnedD3IfaceDigest     = "6a0c87c73435103db95f66c57fa5198db6bb5ab72d2e6ad86b4f2a0f1e5f2dea"
 	pinnedD3PlanDigest      = "8aca6fcbfb701d92e80d1617a090428258be30d71db21ca44c9bbddf900aa4d3"
