@@ -58,7 +58,7 @@ With 48 reads the shared reader recovered 26 routes and lost none. Equal shares 
 
 ## Reproduce offline
 
-From the Nectere root with Go 1.26 or newer, run the following. The Go replay, data generator and tests use only the standard library and local packages.
+From the Nectere root with Go 1.27 or newer, run the following. The Go replay, data generator and tests use only the standard library and local packages.
 
 ```sh
 go test -race -count=1 ./experiments/inline-inquiry/...

@@ -34,7 +34,7 @@ Repeat modes index earlier IDs in this packet only. A 4,096-entry scratch table 
 
 ## Tests
 
-Run from the repository root with Go 1.26 or later.
+Run from the repository root with Go 1.27 or later.
 
 ~~~sh
 GOWORK=off GOPROXY=off go test -count=1 -v ./lab/living/packet
