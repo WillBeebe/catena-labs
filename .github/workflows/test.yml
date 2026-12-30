@@ -87,7 +87,8 @@ jobs:
             ./nectere/cogito-continuum/... \
             ./nectere/inline-inquiry/... \
             ./nectere/resilience/... \
-            ./nectere/tatrix/...
+            ./nectere/tatrix/... \
+            ./proving/...
 
   test-decathlon:
     name: Test nectere/decathlon

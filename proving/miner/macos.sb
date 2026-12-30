@@ -1,0 +1,12 @@
+; Sandbox for running old test suites on a Mac: no internet, no writes outside
+; WORK, no reads from the home folder except the checkouts' own git repository.
+; sandbox-exec -D WORK=/abs/work -D HOME_DIR=/Users/you -D REPOS=/abs/repos -f macos.sb go test ...
+(version 1)
+(allow default)
+(deny network-outbound)
+(allow network-outbound (remote ip "localhost:*"))
+(allow network-outbound (subpath (param "WORK")))
+(deny file-write*)
+(allow file-write* (subpath (param "WORK")) (subpath "/dev"))
+(deny file-read-data (subpath (param "HOME_DIR")))
+(allow file-read* (subpath (param "WORK")) (subpath (param "REPOS")))
