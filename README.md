@@ -33,6 +33,7 @@ Per the Cogitamus Pkg 13 Ship Accord (`gate-prereg-freeze-v3`), keep `live-cpu-l
 | Directory | Description |
 | --- | --- |
 | `proving/miner/` | Finds fix commits whose own Go tests truly fail before the change and pass after it, with three runs per side. `macos.sb` sandboxes old test suites on a Mac. |
+| `proving/ladder/` | Scores local models on those commits: write the failing test, then write the fix. Only test runs decide. |
 
 ## Build & Verification
 
